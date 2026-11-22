@@ -826,6 +826,7 @@
     const m = /^(Digit|Numpad)([1-9])$/.exec(code);
     return m ? +m[2] : 0;
   }
+  let shareOpen = false;
   function onKey(e) {
     const c = e.code === 'NumpadEnter' ? 'Enter' : e.code;
     // Enter מטופל כאן בלבד, כדי שלא "ילחץ" שוב על כפתור שנשאר בפוקוס
@@ -833,6 +834,11 @@
     if (c === 'Enter' && e.repeat) return e.preventDefault();
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c) && mode !== 'title') e.preventDefault();
     if (mode === 'matzah') return; // למאפייה מקשים משלה
+    // חלון השיתוף פתוח (מעל כל מסך): Esc / Enter סוגרים אותו, ושאר המקשים לא נוגעים במשחק
+    if (shareOpen) {
+      if (c === 'Escape' || c === 'Enter') closeShare();
+      return;
+    }
     if (mode === 'title') {
       if (c === 'Enter') $('btn-play').click();
       return;
@@ -2197,6 +2203,68 @@
     save();
   });
   $('p-restart').addEventListener('click', () => openConfirm());
+
+  // ================= שיתוף המשחק: וואטסאפ, טלגרם, פייסבוק, X, מייל, SMS, העתקה ותפריט השיתוף של הטלפון =================
+  const SHARE_URL = (document.querySelector('meta[property="og:url"]') || {}).content || location.href.split(/[?#]/)[0];
+  const SHARE_BASE = 'בואו לשחק ב״השליחים: אין פה רגע דל״ 🚐 — סיפור שליחות בעיר הגדולה: טנק מבצעים, מצוות ושמחה בהוד השרון, פתח תקווה וראש העין. חינם, בדפדפן ובטלפון 👇';
+  let shareText = { text: SHARE_BASE, full: SHARE_BASE + '\n' + SHARE_URL };
+  // brag: שורת ״הישג״ שמופיעה לפני ההזמנה (ממסך התוצאות)
+  function openShare(brag) {
+    const text = (brag ? brag + '\n' : '') + SHARE_BASE;
+    const full = text + '\n' + SHARE_URL;
+    const E = encodeURIComponent;
+    const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const links = {
+      'sh-wa': 'https://wa.me/?text=' + E(full),
+      'sh-tg': 'https://t.me/share/url?url=' + E(SHARE_URL) + '&text=' + E(text),
+      'sh-fb': 'https://www.facebook.com/sharer/sharer.php?u=' + E(SHARE_URL),
+      'sh-x': 'https://twitter.com/intent/tweet?text=' + E(text) + '&url=' + E(SHARE_URL),
+      'sh-mail': 'mailto:?subject=' + E('משחק בשבילך: השליחים — אין פה רגע דל') + '&body=' + E(full),
+      'sh-sms': 'sms:' + (iOS ? '&' : '?') + 'body=' + E(full),
+    };
+    for (const id in links) $(id).href = links[id];
+    show($('sh-sms'), isTouch);
+    show($('sh-native'), !!navigator.share && isTouch);
+    $('sh-copy').querySelector('b').textContent = 'העתקת קישור';
+    $('share-msg').textContent = full;
+    shareText = { text, full };
+    shareOpen = true;
+    show($('share'), true);
+  }
+  function closeShare() {
+    shareOpen = false;
+    show($('share'), false);
+  }
+  $('share-close').addEventListener('click', closeShare);
+  $('share').addEventListener('click', (e) => {
+    if (e.target === $('share')) closeShare();
+  });
+  $('sh-copy').addEventListener('click', () => {
+    const done = () => ($('sh-copy').querySelector('b').textContent = '✓ הועתק!');
+    const fallback = () => {
+      const t = document.createElement('textarea');
+      t.value = shareText.full;
+      document.body.appendChild(t);
+      t.select();
+      try {
+        document.execCommand('copy');
+        done();
+      } catch (e) {}
+      t.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(shareText.full).then(done, fallback);
+    else fallback();
+  });
+  $('sh-native').addEventListener('click', () => {
+    navigator.share({ title: document.title, text: shareText.text, url: SHARE_URL }).catch(() => {});
+  });
+  $('btn-share').addEventListener('click', () => openShare());
+  $('p-share').addEventListener('click', () => openShare());
+  $('res-share').addEventListener('click', () => {
+    const d = resultsData || {};
+    const stars = typeof d.stars === 'number' ? ' ' + '⭐'.repeat(d.stars) : '';
+    openShare('🏆 ' + (d.title || 'עוד משימה הושלמה!').replace(/^🎉\s*/, '') + stars + ' · רמת שמחה ' + joyLevel(S.joy));
+  });
   function openConfirm() {
     prevMode = mode;
     mode = 'confirm';

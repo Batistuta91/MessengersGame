@@ -168,6 +168,19 @@ body.touch .choice.sel::after { content: none; }
 }
 .btn:hover { border-color: var(--yellow); }
 .btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.4); }
+/* שיתוף המשחק — מעל כל מסך אחר (גם מעל מסך הפתיחה והתוצאות) */
+#share { z-index: 90; background: rgba(8, 14, 30, 0.82); }
+#share .card { width: min(440px, 100%); }
+.share-msg { white-space: pre-line; font-size: 13.5px; line-height: 1.5; color: #d6dcec; background: #0f1a33; border: 1px dashed #31476f; border-radius: 4px; padding: 8px 10px; text-align: right; margin: 0 0 12px; max-height: 96px; overflow-y: auto; }
+.share-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.share-grid .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 9px 4px; font-size: 13px; text-decoration: none; cursor: pointer; font-family: inherit; }
+.share-grid .btn b { font-weight: 700; }
+.share-grid .ico { font-size: 22px; line-height: 1; font-weight: 900; }
+.share-grid .sh-wa { background: #25d366; color: #062b14; border-color: #8cf0b4; }
+.share-grid .sh-tg { background: #2aa3e0; color: #fff; border-color: #9ad8f7; }
+.share-grid .sh-fb { background: #1877f2; color: #fff; border-color: #8db8f8; }
+.share-grid .sh-fb .ico { font-family: Arial, sans-serif; }
+.share-grid .sh-x { background: #000; color: #fff; border-color: #666; }
 .btn.big { background: var(--yellow); color: var(--navy); border-color: #fff3b0; font-size: 18px; font-weight: 900; padding: 11px 26px; }
 .btn.big:hover { background: #ffe066; }
 .btn.ghost { background: transparent; }
@@ -310,6 +323,17 @@ body.touch.in-van #tracker { min-height: 0; overflow-y: auto; }
   #results .res-stats li { padding: 3px 2px; font-size: 13.5px; }
   #results h3 { margin: 8px 0 4px; font-size: 14px; }
   #results .res-changes { font-size: 13px; line-height: 1.5; }
+  #results .card { width: min(640px, 100%); }
+  #results .btns { flex-wrap: nowrap; gap: 8px; }
+  #results .btns .btn { padding: 8px 12px; font-size: 14px; white-space: nowrap; }
+  #results .btns .btn.big { font-size: 16px; padding: 8px 16px; }
+  #share h2 { font-size: 19px; margin: 0 0 6px; }
+  #share .card { width: min(560px, 100%); }
+  .share-msg { max-height: 52px; font-size: 12.5px; margin-bottom: 8px; }
+  .share-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .share-grid .btn { padding: 6px 4px; font-size: 12px; }
+  .share-grid .ico { font-size: 18px; }
+  #share .btns { margin-top: 8px; }
   #journal h2 { font-size: 19px; margin: 0 0 6px; }
   #journal-body { max-height: none; overflow: visible; }
   #journal .btns,
