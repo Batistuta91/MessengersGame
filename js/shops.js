@@ -864,6 +864,9 @@
         const sg = (e.mx - rd.x) * -rd.dz + (e.mz - rd.z) * rd.dx > 0 ? 1 : -1;
         for (let u = -H; u <= H; u += 1.9) {
           const x = rd.x + rd.dx * u - rd.dz * sg * (rd.seg.w / 2 + 0.38), z = rd.z + rd.dz * u + rd.dx * sg * (rd.seg.w / 2 + 0.38);
+          // בעיקול או מול רחוב צדדי הקו הישר סוטה מהמדרכה — מדלגים
+          const qr = nearestRoad(x, z, 16);
+          if (!qr || Math.abs(qr.d - qr.seg.w / 2 - 0.38) > 0.2) continue;
           if (!isFree(x, z, 0.25) || !okK(x, z)) continue;
           it('bollard', x, z, 0);
           W.addCircle(x, z, 0.12);

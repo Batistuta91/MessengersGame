@@ -2320,7 +2320,7 @@
         gridAdd({ t: 5, p: P.flat() }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
       }
     }
-    const apronMat = W.decal(lam(0xffffff, { map: texPave }));
+    const apronMat = W.decal(RDS ? RDS.pave(lam(0xf4ece0, { map: RDS.slabTex() })) : lam(0xffffff, { map: texPave }));
     function buildAprons(t) {
       const b = { p: [], n: [], u: [], c: [] };
       for (const s of t.shops) if (s.ap) for (const k of [0, 1, 2, 0, 2, 3]) pushV(b, s.ap[k][0], 0.028, s.ap[k][1], 0, 1, 0, s.ap[k][0] / 2, s.ap[k][1] / 2, aoWhite);

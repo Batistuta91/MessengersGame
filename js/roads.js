@@ -81,6 +81,26 @@
     t.anisotropy = 8;
     return t;
   };
+  // מרצפות גדולות לרחבות שלפני חנויות (2×2 מטר)
+  R.slabTex = () => {
+    const t = G.canvasTex(256, 256, (g) => {
+      const r = G.rng(515), N = 5, w = 256 / N;
+      g.fillStyle = '#857e72';
+      g.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < N; y++)
+        for (let x = 0; x < N; x++) {
+          const l = 186 + r() * 20;
+          g.fillStyle = 'rgb(' + [l, l - 6, l - 18].map((v) => v | 0).join(',') + ')';
+          g.fillRect(x * w + 1, y * w + 1, w - 2, w - 2);
+          for (let k = 0; k < 40; k++) {
+            g.fillStyle = r() < 0.5 ? 'rgba(80,72,60,.14)' : 'rgba(255,250,240,.16)';
+            g.fillRect(x * w + 2 + r() * (w - 5), y * w + 2 + r() * (w - 5), 1.5, 1.5);
+          }
+        }
+    }, true, true);
+    t.anisotropy = 8;
+    return t;
+  };
   R.pave = (mat) => noisy(S.hook(mat, 'rdPave', NEAR +
     (S.low ? '' : 'if (nearK > 0.01) { float l0 = sampledDiffuseColor.g; vec2 dx = dFdx(vWPos.xz), dy = dFdy(vWPos.xz); float gx = dFdx(l0), gy = dFdy(l0), det = dx.x * dy.y - dx.y * dy.x; if (abs(det) > 1e-9) bump = clamp(vec2(gx * dy.y - gy * dx.y, gy * dx.x - gx * dy.x) / det * -0.012, -0.35, 0.35); }\n') +
     'vec2 P = vWPos.xz;\nfloat st = vn(P * 0.35) * 0.55 + vn(P * 1.9) * 0.45;\ndiffuseColor.rgb *= 0.80 + 0.32 * st;\n' +
