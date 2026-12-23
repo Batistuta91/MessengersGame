@@ -2373,6 +2373,8 @@
     },
   });
   TR = G.makeTraffic ? G.makeTraffic({ scene, W, A, player }) : null;
+  // קהל ברחוב (js/crowd.js): עשרות עוברי אורח סביב השחקן
+  const CROWD = G.makeCrowd ? G.makeCrowd({ scene, W, player, vehicles, npcs, isTouch, TR: () => TR }) : null;
   // משימת פסח (רק בפתח תקווה, אחרי הסיבוב עם ברסלב) — מתחברת למנהל המשימות של העיר
   const PS = G.makePesach ? G.makePesach({ scene, W, A, player, van, npcById, isTouch, get S() { return S; }, toast, addJoy, addCommunity, save, results: queueResults, say: (n) => talkTo(n), shot: (s) => { camShot = s; } }) : null;
   if (PS) M = G.combineMissions(M, PS);
@@ -2768,6 +2770,21 @@
         break;
       }
     }
+  }
+  // עוברי האורח הקלאסיים מקבלים את הגוף המעוגל של הקהל, עד שנטענת להם דמות מציאותית (ובתפריט ״קלאסיות״ — כמו שהיו)
+  function crowdLook(w, dt) {
+    const p = w.p, on = S.settings.realChar !== false && !(w.rc && w.rc.group.visible);
+    if (w.crowdOn !== on) {
+      w.crowdOn = on;
+      if (on || !(w.rc && w.rc.group.visible)) for (const part of [p.legL, p.legR, p.torso, p.armL, p.armR, p.head]) part.visible = !on;
+    }
+    CROWD.standIn(w, dt, !on);
+  }
+  function updateCrowd(dt) {
+    if (!CROWD) return;
+    for (const w of walkers) crowdLook(w, dt);
+    const h = drv ? drv.h : player.rot, g = drv && drv.v < 0 ? -1 : 1;
+    CROWD.update(dt, { cam: camera, x: drv ? drv.x : player.x, z: drv ? drv.z : player.z, driving: !!drv, speed: drv ? Math.abs(drv.v) : 0, fx: Math.sin(h) * g, fz: Math.cos(h) * g, hour: mode === 'title' ? 18.9 : S.time, rain: (M && M.rain) || 0 });
   }
   function updateWalkers(dt) {
     if (W.HALF > 1000) relocateWalkers(dt);
@@ -3749,7 +3766,8 @@
     animDt = dt;
     updateNPCs(mode === 'play' || mode === 'title' ? dt : 0, clock);
     updateWalkers(mode === 'play' || mode === 'title' ? dt : 0);
-    if (TR && (mode === 'play' || mode === 'title')) TR.update(dt, { px: drv ? drv.x : player.x, pz: drv ? drv.z : player.z, driving: !!drv, vehicles });
+    updateCrowd(mode === 'play' || mode === 'title' ? dt : 0);
+    if (TR && (mode === 'play' || mode === 'title')) TR.update(dt, { px: drv ? drv.x : player.x, pz: drv ? drv.z : player.z, driving: !!drv, vehicles: CROWD ? CROWD.withCrossing(vehicles) : vehicles });
     M.visuals(dt, clock);
 
     // שחקן וטנק
@@ -3832,7 +3850,7 @@
   if (G.debug)
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
-      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, npcs, walkers, rcWalkers, get PS() { return PS; },
+      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CROWD, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
       player, van, npcById, keys, EXITS, gps, post, FX, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 
