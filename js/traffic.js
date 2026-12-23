@@ -6,6 +6,15 @@
 
   G.makeTraffic = function (api) {
     const { scene, W, A, player } = api;
+    // עוצמת הלילה (0..1) לפנסי הרכבים: מצטרפים ל־W.setNight הקיים
+    let night = 0;
+    if (W.setNight) {
+      const prevNight = W.setNight;
+      W.setNight = function (n) {
+        prevNight.call(W, n);
+        night = n;
+      };
+    }
     if (!W.roadList) return null;
     const rnd = G.rng(9090);
 
@@ -22,15 +31,28 @@
       }
       return n;
     };
+    // כיכר תנועה: כביש סגור ועגול. במפה היא לא מסומנת חד־סטרית, אז קובעים כאן — נוסעים כשהמרכז משמאל
+    function ringDir(r) {
+      const P = r.pts, n = P.length - 1;
+      if (n < 6 || Math.hypot(P[0][0] - P[n][0], P[0][1] - P[n][1]) > 0.5) return 0;
+      let cx = 0, cz = 0, A = 0;
+      for (let i = 0; i < n; i++) {
+        cx += P[i][0] / n;
+        cz += P[i][1] / n;
+        A += P[i][0] * P[i + 1][1] - P[i + 1][0] * P[i][1];
+      }
+      const D = P.map((q) => Math.hypot(q[0] - cx, q[1] - cz)), lo = Math.min(...D), hi = Math.max(...D);
+      return hi < 50 && lo > hi * 0.55 ? (A < 0 ? 1 : -1) : 0;
+    }
     for (const r of W.roadList) {
       if (r.cls === 'path' || r.t === 'service' || r.t === 'living_street' || r.t === 'track') continue;
-      const speed = r.cls === 'major' ? 13 : 9;
+      const speed = r.cls === 'major' ? 13 : 9, rg = ringDir(r);
       for (let i = 0; i < r.pts.length - 1; i++) {
         const a = node(r.pts[i][0], r.pts[i][1]), b = node(r.pts[i + 1][0], r.pts[i + 1][1]);
         if (a === b) continue;
         const len = Math.hypot(b.x - a.x, b.z - a.z);
-        a.out.push({ from: a, to: b, len, w: r.w, speed });
-        if (!r.oneway) b.out.push({ from: b, to: a, len, w: r.w, speed });
+        if (rg >= 0) a.out.push({ from: a, to: b, len, w: r.w, speed: rg ? 7 : speed, ring: !!rg });
+        if (rg ? rg < 0 : !r.oneway) b.out.push({ from: b, to: a, len, w: r.w, speed: rg ? 7 : speed, ring: !!rg });
       }
     }
     const edges = [];
@@ -135,6 +157,12 @@
         }
     }
 
+    // צומת אמיתי: שלושה כיוונים ומעלה. occ — הרכבים שקיבלו זכות מעבר ועוד לא פינו אותו
+    for (const n of N) {
+      n.deg = new Set((n.inc || []).map((e) => e.from).concat(n.out.map((e) => e.to))).size;
+      n.occ = [];
+    }
+
     // ---------- מודלים (מופעים) ----------
     const carGeo = G.mergeParts([
       { w: 1.8, h: 0.72, d: 3.9, y: 0.68, c: '#ffffff' },
@@ -160,11 +188,12 @@
       { w: 0.3, h: 0.8, d: 0.8, x: -1.15, y: 0.4, z: -3.6, c: '#151515' },
       { w: 0.3, h: 0.8, d: 0.8, x: 1.15, y: 0.4, z: -3.6, c: '#151515' },
     ]);
-    const NCAR = 36, NBUS = 3;
+    const touchDev = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const NCAR = touchDev ? 36 : 44, NBUS = touchDev ? 3 : 4;
     const COLS = [0xc0392b, 0x2980b9, 0x16a085, 0xf39c12, 0x8e44ad, 0x7f8c8d, 0xecf0f1, 0x2c3e50, 0xbdc3c7, 0x34495e, 0xd35400, 0xf5f5f5, 0x1a1a1a, 0x95a5a6];
     const col = new T.Color();
     const cars = [];
-    const IMS = [];
+    const IMS = [], SIGS = [];
     // מודלים אמיתיים (data/vehicles.js): כל דגם — InstancedMesh אחד; צבע המופע צובע רק את גוף הרכב
     const useVeh = !!(G.VEH && G.VEH.has('r_bus') && G.CAR_MODELS);
     if (useVeh) {
@@ -172,17 +201,31 @@
       for (let i = 0; i < NCAR + NBUS; i++) {
         const bus = i >= NCAR, model = bus ? 'r_bus' : POOL[(rnd() * POOL.length) | 0];
         const tint = bus ? 0x2e9d5f : model === 'q_taxi' ? 0xf5c518 : model === 'r_truck' ? [0xf2f2ee, 0x2c3e50, 0xc0392b][(rnd() * 3) | 0] : COLS[(rnd() * COLS.length) | 0];
-        cars.push({ bus, model, tint, e: null, t: 0, v: 0, x: 0, z: 0, h: 0, stuck: 0, ghost: 0, wait: 0, len: G.VEH.info(model).L });
+        cars.push({ bus, model, tint, e: null, t: 0, v: 0, x: 0, z: 0, h: 0, stuck: 0, ghost: 0, wait: 0, len: G.VEH.info(model).L, info: G.VEH.info(model) });
       }
       const byModel = {};
       for (const c of cars) (byModel[c.model] || (byModel[c.model] = [])).push(c);
       for (const k in byModel) {
-        const list = byModel[k], im = new T.InstancedMesh(G.VEH.geo(k), G.VEH.instMat(), list.length);
+        const list = byModel[k];
+        // אותה גאומטריה כמו ברכבים החונים, ובנוסף מצב לכל רכב: בלם, איתות, סיבוב גלגלים, היגוי
+        let geo = G.VEH.geo(k), sig = null;
+        if (G.VEH.trafficMat) {
+          const src = geo;
+          geo = new T.BufferGeometry();
+          for (const n in src.attributes) geo.setAttribute(n, src.attributes[n]);
+          geo.boundingSphere = src.boundingSphere;
+          sig = new T.InstancedBufferAttribute(new Float32Array(list.length * 4), 4);
+          sig.setUsage(T.DynamicDrawUsage);
+          geo.setAttribute('aSig', sig);
+          SIGS.push(sig);
+        }
+        const im = new T.InstancedMesh(geo, G.VEH.trafficMat ? G.VEH.trafficMat() : G.VEH.instMat(), list.length);
         im.castShadow = true;
         im.frustumCulled = false;
         list.forEach((c, n) => {
           c.im = im;
           c.idx = n;
+          c.sig = sig;
           im.setColorAt(n, col.set(c.tint));
         });
         im.instanceColor.needsUpdate = true;
@@ -209,14 +252,100 @@
       IMS.push(carIM, busIM);
     }
 
+    cars.forEach((c, i) => {
+      const w = c.info && c.info.wheels;
+      c.id = i;
+      // סרן קדמי ומרחק בין הסרנים: החלק הקדמי עוקב אחרי המסלול והאחורי נגרר אחריו
+      c.ax = w ? w[0][2] : c.len * 0.3;
+      c.wb = w ? c.ax - w[w.length - 1][2] : c.len * 0.6;
+      c.hw = c.info ? c.info.W / 2 : c.bus ? 1.25 : 0.9;
+      c.turnD = c.bus ? 10 : c.len > 5.5 ? 7.5 : 5.5;
+      c.roll = c.steer = c.off = c.brk = c.side = 0;
+      c.holds = [];
+    });
+
+    const m4 = new T.Matrix4(), q4 = new T.Quaternion(), p3 = new T.Vector3(), s3 = new T.Vector3(1, 1, 1), sc = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
     // ---------- מיקום והצבה ----------
-    const lane = (e) => Math.min(e.w / 4, 1.8);
-    function place(c) {
-      const e = c.e, dx = (e.to.x - e.from.x) / e.len, dz = (e.to.z - e.from.z) / e.len, L = lane(e);
+    const lane = (e) => G.clamp(e.w / 4, 1.1, 1.8);
+    for (const e of edges) {
+      e.dx = (e.to.x - e.from.x) / e.len;
+      e.dz = (e.to.z - e.from.z) / e.len;
+      e.L = lane(e);
+      e.h = Math.atan2(e.dx, e.dz);
+      // קטע קצר בתוך צומת (בין שני מסלולים של שדרה): לא עוצרים בו, מפנים את הצומת
+      e.inner = !e.ring && e.len < 18 && e.from.deg > 2 && e.to.deg > 2;
+    }
+    // נקודה על המסלול: לאורך הנתיב, ובמעבר בין שני קטעים — עקומה חלקה (בזייה) במקום פינה
+    const pp = { x: 0, z: 0, dx: 0, dz: 1 };
+    const turnLen = (c, a, b) => Math.min(c.turnD, a.len * 0.48, b.len * 0.48);
+    function bez(a, b, d, u) {
+      const ax = a.to.x - a.dx * d - a.dz * a.L, az = a.to.z - a.dz * d + a.dx * a.L, bx = b.from.x + b.dx * d - b.dz * b.L, bz = b.from.z + b.dz * d + b.dx * b.L;
+      const cr = a.dx * b.dz - a.dz * b.dx, dot = a.dx * b.dx + a.dz * b.dz;
+      let cx, cz;
+      if (Math.abs(cr) > 0.15) {
+        // מפגש שני קווי הנתיב
+        const k = G.clamp(((bx - ax) * b.dz - (bz - az) * b.dx) / cr, 0.2, d * 2.2);
+        cx = ax + a.dx * k;
+        cz = az + a.dz * k;
+      } else {
+        const f = dot < 0 ? d + 3 : 0;
+        cx = (ax + bx) / 2 + a.dx * f;
+        cz = (az + bz) / 2 + a.dz * f;
+      }
+      const v = 1 - u;
+      pp.x = v * v * ax + 2 * u * v * cx + u * u * bx;
+      pp.z = v * v * az + 2 * u * v * cz + u * u * bz;
+      const tx = v * (cx - ax) + u * (bx - cx), tz = v * (cz - az) + u * (bz - cz), l = Math.hypot(tx, tz) || 1;
+      pp.dx = tx / l;
+      pp.dz = tz / l;
+      return pp;
+    }
+    function pathAt(c, t) {
+      let e = c.e, pe = c.pe, nx = c.nx;
+      if (t > e.len && nx) {
+        t = Math.min(t - e.len, nx.len);
+        pe = e;
+        e = nx;
+        nx = null;
+      }
+      if (nx) {
+        const d = turnLen(c, e, nx);
+        if (e.len - t < d) return bez(e, nx, d, 0.5 - (0.5 * (e.len - t)) / d);
+      }
+      if (pe) {
+        const d = turnLen(c, pe, e);
+        if (t < d) return bez(pe, e, d, 0.5 + (0.5 * t) / d);
+      }
+      pp.x = e.from.x + e.dx * t - e.dz * e.L;
+      pp.z = e.from.z + e.dz * t + e.dx * e.L;
+      pp.dx = e.dx;
+      pp.dz = e.dz;
+      return pp;
+    }
+    // reset — הצבה מחדש: הרכב ישר לאורך הקטע; אחרת הסרן האחורי נגרר
+    function place(c, reset) {
+      const p = pathAt(c, c.t), fx = p.x + p.dz * c.off, fz = p.z - p.dx * c.off;
+      let dx = p.dx, dz = p.dz;
+      if (!reset) {
+        dx = fx - c.rx;
+        dz = fz - c.rz;
+        const l = Math.hypot(dx, dz);
+        if (l > 0.01) {
+          dx /= l;
+          dz /= l;
+        } else {
+          dx = c.dx;
+          dz = c.dz;
+        }
+      }
+      c.rx = fx - dx * c.wb;
+      c.rz = fz - dz * c.wb;
       c.dx = dx;
       c.dz = dz;
-      c.x = e.from.x + dx * c.t - dz * L;
-      c.z = e.from.z + dz * c.t + dx * L;
+      c.x = fx - dx * c.ax;
+      c.z = fz - dz * c.ax;
+      c.h = Math.atan2(dx, dz);
+      c.steer = G.clamp(Math.asin(G.clamp(dz * p.dx - dx * p.dz, -1, 1)), -0.6, 0.6);
     }
     // אינדקס קטעים לפי משבצות של 200 מטר — כדי למצוא מהר קטע ליד השחקן גם בעיר גדולה
     const egrid = new Map();
@@ -233,8 +362,19 @@
       }
       return out.length ? out : edges;
     }
+    const leave = (c, n) => {
+      const i = n.occ.indexOf(c);
+      if (i >= 0) n.occ.splice(i, 1);
+    };
     function spawn(c, px, pz, far) {
       const near = edgesNear(px, pz);
+      for (const h of c.holds) leave(c, h.n);
+      c.holds.length = 0;
+      c.pe = c.nx = null;
+      c.off = c.ghost = c.stuck = c.brk = 0;
+      c.queue = 0;
+      c.jam = c.scan = false;
+      c.who = null;
       for (let k = 0; k < 40; k++) {
         const e = near[(rnd() * near.length) | 0];
         const d = Math.hypot(e.from.x - px, e.from.z - pz);
@@ -242,105 +382,401 @@
           c.e = e;
           c.t = rnd() * e.len;
           c.v = e.speed * 0.6;
-          place(c);
-          c.h = Math.atan2(c.dx, c.dz);
+          place(c, true);
+          // לא מציבים רכב על רכב אחר
+          if (cars.some((o) => o !== c && o.e && Math.hypot(o.x - c.x, o.z - c.z) < (o.len + c.len) / 2 + 3)) continue;
+          c.nx = nextEdge(c);
           return;
         }
       }
+      if (c.e && far) {
+        // לא נמצא מקום פנוי: הרכב מחכה מחוץ למפה וננסה שוב בעוד רגע
+        c.x = c.z = 1e5;
+        c.dx = 0;
+        c.dz = 1;
+        c.retry = 0.5 + rnd();
+        c.im.setMatrixAt(c.idx, m4.makeTranslation(c.x, -50, c.z));
+        return;
+      }
       c.e = edges[(rnd() * edges.length) | 0];
       c.t = 0;
-      place(c);
+      place(c, true);
+      c.nx = nextEdge(c);
     }
+    const bend = (a, b) => G.wrapAngle(b.h - a.h);
     function nextEdge(c) {
-      const at = c.e.to, back = c.e.from;
-      let opts = at.out.filter((e) => e.to !== back);
+      const at = c.e.to, back = c.e.from, e = c.e;
+      let opts = at.out.filter((o) => o.to !== back);
+      // אוטובוס: בלי פניות חדות, ומעדיף רחובות ראשיים
+      if (c.bus) {
+        const wide = opts.filter((o) => Math.abs(bend(e, o)) < 1.9), main = wide.filter((o) => o.speed > 9 || o.ring);
+        if (main.length) opts = main;
+        else if (wide.length) opts = wide;
+      }
       if (!opts.length) opts = at.out;
       if (!opts.length) return null;
       // מעדיפים להמשיך ישר, אבל לפעמים פונים
-      const h0 = Math.atan2(c.dx, c.dz);
-      opts.sort((a, b) => Math.abs(G.wrapAngle(Math.atan2(a.to.x - a.from.x, a.to.z - a.from.z) - h0)) - Math.abs(G.wrapAngle(Math.atan2(b.to.x - b.from.x, b.to.z - b.from.z) - h0)));
+      opts.sort((a, b) => Math.abs(bend(e, a)) - Math.abs(bend(e, b)));
       return rnd() < 0.55 ? opts[0] : opts[(rnd() * opts.length) | 0];
+    }
+    // האם שני רכבים מתנגשים בצומת? לא — אם באו מאותו כיוון, או זה מול זה בלי פנייה שמאלה
+    function crosses(a, b, o) {
+      if (o.from === a) return false;
+      if (o.to === b) return true;
+      return !(a.dx * o.from.dx + a.dz * o.from.dz < -0.7 && bend(a, b) < 0.5 && bend(o.from, o.to) < 0.5);
+    }
+    function askNode(c, n) {
+      if (c.holds.some((h) => h.n === n)) return true;
+      // בתוך הכיכר יש זכות קדימה; הנכנסים אליה ממתינים למי שכבר מתקרב מתוכה
+      if (!c.e.ring && c.nx && c.nx.ring)
+        for (const o of cars) if (o !== c && o.e && o.e.ring) {
+          const rx = n.x - o.x, rz = n.z - o.z, d = rx * rx + rz * rz;
+          if (d < 100 && rx * o.dx + rz * o.dz > -o.len / 2) return false;
+        }
+      // לא נכנסים לצומת אם אין לאן לצאת ממנו
+      if (c.nx && c.nx.inner && cars.some((o) => o !== c && o.e === c.nx && o.v < 1.5)) return false;
+      if (!c.e.ring && !c.e.inner) for (const o of n.occ) {
+        const h = o.holds.find((q) => q.n === n);
+        if (h && c.nx && crosses(c.e, c.nx, h)) return false;
+      }
+      n.occ.push(c);
+      c.holds.push({ n, from: c.e, to: c.nx, s: -1 });
+      return true;
     }
     const px0 = player.x, pz0 = player.z;
     for (const c of cars) spawn(c, px0, pz0, false);
 
+    // ---------- אורות בלילה ----------
+    // שתי קריאות ציור לכל הרכבים: כתמי אור על הכביש (מופעים) והילות סביב הפנסים (נקודות)
+    // (המקום האחרון שמור לרכב שהשחקן נוהג בו)
+    const NL = cars.length + 1, me = { id: cars.length, len: 4.5, hw: 0.92, brk: 0, info: null, x: 0, z: 0, dx: 0, dz: 1, h: 0 };
+    const poolTex = G.canvasTex(64, 128, (g) => {
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, 64, 128);
+      g.globalCompositeOperation = 'lighter';
+      for (const [x, y, rx, ry, a] of [[22, 92, 16, 30, 0.5], [42, 92, 16, 30, 0.5], [32, 62, 28, 56, 0.45]]) {
+        g.save();
+        g.translate(x, y);
+        g.scale(rx, ry);
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+        gr.addColorStop(0, `rgba(255,255,255,${a})`);
+        gr.addColorStop(0.5, `rgba(255,255,255,${a * 0.35})`);
+        gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr;
+        g.fillRect(-1, -1, 2, 2);
+        g.restore();
+      }
+    }, false, true);
+    const poolGeo = new T.PlaneGeometry(1, 1);
+    poolGeo.rotateX(-Math.PI / 2);
+    poolGeo.rotateY(Math.PI);
+    const poolMat = new T.MeshBasicMaterial({ map: poolTex, blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+    const pools = new T.InstancedMesh(poolGeo, poolMat, NL * 2);
+    pools.frustumCulled = false;
+    pools.renderOrder = 6;
+    pools.visible = false;
+    for (let i = 0; i < NL * 2; i++) pools.setColorAt(i, col.setRGB(1, 1, 1));
+    scene.add(pools);
+    const gPos = new Float32Array(NL * 12), gDir = new Float32Array(NL * 12), gCol = new Float32Array(NL * 16);
+    const glowGeo = new T.BufferGeometry();
+    glowGeo.setAttribute('position', new T.BufferAttribute(gPos, 3).setUsage(T.DynamicDrawUsage));
+    glowGeo.setAttribute('aDir', new T.BufferAttribute(gDir, 3).setUsage(T.DynamicDrawUsage));
+    glowGeo.setAttribute('aCol', new T.BufferAttribute(gCol, 4).setUsage(T.DynamicDrawUsage));
+    const glowMat = new T.ShaderMaterial({
+      uniforms: { uH: { value: 720 } },
+      vertexShader: `attribute vec3 aDir; attribute vec4 aCol; uniform float uH; varying vec3 vC;
+        void main() {
+          vec4 mv = viewMatrix * vec4(position, 1.0);
+          bool ortho = isOrthographic;
+          vec3 v = ortho ? vec3(0.577) : normalize(cameraPosition - position);
+          // ההילה נראית רק כשמסתכלים אל הפנס
+          vC = aCol.rgb * smoothstep(0.05, 0.75, dot(v, aDir)) * (1.0 - smoothstep(140.0, 240.0, length(mv.xyz)));
+          mv.xyz += ortho ? vec3(0.0) : normalize(-mv.xyz) * 0.25;
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp(aCol.a * projectionMatrix[1][1] * uH * 0.5 / (ortho ? 1.0 : max(0.5, -mv.z)), 2.0, 220.0);
+        }`,
+      fragmentShader: `varying vec3 vC;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float a = max(0.0, 1.0 - d);
+          gl_FragColor = vec4(vC * (a * a * 0.55 + 0.7 * smoothstep(0.75, 1.0, a)), 1.0);
+        }`,
+      blending: T.AdditiveBlending, transparent: true, depthWrite: false,
+    });
+    const glows = new T.Points(glowGeo, glowMat), vpt = new T.Vector4();
+    glows.frustumCulled = false;
+    glows.renderOrder = 7;
+    glows.visible = false;
+    glows.onBeforeRender = (r) => {
+      glowMat.uniforms.uH.value = r.getCurrentViewport(vpt).w;
+      glowMat.uniformsNeedUpdate = true;
+    };
+    scene.add(glows);
+    function setLights(c, on) {
+      const i = c.id, f = c.info, hl = (f && f.hl) || [0.62, 0.7, c.len / 2], tl = (f && f.tl) || [0.62, 0.8, -c.len / 2], dx = c.dx, dz = c.dz, b = c.brk;
+      const wide = c.hw * 2;
+      // כתם אור לפנים ואדום מאחור
+      q4.setFromAxisAngle(UP, c.h);
+      const L = 12, m = c.len / 2 + L / 2 - 1.2;
+      m4.compose(p3.set(c.x + dx * m, 0.11, c.z + dz * m), q4, sc.set(wide * 2.7, 1, L));
+      pools.setMatrixAt(i * 2, m4);
+      const k = -(c.len / 2 + 0.9);
+      m4.compose(p3.set(c.x + dx * k, 0.11, c.z + dz * k), q4, sc.set(wide * 1.7, 1, 3.6));
+      pools.setMatrixAt(i * 2 + 1, m4);
+      pools.instanceColor.setXYZ(i * 2, 0.62 * on, 0.56 * on, 0.42 * on);
+      const rb = on * (0.2 + 0.55 * b);
+      pools.instanceColor.setXYZ(i * 2 + 1, rb, rb * 0.08, rb * 0.06);
+      for (let j = 0; j < 4; j++) {
+        const o = i * 4 + j, h = j < 2, q = h ? hl : tl, s = j % 2 ? 1 : -1, z = q[2] + (h ? 0.06 : -0.06), x = q[0] * s, g = h ? on : on * (0.35 + 0.75 * b);
+        gPos[o * 3] = c.x + dx * z + dz * x;
+        gPos[o * 3 + 1] = q[1];
+        gPos[o * 3 + 2] = c.z + dz * z - dx * x;
+        gDir[o * 3] = h ? dx : -dx;
+        gDir[o * 3 + 2] = h ? dz : -dz;
+        gCol[o * 4] = g;
+        gCol[o * 4 + 1] = g * (h ? 0.93 : 0.09);
+        gCol[o * 4 + 2] = g * (h ? 0.76 : 0.07);
+        gCol[o * 4 + 3] = h ? 1.5 : 0.85 + 0.35 * b;
+      }
+    }
+    // כלי הרכב של השחקן: פנסים, אור בלם ואיתות (רק בדגמים של js/cars.js)
+    function ownLights(dt, ctx, lit) {
+      const drv = ctx.driving && ctx.vehicles.find((v) => v.P.hide && Math.abs(v.x - ctx.px) + Math.abs(v.z - ctx.pz) < 0.05);
+      if (drv) {
+        me.x = drv.x;
+        me.z = drv.z;
+        me.h = drv.h;
+        me.dx = Math.sin(drv.h);
+        me.dz = Math.cos(drv.h);
+        me.info = drv.m.info || null;
+        me.len = me.info ? me.info.L : drv.P.len;
+        me.hw = me.info ? me.info.W / 2 : 1;
+        me.brk = drv.brkT > 0 ? 1 : 0;
+      }
+      if (lit > 0.03) setLights(me, drv ? lit : 0);
+      for (const v of ctx.vehicles) {
+        const s = v.m && v.m.sig;
+        const on = ctx.driving && Math.abs(v.x - ctx.px) + Math.abs(v.z - ctx.pz) < 0.05;
+        const pv = v.lastV || 0;
+        if (on && Math.abs(v.v) < Math.abs(pv) - 7 * dt) v.brkT = 0.18;
+        else v.brkT = Math.max(0, (v.brkT || 0) - dt);
+        v.lastV = v.v;
+        if (s) s.set(v.brkT > 0 ? 1 : 0, on && Math.abs(v.turn || 0) > 0.3 ? Math.sign(v.turn) : 0, on ? 1 : 0, 0);
+      }
+    }
+
     // ---------- עדכון ----------
-    const m4 = new T.Matrix4(), q4 = new T.Quaternion(), p3 = new T.Vector3(), s3 = new T.Vector3(1, 1, 1), UP = new T.Vector3(0, 1, 0);
-    let nearby = 0;
+    let nearby = 0, blinkT = 0, frame = 0;
+    const obst = [];
     function update(dt, ctx) {
       updateSignals(dt);
       const px = ctx.px, pz = ctx.pz;
-      const obst = [];
-      if (!ctx.driving) obst.push({ x: px, z: pz, r: 0.5 });
-      for (const v of ctx.vehicles) obst.push({ x: v.x, z: v.z, r: v.P.len / 2 });
-      for (const o of cars) obst.push({ x: o.x, z: o.z, r: o.len / 2, car: o });
+      // מכשולים כעיגולים קטנים לאורך כל רכב (ולא עיגול אחד ענק) — כך אוטובוס שפונה לא חוסם רחוב שלם
+      let no = 0;
+      const put = (x, z, r, car) => {
+        const o = obst[no] || (obst[no] = {});
+        no++;
+        o.x = x;
+        o.z = z;
+        o.r = r;
+        o.car = car;
+      };
+      if (!ctx.driving) put(px, pz, 0.5, null);
+      for (const v of ctx.vehicles) {
+        if (Math.abs(v.x - px) + Math.abs(v.z - pz) > 400) continue;
+        const fx = Math.sin(v.h), fz = Math.cos(v.h);
+        for (const k of v.P.offs) put(v.x + fx * k, v.z + fz * k, v.P.r, null);
+      }
+      for (const o of cars) {
+        const n = o.len > 9 ? 5 : o.len > 5.5 ? 3 : 2, a = o.len / 2 - o.hw;
+        for (let i = 0; i < n; i++) {
+          const k = a * ((2 * i) / (n - 1) - 1);
+          put(o.x + o.dx * k, o.z + o.dz * k, o.hw, o);
+        }
+      }
       nearby = 0;
+      frame++;
+      blinkT = (blinkT + dt) % 0.8;
+      const wet = G.STREET ? G.STREET.U.uWet.value : 0, on = Math.min(1, Math.max(night, wet * 0.55));
+      if (G.VEH && G.VEH.U) {
+        G.VEH.U.uNight.value = on;
+        G.VEH.U.uBlink.value = blinkT < 0.42 ? 1 : 0;
+      }
+      pools.visible = glows.visible = on > 0.03;
+      ownLights(dt, ctx, on);
       for (const c of cars) {
-        const e = c.e;
+        let e = c.e;
         if (!e) continue;
         if (Math.hypot(c.x - px, c.z - pz) > 260) {
+          if ((c.retry = (c.retry || 0) - dt) > 0) continue;
           spawn(c, px, pz, true);
-          continue;
-        }
-        // מה יש לפנינו?
-        let ahead = 99;
-        if (c.ghost <= 0)
-          for (const o of obst) {
-            if (o.car === c) continue;
-            const rx = o.x - c.x, rz = o.z - c.z;
-            const along = rx * c.dx + rz * c.dz, lat = Math.abs(-rx * c.dz + rz * c.dx);
-            if (along > 0 && along < 18 && lat < 1.6 + (o.r > 2 ? 0.8 : 0)) ahead = Math.min(ahead, along - c.len / 2 - o.r);
+          if (c.x === 1e5) {
+            if (pools.visible) setLights(c, 0);
+            continue;
           }
+        }
+        e = c.e;
+        // מה יש לפנינו? מסתכלים לאורך המסלול (גם בעקומה), לא רק ישר
+        let ahead = 99, who = null, still = false, dodge = 0;
+        if ((c.id + frame) & 1 && c.scan) {
+          // סריקת מכשולים בכל תמונה שנייה (חצי מהרכבים בכל פעם); בינתיים ממשיכים עם התוצאה הקודמת
+          ahead = c.ahead - c.v * dt;
+          who = c.scanWho;
+          still = c.still;
+          dodge = c.dodge;
+        } else if (c.ghost <= 0 || c.side) {
+          const q = pathAt(c, c.t + 4.5), lx = q.x - c.x, lz = q.z - c.z, ll = Math.hypot(lx, lz) || 1, ux = lx / ll, uz = lz / ll, front = c.len / 2;
+          for (let i = 0; i < no; i++) {
+            const o = obst[i];
+            if (o.car === c || (c.ghost > 0 && !o.car)) continue;
+            const rx = o.x - c.x, rz = o.z - c.z;
+            if (rx > 26 || rx < -26 || rz > 26 || rz < -26) continue;
+            const along = rx * ux + rz * uz;
+            if (along <= front * 0.5 || along > 18 + front) continue;
+            const lat = Math.abs(rz * ux - rx * uz);
+            // רכב ממול בנתיב שלו אינו מכשול
+            const facing = o.car && o.car.dx * c.dx + o.car.dz * c.dz < -0.7;
+            if (lat > c.hw + o.r + (facing ? -0.25 : o.car ? 0.2 : 0.35)) continue;
+            // שניים שחוסמים זה את זה: אחד מוותר, אחרת שניהם תקועים
+            if (o.car && o.car.who === c && c.id < o.car.id) continue;
+            const a = along - front - o.r;
+            if (a < ahead) {
+              ahead = a;
+              who = o.car;
+              still = !o.car;
+              // כמה צריך לסטות כדי לעבור לידו, ולאיזה צד (חיובי = שמאלה)
+              if (still) {
+                const la = rx * uz - rz * ux, need = c.hw + o.r + 0.5 - Math.abs(la);
+                dodge = la > 0 ? -Math.min(need, 2) : Math.min(need, 2.8);
+              }
+            }
+          }
+        }
+        c.scan = true;
+        c.ahead = ahead;
+        c.scanWho = who;
+        c.still = still;
+        c.dodge = dodge;
+        c.who = ahead < 3 ? who : null;
         let target = e.speed;
-        if (ahead < 2.2) target = 0;
-        else if (ahead < 10) target = Math.min(target, ((ahead - 2.2) / 7.8) * e.speed);
-        if (e.len - c.t < 8) target = Math.min(target, 6.5);
+        if (ahead < 2.0) target = 0;
+        else if (ahead < 11) target = Math.min(target, ((ahead - 2.0) / 9) * e.speed);
+        const left = e.len - c.t, turn = c.nx ? bend(e, c.nx) : 0, sharp = Math.abs(turn);
+        if (left < 12 && sharp > 0.45) target = Math.min(target, (c.bus ? 4 : 5.2) + Math.max(0, left - c.turnD) * 0.8);
+        if (c.pe && c.t < c.turnD && Math.abs(bend(c.pe, e)) > 0.45) target = Math.min(target, c.bus ? 4.5 : 6);
+        if (e.to.deg > 2 && left < 8) target = Math.min(target, 8);
         // רמזור: עוצרים לפני קו העצירה כשאדום או צהוב
-        const sig = e.to.signal;
+        const sig = e.to.signal, over = c.len / 2 - c.ax;
         let red = false;
+        const toStop = left - over - (sig ? 7.6 : Math.min(7, e.w / 2 + 2.2));
         if (sig) {
-          const st = stateOf(sig, axisOf(e)), toStop = e.len - c.t - 8.5;
-          if (st !== 'g' && toStop > -1.5) {
+          const st = stateOf(sig, axisOf(e));
+          if (st !== 'g' && toStop > -1.5 && !e.inner) {
             red = true;
             if (toStop < 0.5) target = 0;
             else if (toStop < 14) target = Math.min(target, (toStop / 14) * e.speed);
           }
         }
+        // זכות מעבר בצומת: ממתינים לפני הצומת עד שהמסלול פנוי
+        if (!red && e.to.deg > 2 && toStop < 9 && c.ghost <= 0 && !askNode(c, e.to) && toStop > -1.5) target = toStop < 0.5 ? 0 : Math.min(target, (toStop / 9) * e.speed);
+        if (c.ghost > 0) target = Math.min(target, 4.5);
+        const v0 = c.v;
         c.v = c.v < target ? Math.min(target, c.v + 4 * dt) : Math.max(target, c.v - 10 * dt);
         if (c.wait > 0) {
           c.wait -= dt;
           c.v = 0;
         }
-        // תקוע זמן רב מאחורי משהו שלא זז: עוקפים
-        if (c.v < 0.3 && target === 0 && !red) c.stuck += dt;
+        // אור בלם: מאט ממש, או עומד
+        const braking = c.v < v0 - 1.2 * dt || c.v < 0.15 ? 1 : 0;
+        c.brk = dt > 0.0005 ? G.moveToward(c.brk, braking, dt * (braking ? 12 : 5)) : c.brk;
+        // תקוע זמן רב מאחורי משהו שלא זז: עוקפים. תור ברמזור הוא לא "תקוע"
+        // (המספר = המקום בתור; מעגל של רכבים שחוסמים זה את זה גדל עד 20 ומתאפס)
+        const q0 = who && ahead < 3 ? who.queue || (who.jam ? 1 : 0) : 0;
+        c.queue = red ? 1 : q0 && q0 < 20 ? q0 + 1 : 0;
+        c.jam = still && ahead < 3;
+        if (c.v < 0.3 && target < 0.3 && !c.queue) c.stuck += dt;
         else c.stuck = Math.max(0, c.stuck - dt);
-        if (c.stuck > 5) {
-          c.ghost = 2.5;
+        // מכשול עומד (רכב חונה, השחקן): סוטים ימינה מיד אם אפשר, או עוקפים משמאל כשהנתיב הנגדי פנוי
+        if (still && ahead < 8 && c.ghost <= 0 && !red) {
+          const free = dodge < 0 || c.stuck > 14 || !cars.some((o) => {
+            const rx = o.x - c.x, rz = o.z - c.z, al = rx * c.dx + rz * c.dz, la = rx * c.dz - rz * c.dx;
+            return o !== c && al > -4 && al < 30 && la > 0.8 && la < 5.5;
+          });
+          if (free) {
+            c.ghost = 4.5;
+            c.side = dodge;
+            c.stuck = 0;
+          }
+        } else if (c.stuck > 9) {
+          // פקק שלא נפתר: רחוק מהשחקן — הרכב עובר לרחוב אחר; קרוב אליו — מתקדם לאט
           c.stuck = 0;
+          if (Math.hypot(c.x - px, c.z - pz) > 60) {
+            spawn(c, px, pz, true);
+            continue;
+          }
+          c.ghost = 2.5;
+          c.side = 0;
         }
         c.ghost -= dt;
-        c.t += c.v * dt;
+        c.off = G.moveToward(c.off, c.ghost > 0.8 ? c.side : 0, dt * Math.min(2, c.v * 0.6));
+        const step = c.v * dt;
+        c.t += step;
+        for (let i = c.holds.length - 1; i >= 0; i--) {
+          const h = c.holds[i];
+          if (h.s >= 0 && (h.s -= step) < 0) {
+            leave(c, h.n);
+            c.holds.splice(i, 1);
+          }
+        }
         let guard = 0;
         while (c.t > c.e.len && guard++ < 4) {
-          const n = nextEdge(c);
+          const n = c.nx || nextEdge(c);
           if (!n) {
             spawn(c, px, pz, true);
             break;
           }
+          // עברנו את מרכז הצומת: משחררים אותו אחרי שכל אורך הרכב יצא
+          for (const h of c.holds) if (h.n === c.e.to && h.s < 0) h.s = c.len * 0.8 + 3;
           c.t -= c.e.len;
+          c.pe = c.e;
           c.e = n;
+          c.nx = null;
+          c.nx = nextEdge(c);
         }
         place(c);
-        c.h = G.lerpAngle(c.h, Math.atan2(c.dx, c.dz), 1 - Math.exp(-7 * dt));
         q4.setFromAxisAngle(UP, c.h);
         p3.set(c.x, 0, c.z);
         m4.compose(p3, q4, s3);
         c.im.setMatrixAt(c.idx, m4);
+        if (c.sig) {
+          c.roll = (c.roll + step / c.info.wr) % (Math.PI * 2);
+          const l2 = c.e.len - c.t, b2 = c.nx ? bend(c.e, c.nx) : 0, b1 = c.pe && c.t < c.turnD ? bend(c.pe, c.e) : 0, b = Math.abs(b1) > 0.6 ? b1 : l2 < 28 && Math.abs(b2) > 0.6 ? b2 : c.ghost > 0 ? c.side : 0;
+          c.sig.setXYZW(c.idx, c.brk, b ? Math.sign(b) : 0, c.roll, c.steer);
+        }
+        if (pools.visible) setLights(c, on);
         if (c.v > 2 && Math.hypot(c.x - px, c.z - pz) < 45) nearby++;
       }
       for (const im of IMS) im.instanceMatrix.needsUpdate = true;
+      for (const s of SIGS) s.needsUpdate = true;
+      if (pools.visible) {
+        pools.instanceMatrix.needsUpdate = pools.instanceColor.needsUpdate = true;
+        glowGeo.attributes.position.needsUpdate = glowGeo.attributes.aDir.needsUpdate = glowGeo.attributes.aCol.needsUpdate = true;
+      }
     }
     return {
+      cars,
+      edges,
+      // לבדיקות: הצבת רכב על קטע מסוים
+      putCar(c, e, t) {
+        for (const h of c.holds) leave(c, h.n);
+        c.holds.length = 0;
+        c.e = e;
+        c.t = t;
+        c.pe = null;
+        c.ghost = c.off = 0;
+        place(c, true);
+        c.nx = nextEdge(c);
+      },
       update,
       signals: signals.map((s) => ({ x: s.n.x, z: s.n.z })),
       get nearby() {
