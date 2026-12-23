@@ -287,7 +287,7 @@
             vColor.xyz *= mix( vec3( 1.0 ), instanceColor.xyz, aPaint );
           #endif`
         );
-        sh.fragmentShader = 'varying float vLeaf;\nvarying vec3 vTW;\n' + (U ? 'uniform vec3 uSunV, uSunC;\n' : '') + sh.fragmentShader
+        sh.fragmentShader = 'vec3 stCam() { return -(vec4(viewMatrix[3].xyz, 0.0) * viewMatrix).xyz; }\n#define cameraPosition stCam()\n' + 'varying float vLeaf;\nvarying vec3 vTW;\n' + (U ? 'uniform vec3 uSunV, uSunC;\n' : '') + sh.fragmentShader
           // קצה עלה חד בכל מרחק, ועלווה שלא ״נעלמת״ מרחוק
           .replace('#include <alphatest_fragment>', 'float aw = max(fwidth(diffuseColor.a), 0.001);\ndiffuseColor.a = clamp((diffuseColor.a - 0.38) / aw + 0.5, 0.0, 1.0);\n#include <alphatest_fragment>')
           // נורמל כדורי משני צדי הכרטיס

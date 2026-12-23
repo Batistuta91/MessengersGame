@@ -10,7 +10,10 @@
     uTop: { value: new T.Color(0x5fa8e0) }, uHor: { value: new T.Color(0xd8ecf8) },
     uSunV: { value: new T.Vector3(0, 1, 0) }, uSunC: { value: new T.Color(0xffffff) }, uWet: { value: 0 },
   };
+  // three r149 לא שולח את cameraPosition לחומרי Lambert (נשאר 0) — מחשבים אותו ממטריצת המבט
+  const CAM = 'vec3 stCam() { return -(vec4(viewMatrix[3].xyz, 0.0) * viewMatrix).xyz; }\n#define cameraPosition stCam()\n';
   const HEAD =
+    CAM +
     'uniform vec3 uTop, uHor, uSunV, uSunC; uniform float uWet;\nvarying vec3 vWPos;\n' +
     'vec3 skyAt(vec3 d) {\n' +
     '  vec3 c = mix(uHor, uTop, pow(max(d.y, 0.0), 0.55));\n' +
