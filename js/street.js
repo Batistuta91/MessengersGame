@@ -31,7 +31,7 @@
   }
   const VIEW = 'vec3 wV = normalize(cameraPosition - vWPos);\nif (isOrthographic) wV = vec3(0.577);\n';
 
-  const S = (G.STREET = { U, low });
+  const S = (G.STREET = { U, low, hook, VIEW });
   // צבע רכב מבריק: השתקפות שמיים לפי זווית המבט (לא על צמיגים ופלסטיק שחור)
   S.paint = (mat, key, k) => {
     const prev = mat.onBeforeCompile;
