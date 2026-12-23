@@ -520,17 +520,20 @@
   G.makeScooter = function (color) {
     const g = new T.Group(), body = new T.Group();
     g.add(body);
+    const bar0 = new T.Group();
+    bar0.position.z = 0.55;
+    body.add(bar0);
     box(body, 0.42, 0.12, 1.05, 0x2a2a2a, 0, 0.32, -0.05);
     box(body, 0.44, 0.45, 0.62, color, 0, 0.6, -0.3);
     box(body, 0.38, 0.12, 0.62, 0x1a1a1a, 0, 0.88, -0.28);
     box(body, 0.42, 0.55, 0.16, color, 0, 0.62, 0.42);
     const col = new T.Mesh(new T.CylinderGeometry(0.04, 0.04, 0.75, 6), lmat(0x555555));
-    col.position.set(0, 0.9, 0.5);
+    col.position.set(0, 0.9, -0.05);
     col.rotation.x = -0.25;
     col.castShadow = true;
-    body.add(col);
-    box(body, 0.62, 0.05, 0.05, 0x222222, 0, 1.25, 0.58);
-    box(body, 0.16, 0.1, 0.06, 0xfff1c4, 0, 1.08, 0.62);
+    bar0.add(col);
+    box(bar0, 0.62, 0.05, 0.05, 0x222222, 0, 1.25, 0.03);
+    box(bar0, 0.16, 0.1, 0.06, 0xfff1c4, 0, 1.08, 0.07);
     box(body, 0.36, 0.3, 0.32, 0x2a2a2a, 0, 1.0, -0.62);
     const wheels = [];
     for (const z of [0.55, -0.55]) {
@@ -538,40 +541,45 @@
       w.rotation.z = Math.PI / 2;
       w.position.set(0, 0.24, z);
       w.castShadow = true;
-      g.add(w);
+      (z > 0 ? bar0 : body).add(w); // הגלגלים נוטים עם הגוף, והקדמי פונה עם הכידון
+      if (z > 0) w.position.z = 0;
       wheels.push(w);
     }
-    return { group: g, body, wheels };
+    return { group: g, body, wheels, bar: bar0 };
   };
 
   // אופניים
   G.makeBike = function (color) {
     const g = new T.Group(), body = new T.Group();
     g.add(body);
+    const bar0 = new T.Group();
+    bar0.position.z = 0.52;
+    body.add(bar0);
     const wheels = [];
     for (const z of [0.52, -0.52]) {
       const w = new T.Mesh(new T.TorusGeometry(0.32, 0.035, 6, 18), lmat(0x1a1a1a));
       w.rotation.y = Math.PI / 2;
       w.position.set(0, 0.34, z);
       w.castShadow = true;
-      g.add(w);
+      (z > 0 ? bar0 : body).add(w); // הגלגלים נוטים עם הגוף, והקדמי פונה עם הכידון
+      if (z > 0) w.position.z = 0;
       wheels.push(w);
     }
-    const bar = (len, x, y, z, rx, c) => {
+    const bar = (len, x, y, z, rx, c, to) => {
       const m = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, len, 5), lmat(c || color));
       m.position.set(x, y, z);
       m.rotation.x = rx;
       m.castShadow = true;
-      body.add(m);
+      (to || body).add(m);
     };
     bar(0.8, 0, 0.62, 0.05, Math.PI / 2 - 0.25);
     bar(0.55, 0, 0.55, -0.32, 0.5);
-    bar(0.55, 0, 0.55, 0.42, -0.35);
+    bar(0.55, 0, 0.55, -0.1, -0.35, null, bar0);
     bar(0.42, 0, 0.6, -0.12, 0);
     box(body, 0.14, 0.05, 0.26, 0x1a1a1a, 0, 0.92, -0.18);
-    box(body, 0.5, 0.04, 0.04, 0x333333, 0, 1.0, 0.5);
+    box(bar0, 0.5, 0.04, 0.04, 0x333333, 0, 1.0, -0.02);
     box(body, 0.1, 0.1, 0.1, 0x333333, 0, 0.36, 0);
-    return { group: g, body, wheels };
+    return { group: g, body, wheels, bar: bar0 };
   };
 
   // מכונית לנהיגה (עם גוף וגלגלים נפרדים לאנימציה)

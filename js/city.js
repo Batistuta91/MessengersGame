@@ -133,6 +133,28 @@
       return free;
     }
 
+    // האם הנקודה על דשא: לא בבניין, לא בכביש/מדרכה/שביל ולא בשטח מרוצף
+    const HARD = new Set(['parking', 'school', 'kindergarten', 'playground', 'landuse_retail', 'landuse_construction', 'recreation_ground', 'landuse_farmland']);
+    W.isGrass = function (x, z) {
+      let ok = true;
+      near(x - 0.3, z - 0.3, x + 0.3, z + 0.3, (o) => {
+        if (!ok) return;
+        if (o.t === 3) ok = !pip(x, z, o.b.p);
+        else if (o.t === 0) ok = x < o.x1 || x > o.x2 || z < o.z1 || z > o.z2;
+        else if (o.t === 5) ok = !pip(x, z, o.p);
+      });
+      if (!ok) return false;
+      near(x - 10.5, z - 10.5, x + 10.5, z + 10.5, (o) => {
+        if (!ok || o.t !== 4) return;
+        const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez;
+        const t = L2 ? G.clamp(((x - o.ax) * ex + (z - o.az) * ez) / L2, 0, 1) : 0;
+        const pad = o.rd.cls === 'path' || o.rd.t === 'service' ? 0.25 : 3;
+        // הריבון של הכביש ממשיך עד 4 מטר מעבר לקצה הקטע
+        if (Math.hypot(x - o.ax - ex * t, z - o.az - ez * t) < o.w / 2 + pad) ok = false;
+      });
+      return ok;
+    };
+
     // ================= כבישים: סיווג ורוחב =================
     const RW = { trunk: 14, primary: 12, secondary: 10.5, tertiary: 9, unclassified: 6.5, residential: 7, living_street: 5.5, service: 4.5, pedestrian: 4, footway: 2.2, path: 2, cycleway: 2.2, steps: 2.2, track: 3 };
     const MAJOR = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
@@ -279,6 +301,7 @@
         g.fillRect(x, y + 1, 1, 1);
       }
     };
+    const ST = G.STREET; // פירוט רחוב (js/street.js)
     const groundTex = G.canvasTex(32, 32, (g) => {
       grassDraw('#8f9d63', 300)(g);
       for (let i = 0; i < 40; i++) {
@@ -288,7 +311,7 @@
     }, true);
     const GS = Math.max(2400, (W.HALF + 600) * 2);
     groundTex.repeat.set(GS / 6, GS / 6);
-    const ground = new T.Mesh(new T.PlaneGeometry(GS, GS), lam(0xffffff, { map: groundTex }));
+    const ground = new T.Mesh(new T.PlaneGeometry(GS, GS), ST ? ST.ground(lam(0xffffff, { map: groundTex })) : lam(0xffffff, { map: groundTex }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.02;
     ground.receiveShadow = true;
@@ -452,8 +475,9 @@
     }
     ribbonMesh(bufWalk, lam(0xffffff, { map: texCurb }), 2);
     ribbonMesh(bufPath, lam(0xffffff, { map: texPave }), 2.1);
-    ribbonMesh(bufMinor, lam(0xffffff, { map: texMinor }), 3);
-    ribbonMesh(bufMajor, lam(0xffffff, { map: texMajor }), 4);
+    const roadMat = (map) => (ST ? ST.road(lam(0xffffff, { map })) : lam(0xffffff, { map }));
+    ribbonMesh(bufMinor, roadMat(texMinor), 3);
+    ribbonMesh(bufMajor, roadMat(texMajor), 4);
     W.floodMesh = ribbonMesh(bufFlood, new T.MeshBasicMaterial({ color: 0x4f86c6, transparent: true, opacity: 0, depthWrite: false }));
     W.floodMesh.visible = false;
     W.isFlooded = (x, z) => {
@@ -496,6 +520,17 @@
         b.pos.push(A.x, st[1], A.y, B.x, st[1], B.y, C.x, st[1], C.y);
       }
       areaPolys.push({ k: a.k, n: a.n, p: a.p });
+      // שטח מרוצף ברשת המרחבית — כדי ש־W.isGrass יהיה מהיר גם בעיר גדולה
+      if (HARD.has(a.k)) {
+        let x1 = 1e9, z1 = 1e9, x2 = -1e9, z2 = -1e9;
+        for (let i = 0; i < a.p.length; i += 2) {
+          x1 = Math.min(x1, a.p[i]);
+          x2 = Math.max(x2, a.p[i]);
+          z1 = Math.min(z1, a.p[i + 1]);
+          z2 = Math.max(z2, a.p[i + 1]);
+        }
+        gridAdd({ t: 5, p: a.p }, x1, z1, x2, z2);
+      }
     }
     for (const k in areaBufs) {
       const b = areaBufs[k];
@@ -619,6 +654,7 @@
     // חזית אבן: אותם חלונות ואותם אורות לילה כמו הטיח
     const stoneTex = G.canvasTex(4, 4, (g) => { g.fillStyle = '#e6d9c0'; g.fillRect(0, 0, 4, 4); }, true);
     const wallStone = new T.MeshLambertMaterial({ map: stoneTex, emissive: 0xffffff, emissiveMap: resEmi, emissiveIntensity: 0, vertexColors: true });
+    if (ST) for (const m of [wallRes, wallOff, wallStone]) ST.glass(m);
     const STONE_TINT = new T.Color(1, 0.98, 0.94);
 
     // ---------- חזיתות וגגות בצילום (ambientCG, CC0) ----------
@@ -820,7 +856,7 @@
       let t = tiles.get(k);
       if (!t) {
         const [i, j] = k.split(',').map(Number);
-        tiles.set(k, (t = { key: k, cx: (i + 0.5) * TILE, cz: (j + 0.5) * TILE, B: [], trees: [], palms: [], lamps: [], cars: [], shops: [], grp: null, seed: (i * 7919 + j * 104729) >>> 0 }));
+        tiles.set(k, (t = { key: k, cx: (i + 0.5) * TILE, cz: (j + 0.5) * TILE, B: [], trees: [], palms: [], lamps: [], bench: [], bin: [], dump: [], cars: [], shops: [], grp: null, seed: (i * 7919 + j * 104729) >>> 0 }));
       }
       return t;
     };
@@ -981,15 +1017,45 @@
     ]);
     const solarMat = vcMat();
     const m4 = new T.Matrix4(), q4 = new T.Quaternion(), s3 = new T.Vector3(1, 1, 1), p3 = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
-    // אוסף מופעים (עצים, פנסים...) לאריח אחד; frustumCulled כבוי כי הם מפוזרים על כל האריח
+    // סינון לפי המצלמה: r149 בודק רק את הגאומטריה של מופע בודד (ומכבה את הסינון למופעים),
+    // לכן לכל אוסף נשמר כדור שמקיף את כל המופעים שלו (userData.bs), והוא זה שנבדק — גם במעבר הצללים
+    if (!T.Frustum.prototype.hitObject0) {
+      T.Frustum.prototype.hitObject0 = T.Frustum.prototype.intersectsObject;
+      T.Frustum.prototype.intersectsObject = function (o) {
+        return o.userData.bs ? this.intersectsSphere(o.userData.bs) : this.hitObject0(o);
+      };
+    }
+    const bsBox = new T.Box3(), bsV = new T.Vector3();
+    function cullSphere(im, geo) {
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      let ms = 0;
+      bsBox.makeEmpty();
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, m4);
+        bsBox.expandByPoint(bsV.setFromMatrixPosition(m4));
+        ms = Math.max(ms, m4.getMaxScaleOnAxis());
+      }
+      const s = bsBox.getBoundingSphere(new T.Sphere());
+      // תוספת קטנה לתנועת העצים ברוח
+      s.radius += (geo.boundingSphere.center.length() + geo.boundingSphere.radius) * ms + 0.5;
+      im.userData.bs = s;
+      im.frustumCulled = true;
+    }
+    // אוסף מופעים (עצים, פנסים...) לאריח אחד
     function inst(grp, geo, mat, n, fill, cast) {
       if (!n) return null;
       const im = new T.InstancedMesh(geo, mat, n);
       for (let i = 0; i < n; i++) fill(im, i);
       im.castShadow = !!cast;
-      im.frustumCulled = false;
+      cullSphere(im, geo);
       grp.add(im);
       return im;
+    }
+    // פרטים קטנים (שיחים, ספסלים, פחים): מוצגים רק עד SMALL_R מהשחקן
+    const SMALL_R = 170;
+    function small(t, geo, mat, n, fill, cast) {
+      const im = inst(t.grp, geo, mat, n, fill, cast);
+      if (im) t.small.push(im);
     }
     function meshOf(bf, mat) {
       const g = new T.BufferGeometry();
@@ -1000,16 +1066,26 @@
       g.computeBoundingSphere();
       return new T.Mesh(g, mat);
     }
+    // הזזת החלונות וגוון הגג לפי מספר הבניין — זהים באריח המלא ובאופק (r נצרך כדי לא לשנות את שאר האריח)
+    function facadeOf(b) {
+      if (b.uo === undefined) {
+        const h = ((b.idx * 2654435761) >>> 0) / 4294967296;
+        b.uo = h * 64;
+        b.rg = 0.72 + h * 0.14;
+      }
+      return b;
+    }
     // בניינים של אריח: קירות, גגות, רעפים ודודי שמש
     function buildTileBuildings(t, r) {
       const bufs = { res: { p: [], n: [], u: [], c: [] }, sto: { p: [], n: [], u: [], c: [] }, off: { p: [], n: [], u: [], c: [] }, roof: { p: [], n: [], u: [], c: [] }, gab: { p: [], n: [], u: [], c: [] } };
       const solar = [], ao = { p: [], n: [], u: [], c: [] };
       for (const b of t.B) {
         groundAO(ao, b);
-        wallsFor(b.office ? bufs.off : b.stone ? bufs.sto : bufs.res, b, 0, b.h, r() * 64);
+        wallsFor(b.office ? bufs.off : b.stone ? bufs.sto : bufs.res, b, 0, b.h, facadeOf(b, r()).uo);
         if (b.gable) gableFor(bufs.gab, b);
         else {
-          const g = 0.72 + r() * 0.14;
+          r();
+          const g = facadeOf(b).rg;
           roofFor(bufs.roof, b, b.h, new T.Color(g, g * 0.98, g * 0.95));
           if (b.area >= 30 && !b.noParapet) parapetFor(bufs.roof, b, b.h, 0.7);
           // דוד שמש על הגג — סמל של כל עיר בישראל
@@ -1962,6 +2038,31 @@
       }
     }
     W.lamps = lamps;
+    // ספסלים, פחים ומכולות אשפה בשולי המדרכות (אקראיות נפרדת — לא מזיזה שום דבר קיים)
+    if (ST) {
+      const rs = G.rng(60613), keep = [];
+      for (const set of [W.spots || {}, W.places || {}])
+        for (const k in set) for (const p of Array.isArray(set[k]) ? set[k] : [set[k]]) if (p && p.x !== undefined) keep.push(p);
+      for (const rd of roads) {
+        if (rd.cls === 'path' || rd.t === 'service') continue;
+        let next = 6 + rs() * 20, acc = 0;
+        const gap = rd.cls === 'major' ? 17 : 30;
+        for (let i = 0; i < rd.pts.length - 1; i++) {
+          const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az);
+          for (; next < acc + L; next += gap * (0.6 + rs() * 0.8)) {
+            const s = next - acc, ux = (bx - ax) / L, uz = (bz - az) / L, side = rs() < 0.5 ? 1 : -1, off = side * (rd.w / 2 + 2.35);
+            const x = ax + ux * s - uz * off, z = az + uz * s + ux * off, u = rs();
+            const kind = rd.cls === 'major' ? (u < 0.5 ? 'bench' : 'bin') : u < 0.25 ? 'bench' : u < 0.6 ? 'bin' : 'dump';
+            const rad = kind === 'bin' ? 0.3 : 0.75;
+            if (!isFree(x, z, rad + 0.25) || keep.some((p) => Math.hypot(p.x - x, p.z - z) < 7)) continue;
+            // הפנים לכביש
+            tileAt(x, z)[kind].push([x, z, Math.atan2(uz * side, -ux * side)]);
+            W.addCircle(x, z, kind === 'bench' ? 0.5 : rad);
+          }
+          acc += L;
+        }
+      }
+    }
     const col = new T.Color();
     const trunkGeo = new T.CylinderGeometry(0.17, 0.24, 1.6, 6), trunkMat = lam(0x6b4a2b);
     const leafGeo = new T.IcosahedronGeometry(1.35, 0), leafGeo2 = new T.IcosahedronGeometry(0.95, 0);
@@ -2050,6 +2151,11 @@
         inst(t.grp, bulbGeo2, bulbMat, la.length, (im, i) => setM(im, i, la[i][0], 4.55, la[i][1], 0, 1, 1, 1), false);
         inst(t.grp, glowGeo, glowMat, la.length, (im, i) => setM(im, i, la[i][0], 0.08, la[i][1], 0, 1, 1, 1), false);
       }
+      if (ST)
+        for (const k of ['bench', 'bin', 'dump']) {
+          const L = t[k];
+          small(t, k === 'dump' ? ST.dumpster() : ST[k](), ST.mat(), L.length, (im, i) => setM(im, i, L[i][0], 0, L[i][1], L[i][2], 1, 1, 1), true);
+        }
       const ca = t.cars;
       if (ca.length && G.VEH && G.CAR_MODELS) {
         // מודלים אמיתיים: דגם לכל מכונית לפי מיקומה (קבוע בין טעינות), מופעים לכל דגם
@@ -2179,6 +2285,7 @@
           }
         }
         const ang = (e) => Math.atan2(-(e.bz - e.az) / e.L, (e.bx - e.ax) / e.L);
+        b.front = front;
         // כניסה: דלת, משקוף, מנורה ושלט מספר כחול
         if (front && !b.shop && !b.used && !b.office) {
           const ux = (front.bx - front.ax) / front.L, uz = (front.bz - front.az) / front.L;
@@ -2218,6 +2325,24 @@
           }
         }
       }
+      if (ST) {
+        for (const s of t.shops) ST.awning((o) => specs.push(o), s);
+        // שיחים לאורך קירות (לא בחזית, שם הכניסה), ומעט פרחים
+        const rs = G.rng(t.seed + 911), by = [[], [], []];
+        for (const b of t.B) {
+          if (!b.edges || b.area < 60 || b.used || b.kind === 'garage' || b.kind === 'roof' || b.kind === 'shed') continue;
+          for (const e of b.edges) {
+            if (e.L < 4 || e === b.front || rs() < 0.45) continue;
+            const kind = rs() < 0.6 ? 0 : rs() < 0.5 ? 1 : 2, ux = (e.bx - e.ax) / e.L, uz = (e.bz - e.az) / e.L;
+            for (let s = 0.9; s < e.L - 0.7; s += 1.15 + rs() * 0.5) {
+              if (rs() < 0.12) continue;
+              const x = e.ax + ux * s + e.nx * 0.75, z = e.az + uz * s + e.nz * 0.75;
+              if (W.isGrass(x + e.nx * 0.5, z + e.nz * 0.5)) by[kind].push([x, z, rs() * 6.28, 0.75 + rs() * 0.45]);
+            }
+          }
+        }
+        by.forEach((L, k) => small(t, ST.bush(['', '#e8609a', '#f4d35e'][k]), ST.mat(), L.length, (im, i) => setM(im, i, L[i][0], 0, L[i][1], L[i][2], L[i][3], L[i][3], L[i][3]), true));
+      }
       if (!specs.length) return;
       const m = new T.Mesh(G.mergeParts(specs), dMat);
       m.castShadow = true;
@@ -2226,18 +2351,53 @@
       t.grp.add(m);
     }
 
+    // ================= אופק: בניינים רחוקים =================
+    // רק קירות וגגות (בלי עצים, מרפסות, רכבים וצללים), מאותם חומרים ובאותם צבעים כמו מקרוב —
+    // כך ההחלפה לאריח המלא כמעט לא מורגשת
+    const wideScreen = !('ontouchstart' in window || navigator.maxTouchPoints > 0);
+    W.R_FAR = wideScreen ? 850 : 480;
+    function buildFar(t) {
+      const mk = () => ({ p: [], n: [], u: [], c: [] });
+      const bufs = { res: mk(), sto: mk(), off: mk(), roof: mk(), gab: mk() };
+      for (const b of t.B) {
+        facadeOf(b);
+        wallsFor(b.office ? bufs.off : b.stone ? bufs.sto : bufs.res, b, 0, b.h, b.uo);
+        if (b.gable) gableFor(bufs.gab, b);
+        else {
+          const g = b.rg;
+          roofFor(bufs.roof, b, b.h, new T.Color(g, g * 0.98, g * 0.95));
+        }
+      }
+      t.far = new T.Group();
+      for (const [key, mat] of [['res', wallRes], ['sto', wallStone], ['off', wallOff], ['roof', roofMat], ['gab', gableMat]]) {
+        if (!bufs[key].p.length) continue;
+        const m = meshOf(bufs[key], mat);
+        m.matrixAutoUpdate = false;
+        t.far.add(m);
+      }
+      t.far.visible = !t.grp;
+      scene.add(t.far);
+    }
+    function dropFar(t) {
+      scene.remove(t.far);
+      for (const m of t.far.children) m.geometry.dispose();
+      t.far = null;
+    }
+
     // ================= הזרמת אריחים: בונים קרוב, משחררים רחוק =================
     const R_BUILD = 330, R_DROP = 460;
     W.tiles = tiles;
     function buildTile(t) {
       t.grp = new T.Group();
       t.bmeshes = [];
+      t.small = [];
       const r = G.rng(t.seed + 17);
       buildTileBuildings(t, r);
       buildTileProps(t, r);
       buildTileShops(t);
       buildTileDetails(t, r);
       scene.add(t.grp);
+      if (t.far) t.far.visible = false;
       for (const m of t.bmeshes) W.buildings.push(m);
     }
     function dropTile(t) {
@@ -2252,21 +2412,30 @@
       }
       t.grp = null;
       t.bmeshes = null;
+      if (t.far) t.far.visible = true;
     }
     // all=true: בונים מיד את כל מה שבטווח (בטעינה ובקפיצה למקום אחר)
     W.stream = function (x, z, all) {
       // בזמן משחק: אריח אחד בכל קריאה (עד ~10 בשנייה) — בלי קפיצות בקצב התמונה
       let budget = all ? 1e9 : 1;
-      const cand = [];
+      const cand = [], farC = [];
       for (const t of tiles.values()) {
         const d = Math.hypot(t.cx - x, t.cz - z);
+        if (!t.far && t.B.length && d < W.R_FAR) farC.push([d, t]);
+        else if (t.far && d > W.R_FAR + 130) dropFar(t);
         if (!t.grp && d < R_BUILD) cand.push([d, t]);
         else if (t.grp && d > R_DROP) dropTile(t);
+        else if (t.grp) for (const m of t.small) m.visible = d < SMALL_R;
       }
       cand.sort((a, b) => a[0] - b[0]);
       for (const c of cand) {
         if (budget-- <= 0) break;
         buildTile(c[1]);
+      }
+      // האופק: עד שלושה אריחים רחוקים בכל קריאה, ורק כשאין אריח קרוב שמחכה
+      if (all || !cand.length) {
+        farC.sort((a, b) => a[0] - b[0]);
+        for (const c of all ? farC : farC.slice(0, 3)) buildFar(c[1]);
       }
     };
     W.builtTiles = () => {
@@ -2428,8 +2597,10 @@
       for (const m of W.litSigns) m.emissiveIntensity = 0.3 + n * 0.7;
     };
     let streamF = 0, streamed = false;
+    const grass = ST ? ST.grass(scene, W.isGrass) : null;
     W.update = function (t) {
       cloudTex.offset.set(t * 0.0012, t * 0.0006);
+      if (grass && W.fx !== undefined) grass(W.fx, W.fz);
       // המשחק מעדכן את W.fx/W.fz (מרכז המצלמה); בפעם הראשונה בונים הכול בבת אחת
       if (W.fx !== undefined && (!streamed || ++streamF % 6 === 0)) {
         W.stream(W.fx, W.fz, !streamed);

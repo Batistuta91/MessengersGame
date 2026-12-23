@@ -23,10 +23,10 @@
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene();
   scene.background = new T.Color(0x8ecae6);
-  scene.fog = new T.Fog(0x8ecae6, 125, 270);
+  scene.fog = new T.FogExp2(0x8ecae6, 0.0012);
   // שתי מצלמות: איזומטרית (מבט על) וגוף שלישי (מאחורי הדמות, כמו GTA)
   const camO = new T.OrthographicCamera(-10, 10, 10, -10, 30, 280);
-  const camP = new T.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 420);
+  const camP = new T.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 980);
   let camera = camO;
   const tp = { yaw: 0, pitch: 0.22, vanOff: 0, lookT: 0, dist: 4.4 };
   const CAM_OFF = new T.Vector3(70, 70, 70);
@@ -232,10 +232,18 @@
   });
   const sky = new T.Mesh(new T.SphereGeometry(380, 24, 12), skyMat);
   sky.renderOrder = -10;
+  // ההשתקפויות בחלונות ובכביש הרטוב (js/street.js) משתמשות באותם צבעים של השמיים
+  if (G.STREET) {
+    const R = G.STREET.U;
+    R.uTop.value = skyMat.uniforms.top.value;
+    R.uHor.value = skyMat.uniforms.horizon.value;
+    R.uSunV.value = skyMat.uniforms.sunV.value;
+    R.uSunC.value = skyMat.uniforms.sunC.value;
+  }
   sky.frustumCulled = false;
   scene.add(sky);
   const sunSprite = new T.Sprite(new T.SpriteMaterial({ map: G.glowTex('255,244,214'), transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending }));
-  sunSprite.scale.set(70, 70, 1);
+  sunSprite.scale.set(190, 190, 1);
   sunSprite.renderOrder = -9;
   scene.add(sunSprite);
   // ציפורים, אבק מהגלגלים וניצוצות (js/fx.js)
@@ -1108,9 +1116,13 @@
     }
     if (len > 0.1) {
       const [wx, wz] = worldDir(ix, iy);
-      const r = collideCircle(player.x + wx * sp * dt, player.z + wz * sp * dt, 0.45, npcCircles(vanCircles([])));
-      player.x = r.x;
-      player.z = r.z;
+      // בקצב תמונה נמוך הצעד ארוך מהגוף — מחלקים אותו, כדי לא לעבור דרך קירות
+      const dynW = npcCircles(vanCircles([])), nw = Math.max(1, Math.ceil((sp * dt) / 0.4));
+      for (let i = 0; i < nw; i++) {
+        const r = collideCircle(player.x + (wx * sp * dt) / nw, player.z + (wz * sp * dt) / nw, 0.45, dynW);
+        player.x = r.x;
+        player.z = r.z;
+      }
       player.rot = G.lerpAngle(player.rot, Math.atan2(wx, wz), 1 - Math.exp(-15 * dt));
       player.phase += dt * sp * 1.6;
       player.moving = true;
@@ -1186,19 +1198,22 @@
     if (isTouch) $('t-brake').classList.toggle('rev', v.v < -0.5);
     v.steer = steer;
     const fx = Math.sin(v.h), fz = Math.cos(v.h);
-    v.x += fx * v.v * dt;
-    v.z += fz * v.v * dt;
+    // הנסיעה מחולקת לצעדים קצרים מרוחב הרכב: גם ב־20 תמונות לשנייה לא עוברים דרך קירות
+    const nSub = Math.max(1, Math.ceil((Math.abs(v.v) * dt) / (P.r * 0.9)));
+    const dyn = npcCircles(vanCircles([], v));
+    let hit = false, slowed = 0;
+    for (let sub = 0; sub < nSub; sub++) {
+    v.x += (fx * v.v * dt) / nSub;
+    v.z += (fz * v.v * dt) / nSub;
     // גבול העיר: עצירה רכה (בלי התנגשות), כדי שאפשר יהיה להסתובב ולחזור
     const lim = W.HALF - 3;
     if (Math.abs(v.x) > lim || Math.abs(v.z) > lim) {
       v.x = G.clamp(v.x, -lim, lim);
       v.z = G.clamp(v.z, -lim, lim);
-      v.v *= Math.exp(-2.5 * dt);
+      v.v *= Math.exp((-2.5 * dt) / nSub);
       v.blocked = 0.5;
     }
     // התנגשות: עיגולים לאורך הרכב, מול העולם, דמויות, רכבים אחרים ותנועה
-    const dyn = npcCircles(vanCircles([], v));
-    let hit = false;
     for (let it = 0; it < 2; it++) {
       let px = 0, pz = 0;
       for (const k2 of P.offs) {
@@ -1219,14 +1234,20 @@
           bumpCd = 0.6;
           if (TR) TR.bumped(v);
         }
-        v.v *= 0.5;
+        // לכל היותר שתי האטות בתמונה, בלי קשר למספר הצעדים
+        if (slowed++ < 2) v.v *= 0.5;
       }
+    }
     }
     bumpCd -= dt;
     if (hit) v.blocked = 0.5;
     else v.blocked = Math.max(0, (v.blocked || 0) - dt);
-    const leanAmt = P.hide ? 0.06 : 0.22;
-    v.lean = G.lerp(v.lean, steer * sf * leanAmt * Math.sign(v.v), 1 - Math.exp(-6 * dt));
+    // מכונית נוטה מעט החוצה מהפנייה; קטנוע ואופניים נשכבים לתוך הפנייה, חזק יותר במהירות
+    const turn = steer * sf * Math.sign(v.v), fast = G.clamp(Math.abs(v.v) / P.max, 0, 1);
+    v.lean = G.lerp(v.lean, turn * (P.hide ? 0.06 : -0.16 - 0.24 * fast), 1 - Math.exp(-6 * dt));
+    v.turn = G.lerp(v.turn || 0, turn, 1 - Math.exp(-4 * dt));
+    // הכידון (קטנוע ואופניים) מסתובב עם ההיגוי
+    if (v.m.bar) v.m.bar.rotation.y = G.lerp(v.m.bar.rotation.y, steer * (0.45 - 0.33 * fast), 1 - Math.exp(-10 * dt));
     for (const w of v.m.wheels) w.rotation.x += (v.v * dt) / P.wheelR;
     player.x = v.x;
     player.z = v.z;
@@ -1304,6 +1325,8 @@
         }
         v.v = 0;
         v.lean = 0;
+        v.turn = 0;
+        if (v.m.bar) v.m.bar.rotation.y = 0;
         player.x = x;
         player.z = z;
         player.rot = Math.atan2(ox, oz);
@@ -3482,7 +3505,8 @@
     sun.color.copy(a.sunCol).lerp(b.sunCol, f);
     const night = G.lerp(a.night, b.night, f);
     hemi.color.copy(hemiDay).lerp(hemiNight, night);
-    const rain = M ? M.rain : 0;
+    const rain = (M && M.rain) || 0;
+    if (G.STREET) G.STREET.U.uWet.value = rain;
     const dusk = Math.max(0, 1 - Math.abs(h - 18.4) / 1.4, 1 - Math.abs(h - 6.4) / 1.1) * 0.65;
     if (rain > 0.001) {
       scene.background.lerp(rainSky, rain * 0.75);
@@ -3522,15 +3546,14 @@
       U.cover.value = 0.34 - rain * 0.24;
       U.stars.value = G.clamp((night - 0.6) / 0.4, 0, 1) * (1 - rain);
       scene.fog.color.copy(skyHorizon);
-      scene.fog.near = 55;
-      scene.fog.far = 230;
+      // ערפל טבעי שמסתיר בדיוק את קצה האופק (W.R_FAR); בגשם סמיך יותר
+      scene.fog.density = (W.R_FAR ? 1.95 / W.R_FAR : 0.0085) * (1 + rain * 0.9);
       const up = h > 5.8 && h < 18.9;
       sunSprite.visible = up && rain < 0.3;
-      sunSprite.position.copy(camP.position).addScaledVector(sunDir, 330);
+      sunSprite.position.copy(camP.position).addScaledVector(sunDir, 900);
       sunSprite.material.color.copy(sun.color);
     } else {
-      scene.fog.near = 125;
-      scene.fog.far = 270;
+      scene.fog.density = 0.0012;
     }
   }
   const skyHorizon = new T.Color(), white = new T.Color(0xffffff), duskCol = new T.Color(0xffb070), duskTop = new T.Color(0x4a4f8c);
@@ -3543,10 +3566,19 @@
   let tpInit = false;
   // צילום קבוע לסצנה (למשל הסדר המשותף): המצלמה לא נצמדת לגב השחקן
   let camShot = null;
+  // תחושת מהירות: שדה הראייה נפתח עם המהירות, והמצלמה נוטה מעט לתוך הפנייה
+  const FOV0 = 62;
+  let camRoll = 0;
+  function setFov(f) {
+    if (Math.abs(camP.fov - f) < 0.02) return;
+    camP.fov = f;
+    camP.updateProjectionMatrix();
+  }
   function followThird(dt) {
     if (camShot) {
       camP.position.copy(camShot.pos);
       camP.lookAt(camShot.look);
+      setFov(FOV0);
       camTarget.set(camShot.look.x, 0, camShot.look.z);
       return;
     }
@@ -3584,6 +3616,13 @@
     if (tpWant.y < 0.4) tpWant.y = 0.4;
     camP.position.copy(tpWant);
     camP.lookAt(tpTarget.x, tpTarget.y + (drv ? 0.4 : 0.1), tpTarget.z);
+    const ride = drv && mode === 'play' && !drv.auto;
+    const spd = ride ? G.clamp(Math.abs(drv.v) / 30, 0, 1) : 0;
+    setFov(G.lerp(camP.fov, FOV0 + 15 * Math.pow(spd, 1.4), 1 - Math.exp(-3 * dt)));
+    camRoll = G.lerp(camRoll, ride ? (drv.turn || 0) * spd * (drv.P.hide ? 0.035 : 0.09) : 0, 1 - Math.exp(-5 * dt));
+    if (Math.abs(camRoll) > 1e-4) camP.rotateZ(camRoll);
+    // רעידת דרך עדינה, רק במהירות גבוהה
+    if (spd > 0.5) camP.position.y += Math.sin(clock * 31) * Math.sin(clock * 17.3) * 0.014 * (spd - 0.5) * 2;
     camTarget.set(drv ? drv.x : player.x, 0, drv ? drv.z : player.z);
   }
   function followCam(dt) {
@@ -3642,7 +3681,9 @@
   function poseRider() {
     if (!drv || drv.P.hide) return;
     const p = player.p;
-    p.group.position.set(drv.x, drv.P.seat - (RC && RC.group.visible ? RC.hipDrive - 0.06 : 0.88), drv.z);
+    // הרוכב נשכב יחד עם הכלי: המושב זז הצידה סביב נקודת המגע עם הכביש
+    const seatY = drv.P.seat - (RC && RC.group.visible ? RC.hipDrive - 0.06 : 0.88), sl = -Math.sin(drv.lean) * seatY;
+    p.group.position.set(drv.x + Math.cos(drv.h) * sl, Math.cos(drv.lean) * seatY, drv.z - Math.sin(drv.h) * sl);
     p.group.rotation.y = drv.h;
     p.group.rotation.z = drv.lean;
     if (drv.type === 'bike') {
