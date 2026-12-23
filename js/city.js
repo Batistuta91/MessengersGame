@@ -302,6 +302,7 @@
       }
     };
     const ST = G.STREET; // פירוט רחוב (js/street.js)
+    const SX = G.SHOPFX; // חזיתות חנויות וריהוט רחוב (js/shops.js)
     const groundTex = G.canvasTex(32, 32, (g) => {
       grassDraw('#8f9d63', 300)(g);
       for (let i = 0; i < 40; i++) {
@@ -1064,7 +1065,7 @@
       b.stone = !b.office && ((b.idx * 2654435761) >>> 0) % 100 < (b.levels >= 3 ? 45 : 18);
       tileAt(b.cx, b.cz).B.push(b);
     }
-    const solarGeo = G.mergeParts([
+    const solarGeo = SX ? SX.solarGeo() : G.mergeParts([
       { w: 1.3, h: 0.06, d: 1.0, y: 0.5, z: 0.25, rx: -0.55, c: '#22406a' },
       { g: 'cyl', r: 0.3, h: 1.3, y: 0.95, z: -0.4, rz: Math.PI / 2, c: '#ececec' },
       { w: 0.06, h: 0.7, d: 0.06, x: -0.5, y: 0.35, z: -0.4, c: '#777' },
@@ -2029,7 +2030,8 @@
             const lx = x + nx * (rd.w / 2 + 0.9), lz = z + nz * (rd.w / 2 + 0.9);
             if (treeOK(lx, lz, 0.6)) {
               lamps.push([lx, lz]);
-              tileAt(lx, lz).lamps.push([lx, lz]);
+              // הזווית: הזרוע פונה לכביש
+              tileAt(lx, lz).lamps.push([lx, lz, Math.atan2(-nx, -nz)]);
               W.addCircle(lx, lz, 0.22);
             }
           }
@@ -2129,14 +2131,16 @@
     }
     const frondGeo = G.mergeParts(frond), frondMat = vcMat();
     const palmGeo = new T.CylinderGeometry(0.16, 0.24, 6, 6), palmMat = lam(0x8a6a44);
-    const lampGeo = G.mergeParts([
+    const lampGeo = SX ? SX.lampGeo() : G.mergeParts([
       { w: 0.4, h: 0.3, d: 0.4, y: 0.15, c: '#2c3039' },
       { g: 'cyl', r: 0.08, h: 4.6, y: 2.4, c: '#3a3f4a', seg: 6 },
       { w: 0.5, h: 0.08, d: 0.5, y: 4.78, c: '#2c3039' },
     ]);
     const lampMat = vcMat();
     const bulbMat = new T.MeshBasicMaterial({ color: 0xcccccc });
-    const bulbGeo2 = new T.BoxGeometry(0.36, 0.38, 0.36);
+    const bulbGeo2 = SX ? SX.bulbGeo() : new T.BoxGeometry(0.36, 0.38, 0.36);
+    // הנורה והאור על הכביש יושבים בקצה הזרוע
+    const LA = SX ? SX.LAMP.arm : 0, LY = SX ? SX.LAMP.y : 4.55;
     const glowGeo = new T.PlaneGeometry(13, 13);
     glowGeo.rotateX(-Math.PI / 2);
     const glowMat = new T.MeshBasicMaterial({ map: G.glowTex('255,214,130'), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
@@ -2202,10 +2206,13 @@
       }
       const la = t.lamps;
       if (la.length) {
-        inst(t.grp, lampGeo, lampMat, la.length, (im, i) => setM(im, i, la[i][0], 0, la[i][1], 0, 1, 1, 1), true);
-        inst(t.grp, bulbGeo2, bulbMat, la.length, (im, i) => setM(im, i, la[i][0], 4.55, la[i][1], 0, 1, 1, 1), false);
-        inst(t.grp, glowGeo, glowMat, la.length, (im, i) => setM(im, i, la[i][0], 0.08, la[i][1], 0, 1, 1, 1), false);
+        inst(t.grp, lampGeo, lampMat, la.length, (im, i) => setM(im, i, la[i][0], 0, la[i][1], SX ? la[i][2] : 0, 1, 1, 1), true);
+        inst(t.grp, bulbGeo2, bulbMat, la.length, (im, i) => setM(im, i, la[i][0] + Math.sin(la[i][2]) * LA, LY, la[i][1] + Math.cos(la[i][2]) * LA, SX ? la[i][2] : 0, 1, 1, 1), false);
       }
+      // הילות אור בלילה: מתחת לפנסים, ומחלונות הראווה על המדרכה
+      const gw = la.map((l) => [l[0] + Math.sin(l[2]) * LA, l[1] + Math.cos(l[2]) * LA, 1]);
+      if (SX) for (const s of t.shops) gw.push([s.e.mx + s.e.nx * 1.6, s.e.mz + s.e.nz * 1.6, 0.62]);
+      inst(t.grp, glowGeo, glowMat, gw.length, (im, i) => setM(im, i, gw[i][0], 0.08, gw[i][1], 0, gw[i][2], 1, gw[i][2]), false);
       if (ST)
         for (const k of ['bench', 'bin', 'dump']) {
           const L = t[k];
@@ -2297,9 +2304,41 @@
       if (!best || rnd() < 0.25) continue;
       b.shop = true;
       (W.shops || (W.shops = [])).push({ x: best.mx + best.nx * 1.6, z: best.mz + best.nz * 1.6, ang: Math.atan2(best.nx, best.nz), nx: best.nx, nz: best.nz, ux: (best.bx - best.ax) / best.L, uz: (best.bz - best.az) / best.L });
-      tileAt(b.cx, b.cz).shops.push({ e: best, fl: Math.min(best.L - 0.6, 14), kind: pick(SHOPS) });
+      tileAt(b.cx, b.cz).shops.push({ e: Object.assign(best, { shop: true, h: b.h + (b.gable ? 0 : 0.7) }), fl: Math.min(best.L - 0.6, 14), kind: pick(SHOPS) });
+    }
+    if (SX) {
+      const m = SX.materials();
+      shopFronts.push(m.front);
+      W.litSigns.push(m.signs);
+      SX.plan({ W, roads, isFree, nearestRoad, tileAt, tiles, SHOPS });
+      // רחבה מרוצפת לפני כל חנות (במקום דשא עד הקיר)
+      for (const t of tiles.values()) for (const s of t.shops) {
+        const q = nearestRoad(s.e.mx, s.e.mz, 16, (o) => o.cls === 'major'), P = q && SX.apron(s, q);
+        if (!P) continue;
+        s.ap = P;
+        const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]);
+        gridAdd({ t: 5, p: P.flat() }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
+      }
+    }
+    const apronMat = W.decal(lam(0xffffff, { map: texPave }));
+    function buildAprons(t) {
+      const b = { p: [], n: [], u: [], c: [] };
+      for (const s of t.shops) if (s.ap) for (const k of [0, 1, 2, 0, 2, 3]) pushV(b, s.ap[k][0], 0.028, s.ap[k][1], 0, 1, 0, s.ap[k][0] / 2, s.ap[k][1] / 2, aoWhite);
+      if (!b.p.length) return;
+      const m = meshOf(b, apronMat);
+      m.renderOrder = 1.9; // מתחת למדרכות ולכבישים
+      m.receiveShadow = true;
+      m.userData.own = true;
+      t.grp.add(m);
     }
     function buildTileShops(t) {
+      if (SX) {
+        // כל החזיתות והשלטים של האריח נאספים ב־t.sx ונבנים כמה רשתות בודדות (finishShops)
+        t.sx = SX.start();
+        for (const s of t.shops) SX.shop(t.sx, s, s.e.h);
+        buildAprons(t);
+        return;
+      }
       for (const s of t.shops) {
         const e = s.e, fl = s.fl;
         const g = new T.Group();
@@ -2315,11 +2354,45 @@
       }
     }
 
+    // הרשתות של js/shops.js: החזיתות והשלטים נבנים עם האריח, והפרטים הקטנים רק כשהשחקן מתקרב (buildNear)
+    function shopMesh(t, b, mat, near, cast) {
+      if (!b.p.n) return null;
+      const g = new T.Mesh(SX.geoOf(b), mat);
+      g.userData.own = true;
+      g.castShadow = !!cast;
+      g.receiveShadow = true;
+      t.grp.add(g);
+      if (near) t.small.push(g);
+      return g;
+    }
+    function finishShops(t) {
+      const o = t.sx, m = SX.materials();
+      t.sx = null;
+      t.late = o.late;
+      shopMesh(t, o.front, m.front);
+      shopMesh(t, o.sign, m.signs);
+    }
+    // ריהוט רחוב, דוכנים, שלטי רחוב, מספרי בתים וציוד גגות של אריח — מאוחדים לשלוש רשתות
+    function buildNear(t) {
+      const o = SX.start(), m = SX.materials();
+      for (const f of t.late) f(o);
+      t.late = null;
+      if (t.fx) SX.props(o, t.fx);
+      shopMesh(t, o.near, dMat, true, true);
+      shopMesh(t, o.sign, m.signs, true);
+      const g = shopMesh(t, o.ground, m.ground, true);
+      if (g) g.renderOrder = 4.5; // מעל האספלט
+    }
+
     // ================= מרפסות, כניסות ומספרי בתים =================
     // מאוחדים לרשת אחת לכל אריח, כך שאלפי הפרטים לא מכבידים על הציור
     const RAILS = ['#9fc4d6', '#e8e4dc', '#3a3f46', '#c9c2b6'];
     const DOORS = ['#6b3e1f', '#3d3d3d', '#7a5a3a', '#2c3e50', '#8a8a8a'];
     const dMat = vcMat();
+    if (SX) {
+      dMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', SX.FLOOR_FIX); };
+      dMat.customProgramCacheKey = () => 'cityDetail';
+    }
     function buildTileDetails(t, r) {
       const specs = [], pots = [];
       const rails = { p: [], n: [], u: [], c: [] };
@@ -2349,12 +2422,27 @@
           const x = front.ax + ux * tt, z = front.az + uz * tt, ry = ang(front);
           const P = (o) => [x + front.nx * o, z + front.nz * o];
           const [dx, dz] = P(0.05), [fx, fz] = P(0.03), [sx, sz] = P(0.25), [nx, nz] = P(0.04);
+          if (SX) {
+            // צריכת האקראיות זהה (צבע דלת), כדי ששאר האריח לא ישתנה
+            pk(DOORS);
+            SX.entry(t.sx, x, z, front, b.idx % 4, 1 + (b.idx * 7) % 98);
+          } else {
           addD(x, z, { w: 1.6, h: 2.5, d: 0.06, x: fx, y: 1.25, z: fz, ry, c: '#d9d3c8' });
           addD(x, z, { w: 1.2, h: 2.2, d: 0.1, x: dx, y: 1.1, z: dz, ry, c: pk(DOORS) });
           addD(x, z, { w: 1.9, h: 0.12, d: 0.6, x: sx, y: 0.06, z: sz, ry, c: '#b9b3a8' });
           addD(x, z, { w: 1.9, h: 0.1, d: 0.8, x: sx, y: 2.62, z: sz, ry, c: '#cfc8bb' });
           const [px, pz] = [nx + ux * 1.15, nz + uz * 1.15];
           addD(x, z, { w: 0.34, h: 0.24, d: 0.04, x: px, y: 1.9, z: pz, ry, c: '#1f5fbf' });
+          }
+        }
+        if (SX && b.area > 60 && !b.gable) {
+          // מרזב בפינת הבניין וציוד על הגג (אקראיות לפי מספר הבניין)
+          const rb = G.rng(b.idx * 31 + 7);
+          for (const e of b.edges) if (e.L > 5 && (e === front || rb() < 0.3)) SX.pipe(t.sx, e, b.h, rb(), rb() < 0.5);
+          for (let k = 0, n = b.area < 200 ? 1 : b.area < 500 ? 3 : 5; k < n; k++) {
+            const x = b.minx + 1.2 + rb() * (b.maxx - b.minx - 2.4), z = b.minz + 1.2 + rb() * (b.maxz - b.minz - 2.4);
+            if (pip(x, z, b.p) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every((d) => pip(x + d[0], z + d[1], b.p))) SX.roof(t.sx, b, x, z, rb);
+          }
         }
         // מרפסות בבנייני דירות
         if (b.levels >= 3 && !b.office && !b.used) {
@@ -2369,6 +2457,8 @@
               const tt = ((k + 0.5) / n) * e.L;
               for (let fl = 1; fl < b.levels; fl++) {
                 const y = fl * 3.2 + 0.05;
+                // מעל חנות אין מרפסת בקומה הראשונה — שם יושב השלט
+                if (SX && fl === 1 && e.shop) continue;
                 const cx = e.ax + ux * tt, cz = e.az + uz * tt;
                 const at = (o) => [cx + e.nx * o, cz + e.nz * o];
                 const [sx, sz] = at(0.6), [rx, rz] = at(1.18);
@@ -2399,7 +2489,7 @@
         }
       }
       if (ST) {
-        for (const s of t.shops) ST.awning((o) => specs.push(o), s);
+        if (!SX) for (const s of t.shops) ST.awning((o) => specs.push(o), s);
         // שיחים לאורך קירות (לא בחזית, שם הכניסה), ומעט פרחים
         const rs = G.rng(t.seed + 911), by = [[], [], pots];
         const NB = G.NAT && G.NAT.bush, bushGeo = NB || ST.bush, bushMat = NB ? G.NAT.mat : ST.mat;
@@ -2427,8 +2517,20 @@
         m.userData.own = true;
         t.grp.add(m);
       }
-      if (!specs.length) return;
-      const m = new T.Mesh(G.mergeParts(specs), dMat);
+      const far = SX && t.sx.far;
+      if (SX) finishShops(t);
+      if (!specs.length && !(far && far.p.n)) return;
+      const geo = G.mergeParts(specs);
+      if (far && far.p.n) {
+        // מסגרות החנויות והמרזבים מצטרפים לרשת הפרטים של האריח — בלי קריאת ציור נוספת
+        for (const [n, k] of [['position', 'p'], ['normal', 'n'], ['color', 'c']]) {
+          const a = geo.attributes[n].array, c = new Float32Array(a.length + far[k].n);
+          c.set(a);
+          c.set(far[k].a.subarray(0, far[k].n), a.length);
+          geo.setAttribute(n, new T.BufferAttribute(c, 3));
+        }
+      }
+      const m = new T.Mesh(geo, dMat);
       m.castShadow = true;
       m.receiveShadow = true;
       m.userData.own = true;
@@ -2503,6 +2605,7 @@
         if (i >= 0) W.buildings.splice(i, 1);
       }
       t.grp = null;
+      t.late = null;
       t.bmeshes = null;
       if (t.far) t.far.visible = true;
     }
@@ -2523,6 +2626,16 @@
       for (const c of cand) {
         if (budget-- <= 0) break;
         buildTile(c[1]);
+      }
+      // פרטים קטנים: אריח אחד בכל קריאה, הקרוב ביותר קודם, ולא באותה קריאה שבה נבנה אריח
+      if (SX && (all || !cand.length)) {
+        const L = [];
+        for (const t of tiles.values()) if (t.grp && t.late) {
+          const d = Math.hypot(t.cx - x, t.cz - z);
+          if (d < SMALL_R) L.push([d, t]);
+        }
+        L.sort((a, b) => a[0] - b[0]);
+        for (const c of all ? L : L.slice(0, 1)) buildNear(c[1]);
       }
       // האופק: עד שלושה אריחים רחוקים בכל קריאה, ורק כשאין אריח קרוב שמחכה
       if (all || !cand.length) {
