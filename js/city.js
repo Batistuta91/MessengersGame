@@ -415,7 +415,7 @@
 
     // ================= ריבונים: כבישים, מדרכות, שבילים =================
     function Ribbon() {
-      return { pos: [], uv: [] };
+      return { pos: [], uv: [], hw: [] };
     }
     // פינות: בכל עיקול ממלאים את הטריז החיצוני בקשת, ובקצה הכביש — חצי עיגול. כך אין שיניים במדרכה
     function corners(buf, pts, w, y, uScale, off, capBuf) {
@@ -428,6 +428,7 @@
         for (const k of up ? [0, 1, 2] : [0, 2, 1]) {
           B.pos.push(P[k][0], y, P[k][1]);
           B.uv.push(U[k][0], U[k][1]);
+          B.hw.push(0);
         }
       };
       const dir = (i) => Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
@@ -479,6 +480,7 @@
         for (const k of [0, 1, 2, 0, 2, 3]) {
           buf.pos.push(p[k][0], y, p[k][1]);
           buf.uv.push(uvs[k][0], uvs[k][1]);
+          buf.hw.push(capBuf ? w / 2 : 0); // חצי רוחב — לעקבות הגלגלים באספלט
         }
         acc += L;
       }
@@ -496,6 +498,7 @@
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(buf.pos, 3));
       g.setAttribute('uv', new T.Float32BufferAttribute(buf.uv, 2));
+      g.setAttribute('aHW', new T.Float32BufferAttribute(buf.hw, 1));
       g.computeVertexNormals();
       const m = new T.Mesh(g, layer ? W.decal(mat) : mat);
       if (layer) m.renderOrder = layer;
@@ -524,9 +527,10 @@
         if (r.name === 'הבנים') ribbon(bufFlood, r.pts, r.w + 1, 0.06, 1, 4, 0);
       }
     }
-    zoneMeshes(zWalk, lam(0xffffff, { map: texCurb }), 2);
+    zoneMeshes(zWalk, G.ROADS ? G.ROADS.pave(lam(0xffffff, { map: G.ROADS.paveTex() })) : lam(0xffffff, { map: texCurb }), 2);
     zoneMeshes(zPath, lam(0xffffff, { map: texPave }), 2.1);
-    const roadMat = (map) => (ST ? ST.road(lam(0xffffff, { map })) : lam(0xffffff, { map }));
+    const RDS = G.ROADS; // אספלט, אבני שפה וסימונים (js/roads.js)
+    const roadMat = (map) => (RDS ? RDS.asphalt(lam(0xffffff, { map: texMinor })) : ST ? ST.road(lam(0xffffff, { map })) : lam(0xffffff, { map }));
     zoneMeshes(zMinor, roadMat(texMinor), 3);
     zoneMeshes(zMajor, roadMat(texMajor), 4);
     W.floodMesh = ribbonMesh(bufFlood, new T.MeshBasicMaterial({ color: 0x4f86c6, transparent: true, opacity: 0, depthWrite: false }));
@@ -2464,6 +2468,9 @@
       t.far = null;
     }
 
+    // אבני שפה, סימונים ופינות מעוגלות — לפי אריח
+    const buildTileRoads = RDS && RDS.init({ W, roads, near, gnode, TILE, roadMat: W.decal(RDS.asphalt(lam(0xffffff, { map: texMinor }))) });
+
     // ================= הזרמת אריחים: בונים קרוב, משחררים רחוק =================
     const R_BUILD = 330, R_DROP = 460;
     W.tiles = tiles;
@@ -2476,6 +2483,11 @@
       buildTileProps(t, r);
       buildTileShops(t);
       buildTileDetails(t, r);
+      if (buildTileRoads)
+        buildTileRoads(t, (m) => {
+          m.userData.own = true;
+          t.grp.add(m);
+        });
       scene.add(t.grp);
       if (t.far) t.far.visible = false;
       for (const m of t.bmeshes) W.buildings.push(m);

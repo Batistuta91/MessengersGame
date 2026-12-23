@@ -99,6 +99,7 @@
   const NOISE =
     'float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n' +
     'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }\n';
+  Object.assign(S, { hook, NOISE, VIEW }); // לשימוש js/roads.js
   S.road = (mat) => {
     hook(mat, 'stRoad',
       'float pn = vn(vWPos.xz * 0.16) * 0.6 + vn(vWPos.xz * 0.47) * 0.3 + vn(vWPos.xz * 1.7) * 0.1;\nfloat pud = smoothstep(0.60, 0.67, pn);\n' +
