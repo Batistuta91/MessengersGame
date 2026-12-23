@@ -176,6 +176,7 @@
       camP.updateProjectionMatrix();
     }
   }
+  const isFirst = () => S.settings.cam === 'first' && mode !== 'title' && !camShot;
   const isThird = () => S.settings.cam !== 'iso' && mode !== 'title';
   let lastPixMode = null;
   function resize() {
@@ -922,10 +923,10 @@
 
   // ---------- מבט בעכבר (גוף שלישי) ----------
   function toggleCam() {
-    S.settings.cam = S.settings.cam === 'iso' ? 'third' : 'iso';
+    S.settings.cam = { third: 'first', first: 'iso' }[S.settings.cam] || 'third';
     tp.yaw = drv ? drv.h : player.rot;
     if (S.settings.cam === 'iso' && document.pointerLockElement) document.exitPointerLock();
-    toast(S.settings.cam === 'iso' ? 'מצלמה: מבט על (איזומטרי)' : 'מצלמה: גוף שלישי — העכבר מסובב את המבט');
+    toast(S.settings.cam === 'iso' ? 'מצלמה: מבט על (איזומטרי)' : S.settings.cam === 'first' ? 'מצלמה: גוף ראשון — מעל הכידון 🛵' : 'מצלמה: גוף שלישי — העכבר מסובב את המבט');
     save();
   }
   function look(dx, dy) {
@@ -3574,6 +3575,47 @@
     camP.fov = f;
     camP.updateProjectionMatrix();
   }
+  function rideFeel(dt) {
+    const ride = drv && mode === 'play' && !drv.auto;
+    const spd = ride ? G.clamp(Math.abs(drv.v) / 30, 0, 1) : 0;
+    setFov(G.lerp(camP.fov, (isFirst() ? 70 : FOV0) + 15 * Math.pow(spd, 1.4), 1 - Math.exp(-3 * dt)));
+    camRoll = G.lerp(camRoll, ride ? (drv.turn || 0) * spd * (drv.P.hide ? 0.035 : isFirst() ? 0.2 : 0.09) : 0, 1 - Math.exp(-5 * dt));
+    if (Math.abs(camRoll) > 1e-4) camP.rotateZ(camRoll);
+    // רעידת דרך עדינה, רק במהירות גבוהה
+    if (spd > 0.5) camP.position.y += Math.sin(clock * 31) * Math.sin(clock * 17.3) * 0.014 * (spd - 0.5) * 2;
+  }
+  // גוף ראשון: העיניים של הרוכב (או של ההולך); ברכב סגור — מצלמה בחזית
+  function followFirst(dt) {
+    let x, y, z;
+    if (drv) {
+      tp.lookT -= dt;
+      if (tp.lookT <= 0) tp.vanOff = G.lerp(tp.vanOff, 0, 1 - Math.exp(-3 * dt));
+      tp.yaw = drv.h + G.clamp(tp.vanOff, -2, 2);
+      const fx = Math.sin(drv.h), fz = Math.cos(drv.h), P = drv.P;
+      y = P.hide ? P.camH * 0.72 : P.seat + 0.74;
+      const f = P.hide ? P.len / 2 + 0.05 : -0.2, sl = P.hide ? 0 : -Math.sin(drv.lean) * y * 0.75;
+      x = drv.x + fx * f + fz * sl;
+      z = drv.z + fz * f - fx * sl;
+    } else {
+      y = (player.sit ? 1.2 : 1.66) + player.jy + (player.moving ? Math.sin(player.phase * 1.15) * 0.025 : 0);
+      x = player.x + Math.sin(player.rot) * 0.16;
+      z = player.z + Math.cos(player.rot) * 0.16;
+    }
+    const pitch = G.clamp(tp.pitch - (drv ? 0.02 : 0.2), -0.9, 1.1);
+    camP.position.set(x, y, z);
+    camP.lookAt(x + Math.sin(tp.yaw) * Math.cos(pitch), y - Math.sin(pitch), z + Math.cos(tp.yaw) * Math.cos(pitch));
+    rideFeel(dt);
+    camTarget.set(drv ? drv.x : player.x, 0, drv ? drv.z : player.z);
+  }
+  // בגוף ראשון הדמות מוסתרת, ועל הכידון מופיעות הידיים
+  let fpOn = false;
+  function fpBody() {
+    const on = isFirst() && isThird();
+    if (!on && !fpOn) return;
+    fpOn = on;
+    player.p.group.visible = !on && !(drv && drv.P.hide);
+    for (const v of vehicles) if (v.m.arms) v.m.arms.visible = on && v === drv;
+  }
   function followThird(dt) {
     if (camShot) {
       camP.position.copy(camShot.pos);
@@ -3586,6 +3628,7 @@
       tpInit = true;
       tp.yaw = drv ? drv.h : player.rot;
     }
+    if (isFirst()) return followFirst(dt);
     let dist, height;
     if (drv) {
       tp.lookT -= dt;
@@ -3616,13 +3659,7 @@
     if (tpWant.y < 0.4) tpWant.y = 0.4;
     camP.position.copy(tpWant);
     camP.lookAt(tpTarget.x, tpTarget.y + (drv ? 0.4 : 0.1), tpTarget.z);
-    const ride = drv && mode === 'play' && !drv.auto;
-    const spd = ride ? G.clamp(Math.abs(drv.v) / 30, 0, 1) : 0;
-    setFov(G.lerp(camP.fov, FOV0 + 15 * Math.pow(spd, 1.4), 1 - Math.exp(-3 * dt)));
-    camRoll = G.lerp(camRoll, ride ? (drv.turn || 0) * spd * (drv.P.hide ? 0.035 : 0.09) : 0, 1 - Math.exp(-5 * dt));
-    if (Math.abs(camRoll) > 1e-4) camP.rotateZ(camRoll);
-    // רעידת דרך עדינה, רק במהירות גבוהה
-    if (spd > 0.5) camP.position.y += Math.sin(clock * 31) * Math.sin(clock * 17.3) * 0.014 * (spd - 0.5) * 2;
+    rideFeel(dt);
     camTarget.set(drv ? drv.x : player.x, 0, drv ? drv.z : player.z);
   }
   function followCam(dt) {
@@ -3760,6 +3797,7 @@
       ring.scale.setScalar(1 + Math.sin(clock * 5) * 0.08);
     }
 
+    fpBody();
     if (isThird() !== lastPixMode) resize();
     if (mode !== 'play' && document.pointerLockElement) document.exitPointerLock();
     if (isThird()) {

@@ -417,14 +417,56 @@
     function Ribbon() {
       return { pos: [], uv: [] };
     }
-    function ribbon(buf, pts, w, y, uScale, vLen, sideOffset) {
+    // פינות: בכל עיקול ממלאים את הטריז החיצוני בקשת, ובקצה הכביש — חצי עיגול. כך אין שיניים במדרכה
+    function corners(buf, pts, w, y, uScale, off, capBuf) {
+      const world = (P) => P.map((p) => [p[0] / 7, p[1] / 7]);
+      const tri = (P, U, to) => {
+        if (to || buf === capBuf) U = world(P);
+        const B = to || buf;
+        // תמיד עם הפנים למעלה
+        const up = (P[1][1] - P[0][1]) * (P[2][0] - P[0][0]) - (P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) > 0;
+        for (const k of up ? [0, 1, 2] : [0, 2, 1]) {
+          B.pos.push(P[k][0], y, P[k][1]);
+          B.uv.push(U[k][0], U[k][1]);
+        }
+      };
+      const dir = (i) => Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const a0 = dir(i - 1), d = G.wrapAngle(dir(i) - a0);
+        if (Math.abs(d) < 0.04) continue;
+        // הצד החיצוני: ימין או שמאל לפי כיוון הפנייה
+        const s = d > 0 ? -1 : 1, rIn = Math.max(0, off * s - w / 2), rOut = off * s + w / 2;
+        if (rOut <= 0) continue;
+        const [px, pz] = pts[i], n = Math.max(1, Math.ceil(Math.abs(d) / 0.35));
+        const uOf = (r) => ((r * s - off) / w + 0.5) * uScale;
+        for (let k = 0; k < n; k++) {
+          const q0 = a0 + (d * k) / n + Math.PI / 2, q1 = a0 + (d * (k + 1)) / n + Math.PI / 2;
+          const at = (q, r) => [px + Math.cos(q) * r * s, pz + Math.sin(q) * r * s], v0 = (k / n) * Math.abs(d) * rOut / 2, v1 = ((k + 1) / n) * Math.abs(d) * rOut / 2;
+          tri([at(q0, rIn), at(q0, rOut), at(q1, rOut)], [[uOf(rIn), v0], [uOf(rOut), v0], [uOf(rOut), v1]]);
+          if (rIn > 0) tri([at(q0, rIn), at(q1, rOut), at(q1, rIn)], [[uOf(rIn), v0], [uOf(rOut), v1], [uOf(rIn), v1]]);
+        }
+      }
+      if (!capBuf) return;
+      for (const [e, a] of [[0, dir(0) + Math.PI], [pts.length - 1, dir(pts.length - 2)]]) {
+        const [px, pz] = pts[e], R2 = w / 2;
+        for (let k = 0; k < 6; k++) {
+          const q = [a - Math.PI / 2 + (k * Math.PI) / 6, a - Math.PI / 2 + ((k + 1) * Math.PI) / 6];
+          const P = [[px, pz]].concat(q.map((x) => [px + Math.cos(x) * R2, pz + Math.sin(x) * R2]));
+          tri(P, null, capBuf);
+        }
+      }
+    }
+    // capBuf: לאן מצוירים חצאי העיגול שבקצות הכביש (אספלט בלי פסי סימון)
+    function ribbon(buf, pts, w, y, uScale, vLen, sideOffset, cap, capBuf) {
       let acc = 0;
+      if (cap) corners(buf, pts, w, y, uScale, sideOffset || 0, capBuf);
       for (let i = 0; i < pts.length - 1; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
         const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
         if (L < 0.01) continue;
         const ux = dx / L, uz = dz / L, nx = -uz, nz = ux;
-        const ext = Math.min(w / 2, 4);
+        // עם חיבורי פינה (cap) אין צורך להאריך כל קטע מעבר לקצה
+        const ext = cap ? 0 : Math.min(w / 2, 4);
         const sx = ax - ux * ext, sz = az - uz * ext, ex = bx + ux * ext, ez = bz + uz * ext;
         const o = sideOffset || 0;
         const h = w / 2;
@@ -461,23 +503,32 @@
       scene.add(m);
       return m;
     }
-    const bufMajor = Ribbon(), bufMinor = Ribbon(), bufPath = Ribbon(), bufWalk = Ribbon(), bufFlood = Ribbon();
+    const zoneMeshes = (m, mat, layer) => {
+      for (const b of m.values()) ribbonMesh(b, mat, layer);
+    };
+    // מחולק לאזורים של 450 מטר, כדי שגם הקרקע תסונן לפי שדה הראייה
+    const zMajor = new Map(), zMinor = new Map(), zPath = new Map(), zWalk = new Map(), bufFlood = Ribbon();
+    const zoneOf = (m, r) => {
+      const p = r.pts[(r.pts.length / 2) | 0], k = Math.floor(p[0] / 450) + ',' + Math.floor(p[1] / 450);
+      if (!m.has(k)) m.set(k, Ribbon());
+      return m.get(k);
+    };
     for (const r of roads) {
-      if (r.cls === 'path') ribbon(bufPath, r.pts, r.w, 0.022, 1, 2, 0);
+      if (r.cls === 'path') ribbon(zoneOf(zPath, r), r.pts, r.w, 0.022, 1, 2, 0, 'join');
       else {
-        ribbon(r.cls === 'major' ? bufMajor : bufMinor, r.pts, r.w, r.cls === 'major' ? 0.04 : 0.034, 1, r.w, 0);
+        ribbon(zoneOf(r.cls === 'major' ? zMajor : zMinor, r), r.pts, r.w, r.cls === 'major' ? 0.04 : 0.034, 1, r.w, 0, 'join', zoneOf(zMinor, r));
         if (r.t !== 'service') {
-          ribbon(bufWalk, r.pts, 2.8, 0.03, 1, 2, r.w / 2 + 1.4);
-          ribbon(bufWalk, r.pts, 2.8, 0.03, -1, 2, -(r.w / 2 + 1.4));
+          ribbon(zoneOf(zWalk, r), r.pts, 2.8, 0.03, 1, 2, r.w / 2 + 1.4, 'join');
+          ribbon(zoneOf(zWalk, r), r.pts, 2.8, 0.03, -1, 2, -(r.w / 2 + 1.4), 'join');
         }
         if (r.name === 'הבנים') ribbon(bufFlood, r.pts, r.w + 1, 0.06, 1, 4, 0);
       }
     }
-    ribbonMesh(bufWalk, lam(0xffffff, { map: texCurb }), 2);
-    ribbonMesh(bufPath, lam(0xffffff, { map: texPave }), 2.1);
+    zoneMeshes(zWalk, lam(0xffffff, { map: texCurb }), 2);
+    zoneMeshes(zPath, lam(0xffffff, { map: texPave }), 2.1);
     const roadMat = (map) => (ST ? ST.road(lam(0xffffff, { map })) : lam(0xffffff, { map }));
-    ribbonMesh(bufMinor, roadMat(texMinor), 3);
-    ribbonMesh(bufMajor, roadMat(texMajor), 4);
+    zoneMeshes(zMinor, roadMat(texMinor), 3);
+    zoneMeshes(zMajor, roadMat(texMajor), 4);
     W.floodMesh = ribbonMesh(bufFlood, new T.MeshBasicMaterial({ color: 0x4f86c6, transparent: true, opacity: 0, depthWrite: false }));
     W.floodMesh.visible = false;
     W.isFlooded = (x, z) => {
@@ -654,7 +705,7 @@
     // חזית אבן: אותם חלונות ואותם אורות לילה כמו הטיח
     const stoneTex = G.canvasTex(4, 4, (g) => { g.fillStyle = '#e6d9c0'; g.fillRect(0, 0, 4, 4); }, true);
     const wallStone = new T.MeshLambertMaterial({ map: stoneTex, emissive: 0xffffff, emissiveMap: resEmi, emissiveIntensity: 0, vertexColors: true });
-    if (ST) for (const m of [wallRes, wallOff, wallStone]) ST.glass(m);
+    if (ST) for (const m of [wallRes, wallOff, wallStone]) ST.glass(m, m === wallOff);
     const STONE_TINT = new T.Color(1, 0.98, 0.94);
 
     // ---------- חזיתות וגגות בצילום (ambientCG, CC0) ----------
@@ -2266,7 +2317,8 @@
     const DOORS = ['#6b3e1f', '#3d3d3d', '#7a5a3a', '#2c3e50', '#8a8a8a'];
     const dMat = vcMat();
     function buildTileDetails(t, r) {
-      const specs = [];
+      const specs = [], pots = [];
+      const rails = { p: [], n: [], u: [], c: [] };
       const addD = (x, z, spec) => specs.push(spec);
       const pk = (a) => a[(r() * a.length) | 0];
       for (const b of t.B) {
@@ -2302,7 +2354,7 @@
         }
         // מרפסות בבנייני דירות
         if (b.levels >= 3 && !b.office && !b.used) {
-          const rail = pk(RAILS);
+          const rail = pk(RAILS), railRow = RAILS.indexOf(rail), railCol = railRow === 3 ? b.tint : aoWhite;
           for (const e of b.edges) {
             if (e.L < 6.5) continue;
             const isFront = e === front;
@@ -2317,9 +2369,26 @@
                 const at = (o) => [cx + e.nx * o, cz + e.nz * o];
                 const [sx, sz] = at(0.6), [rx, rz] = at(1.18);
                 addD(cx, cz, { w: 3.0, h: 0.16, d: 1.2, x: sx, y, z: sz, ry, c: '#d8d2c6' });
+                if (ST) {
+                  // שלוש פאות דקות מהאטלס של המעקות (js/street.js), ומאחז יד
+                  const c0 = [cx - ux * 1.48, cz - uz * 1.48], c1 = [cx + ux * 1.48, cz + uz * 1.48], o0 = [c0[0] + e.nx * 1.18, c0[1] + e.nz * 1.18], o1 = [c1[0] + e.nx * 1.18, c1[1] + e.nz * 1.18];
+                  const face = (a, b2, w, nx, nz) => {
+                    const v0 = 1 - (railRow + 1) / 4, v1 = v0 + 0.25, A = [a[0], y + 0.08, a[1], 0, v0], Bq = [b2[0], y + 0.08, b2[1], w, v0], Cq = [b2[0], y + 1.08, b2[1], w, v1], Dq = [a[0], y + 1.08, a[1], 0, v1];
+                    for (const q of [A, Bq, Cq, A, Cq, Dq]) pushV(rails, q[0], q[1], q[2], nx, 0, nz, q[3], q[4], railCol);
+                  };
+                  face(o0, o1, 1, e.nx, e.nz);
+                  face(c0, o0, 0.4, -ux, -uz);
+                  face(c1, o1, 0.4, ux, uz);
+                  addD(cx, cz, { w: 3.02, h: 0.05, d: 0.07, x: rx, y: y + 1.1, z: rz, ry, c: railRow === 3 ? '#d8d2c6' : '#4a4e53' });
+                  if (r() < 0.3) {
+                    const px = sx + ux * 1.05, pz = sz + uz * 1.05;
+                    addD(cx, cz, { w: 0.34, h: 0.3, d: 0.34, x: px, y: y + 0.23, z: pz, ry, c: '#a8573a' });
+                    pots.push([px, pz, r() * 6.28, 0.62, y + 0.34]);
+                  }
+                } else {
                 addD(cx, cz, { w: 3.0, h: 0.95, d: 0.05, x: rx, y: y + 0.55, z: rz, ry, c: rail });
                 for (const s of [-1.48, 1.48]) addD(cx, cz, { w: 0.05, h: 0.95, d: 1.2, x: sx + ux * s, y: y + 0.55, z: sz + uz * s, ry, c: rail });
-                if (r() < 0.25) addD(cx, cz, { w: 0.4, h: 0.45, d: 0.4, x: sx + ux * 0.9, y: y + 0.3, z: sz + uz * 0.9, ry, c: '#3f8f3a' });
+                }
               }
             }
           }
@@ -2328,7 +2397,8 @@
       if (ST) {
         for (const s of t.shops) ST.awning((o) => specs.push(o), s);
         // שיחים לאורך קירות (לא בחזית, שם הכניסה), ומעט פרחים
-        const rs = G.rng(t.seed + 911), by = [[], [], []];
+        const rs = G.rng(t.seed + 911), by = [[], [], pots];
+        const NB = G.NAT && G.NAT.bush, bushGeo = NB || ST.bush, bushMat = NB ? G.NAT.mat : ST.mat;
         for (const b of t.B) {
           if (!b.edges || b.area < 60 || b.used || b.kind === 'garage' || b.kind === 'roof' || b.kind === 'shed') continue;
           for (const e of b.edges) {
@@ -2341,7 +2411,17 @@
             }
           }
         }
-        by.forEach((L, k) => small(t, ST.bush(['', '#e8609a', '#f4d35e'][k]), ST.mat(), L.length, (im, i) => setM(im, i, L[i][0], 0, L[i][1], L[i][2], L[i][3], L[i][3], L[i][3]), true));
+        by.forEach((L, k) => small(t, bushGeo(['', '#ff7fb0', '#ffe27a'][k]), bushMat(), L.length, (im, i) => {
+          setM(im, i, L[i][0], L[i][4] || 0, L[i][1], L[i][2], L[i][3], L[i][3], L[i][3]);
+          // חומר משותף עם העצים: r149 דורש צבע מופע בכל האוספים שלו
+          im.setColorAt(i, col.setRGB(1, 1, 1));
+        }, true));
+      }
+      if (rails.p.length) {
+        const m = meshOf(rails, ST.railMat());
+        m.castShadow = m.receiveShadow = true;
+        m.userData.own = true;
+        t.grp.add(m);
       }
       if (!specs.length) return;
       const m = new T.Mesh(G.mergeParts(specs), dMat);

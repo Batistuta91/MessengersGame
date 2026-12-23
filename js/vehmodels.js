@@ -66,9 +66,11 @@
       );
     };
     instMat.customProgramCacheKey = () => 'vehPaint';
+    if (G.STREET) G.STREET.paint(instMat, 'vehPaintSky', 0.9);
     return instMat;
   }
   const plainMat = new T.MeshLambertMaterial({ vertexColors: true });
+  if (G.STREET) G.STREET.paint(plainMat, 'vehPlainSky', 0.9);
   // עותק של הגאומטריה עם צבע גוף קבוע (לרכב בודד)
   function painted(g, color) {
     if (color === undefined || color === null) return g;
