@@ -45,7 +45,7 @@
     };
 
     // ================= דגמים =================
-    const NB = isTouch ? 4 : 10;
+    const NB = isTouch ? 4 : 8;
     const tor = (r, t) => new T.TorusGeometry(r, t, 5, 22), H = Math.PI / 2;
     // אופני עיר חשמליים. z קדימה, האמצע בין הגלגלים; החלקים הלבנים נצבעים לפי המופע
     const cycleM = pool(fuse([

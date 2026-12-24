@@ -255,7 +255,7 @@
     ]);
     const touchDev = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     // רוכבי אופניים וקורקינטים: נוסעים ברשת הכבישים כמו רכב קטן, צמוד לימין. הציור ב־js/streetlife.js
-    const NBIKE = !G.makeStreetLife ? 0 : touchDev ? 4 : 10;
+    const NBIKE = !G.makeStreetLife ? 0 : touchDev ? 4 : 8;
     const NCAR = touchDev ? 36 : 44, NBUS = touchDev ? 3 : 4;
     const COLS = [0xc0392b, 0x2980b9, 0x16a085, 0xf39c12, 0x8e44ad, 0x7f8c8d, 0xecf0f1, 0x2c3e50, 0xbdc3c7, 0x34495e, 0xd35400, 0xf5f5f5, 0x1a1a1a, 0x95a5a6];
     const col = new T.Color();
