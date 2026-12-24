@@ -473,7 +473,6 @@
     for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU, X = Math.sin(a), V = Math.cos(a), t = k % 3 ? 0.02 : 0.035; qd(d, g, [[X * 0.64 - V * t, cy + V * 0.64 + X * t, 0.16], [X * 0.64 + V * t, cy + V * 0.64 - X * t, 0.16], [X * 0.79 + V * t, cy + V * 0.79 - X * t, 0.16], [X * 0.79 - V * t, cy + V * 0.79 + X * t, 0.16]], WHITE, true); }
     for (const [a, l, w] of [[-1.05, 0.4, 0.045], [1.05, 0.6, 0.032]]) { const X = Math.sin(a), V = Math.cos(a); qd(d, g, [[-V * w, cy + X * w, 0.17], [V * w, cy - X * w, 0.17], [X * l + V * w * 0.5, cy + V * l - X * w * 0.5, 0.17], [X * l - V * w * 0.5, cy + V * l + X * w * 0.5, 0.17]], WHITE, true); }
     o.sign('ניסן תרנ״ח', 1.5, 0.36, g, 0, 6.15, 0.03, { bg: '#edc862', fg: '#3c3222', border: '#edc862' });
-    o.sign('בית הכנסת הגדול', 2.6, 0.5, S1, GS ? (GS.x - S1.x) * S1.ux + (GS.z - S1.z) * S1.uz : 0, 3.72, 0.14);
     // גג רעפים דו־שיפועי, קורות מתחת לשוליים, וחנוכייה בראש הגמלון
     const V = (x, y, z) => [f.x + f.ux * x + f.nx * z, y, f.z + f.uz * x + f.nz * z], ov = 0.55, gx = hx + 0.35, ye = H - (RH / hz) * ov + 0.12, yr = H + RH + 0.12, BR = rgb('#4e3429');
     for (const s of [1, -1]) {
