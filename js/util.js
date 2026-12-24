@@ -41,9 +41,8 @@
     try {
       const s = JSON.parse(localStorage.getItem('shluchim-demo-v1') || 'null');
       const look = s && s.settings && s.settings.look;
-      // בלי בחירה מפורשת: במחשב המראה החלק, בטלפון פיקסלים (קל יותר)
-      if (!look) return !('ontouchstart' in window || navigator.maxTouchPoints > 0);
-      return look === 'smooth';
+      // בלי בחירה מפורשת: המראה החלק. מי שבחר פיקסלים בתפריט נשאר איתם
+      return look !== 'pixel';
     } catch (e) {
       return false;
     }
@@ -60,10 +59,11 @@
     }
   };
 
+  const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   G.canvasTex = function (w, h, draw, repeat, smooth) {
     const c = document.createElement('canvas');
     // במראה החלק מציירים פי 4 (עד 1024 פיקסלים) — קווים חדים, בלי מדרגות
-    const S = G.SMOOTH ? Math.max(1, Math.min(4, Math.floor(1024 / Math.max(w, h)))) : 1;
+    const S = G.SMOOTH ? Math.max(1, Math.min(touch ? 2 : 4, Math.floor((touch ? 512 : 1024) / Math.max(w, h)))) : 1;
     c.width = w * S;
     c.height = h * S;
     const ctx = c.getContext('2d');

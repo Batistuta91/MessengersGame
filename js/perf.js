@@ -11,6 +11,8 @@
     { name: 'חסכונית', scale: 0.62, fx: 0, mirrors: 0, shadowEvery: 3, grass: 0, crowd: 0.5, csm: 0, ao: 0, wet: 0, rain: 0.4, far: 480 },
     { name: 'מינימלית', scale: 0.5, fx: 0, mirrors: 0, shadowEvery: 4, grass: 0, crowd: 0.3, csm: 0, ao: 0, wet: 0, rain: 0.25, far: 360 },
   ];
+  // טלפון, מראה חלק: כמה פיקסלים אמיתיים לכל פיקסל CSS בכל רמה (המסך עצמו צפוף פי 2.5–3)
+  G.PERF_LEVELS.forEach((q, i) => (q.touch = [1.75, 1.6, 1.4, 1.2, 0.95][i]));
   // רמת התחלה לפי כרטיס המסך: כרטיס מובנה מתחיל בבינונית, כדי שהדקה הראשונה לא תגמגם
   // טלפון חזק (אייפון, Adreno 7xx/8xx, Mali מהדור החדש) מתחיל רמה אחת מעל
   G.gpuStartLevel = function (gl, touch) {

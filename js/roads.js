@@ -30,7 +30,7 @@
     'vec2 P = vWPos.xz;\nvec3 a1 = texture2D(map, P / 3.1).rgb, a2 = texture2D(map, vec2(P.y, -P.x) / 7.7 + 0.37).rgb;\n' +
     'diffuseColor.rgb = mix(a1, a2, 0.42) * vec3(1.02, 1.0, 0.97);\n' +
     (S.low ? '' : 'if (nearK > 0.01) { float e = 0.012, l0 = a1.g; bump = vec2(texture2D(map, (P + vec2(e, 0.0)) / 3.1).g - l0, texture2D(map, (P + vec2(0.0, e)) / 3.1).g - l0) * -2.6; }\n') +
-    'float big = vn(P * 0.045) * 0.6 + vn(P * 0.17) * 0.4;\nfloat tone = 0.86 + 0.34 * big;\n' +
+    'float big = vn(P * 0.045) * 0.6 + vn(P * 0.17) * 0.4;\nfloat tone = 1.06 + 0.4 * big;\n' +
     'if (vHW > 0.1) {\n' +
     '  float ac = (vRUv.x - 0.5) * 2.0 * vHW, al = vRUv.y * 2.0 * vHW, lw = vHW > 5.5 ? vHW * 0.5 : vHW;\n' +
     '  float q = fract(ac / lw + 10.0);\n' +

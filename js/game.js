@@ -308,9 +308,11 @@
       return st[k] === 2;
     };
     const fxPass = () => (F.blur.uniforms.t.value = F.a.texture, [[F.bright, F.a], [F.blur, F.b], [F.aa, null]]), aoPass = () => [[F.aoP, F.ao], [F.aoB, F.ao2]];
-    const need = (c) => [[pick(c), c.fx ? F.full : null]].concat(c.fx ? fxPass() : [], c.ao ? aoPass() : []);
+    const need = (c) => [[pick(c), c.fx || AAT ? F.full : null]].concat(c.fx ? fxPass() : AAT ? [[F.aa, null]] : [], c.ao ? aoPass() : []);
     const ready = (c) => need(c).every((q) => warm(q[0], q[1]));
     const conf = (q, p, wet) => { const f = q.fx && !isTouch && G.SMOOTH ? 1 : 0; return { p, fx: f, ao: f && q.ao ? 1 : 0, wet: !!(wet && f && p), full: q.scale > 0.8 }; };
+    // טלפון, מראה חלק: בלי זוהר וקרניים, אבל עם החלקת קצוות (מעבר אחד זול)
+    const AAT = isTouch && G.SMOOTH;
     const keyOf = (c) => [c.p, c.fx, c.ao, c.wet, c.full].join();
     let cur = null, curK = '', prep = null;
     const setCur = (c) => {
@@ -338,8 +340,8 @@
         }
         while (prep.length && (all || prep[0][1])) {
           const c = prep[0][0];
-          if (c !== 'rays' && c.fx && !F) F = makeFx();
-          const L = c === 'rays' ? (F ? [[F.rays, F.r]] : []) : need(c);
+          if (c !== 'rays' && (c.fx || AAT) && !F) F = makeFx();
+          const L = c === 'rays' ? (F && !AAT ? [[F.rays, F.r]] : []) : need(c);
           for (const q of L) {
             warm(q[0], q[1]);
             if (warms) return;
@@ -349,7 +351,7 @@
       },
       // on: שלבי הזוהר וההחלקה (רק במראה החלק)
       setFx(on, q) {
-        if (on && G.SMOOTH && !F) F = makeFx();
+        if ((on || AAT) && G.SMOOTH && !F) F = makeFx();
         sizeFx();
       },
       setSize(w, h) {
@@ -362,7 +364,7 @@
       render() {
         const U = mat.uniforms;
         const wetV = Q.wet && G.STREET ? G.STREET.U.uWet.value : 0, want = conf(Q, !!camera.isPerspectiveCamera, wetV > 0.02);
-        if (want.fx && !F) {
+        if ((want.fx || AAT) && !F) {
           F = makeFx();
           sizeFx();
         }
@@ -379,6 +381,11 @@
         mat.uniforms.persp.value = camera.isPerspectiveCamera ? 1 : 0;
         renderer.setRenderTarget(rt);
         renderer.render(scene, camera);
+        if (!fx && AAT) {
+          run(pick(cur), F.full);
+          run(F.aa, null);
+          return;
+        }
         if (!fx) {
           quad.material = pick(cur);
           quad.material.sync();
@@ -543,7 +550,7 @@
     const w = window.innerWidth, h = window.innerHeight;
     lastPixMode = isThird();
     // מראה חלק: רזולוציה מלאה (עד 1080 שורות); פיקסלים: תמונה קטנה שמוגדלת
-    const pix = G.SMOOTH ? G.clamp(h / 1080, 1, 2) / Q.scale : G.clamp(h / (lastPixMode ? 620 : 440), 1, 3);
+    const pix = G.SMOOTH && isTouch ? 1 / Math.min(window.devicePixelRatio || 1, Q.touch) : G.SMOOTH ? G.clamp(h / 1080, 1, 2) / Q.scale : G.clamp(h / (lastPixMode ? 620 : 440), 1, 3);
     const rw = Math.ceil(w / pix), rh = Math.ceil(h / pix);
     renderer.setSize(rw, rh, false);
     if (post) post.setSize(rw, rh);

@@ -598,12 +598,19 @@
         if (r.name === 'הבנים') ribbon(bufFlood, r.pts, r.w + 1, 0.06, 1, 4, 0);
       }
     }
+    if (LM) for (const q of LM.paths(W.cityId)) ribbon(zoneOf(zWalk, q), q.pts, q.w, 0.031, q.w / 2.8, 2, 0, 'join');
     zoneMeshes(zWalk, G.ROADS ? G.ROADS.pave(lam(0xffffff, { map: G.ROADS.paveTex() })) : lam(0xffffff, { map: texCurb }), 2);
     zoneMeshes(zPath, PK ? PK.paveMat(lam(0xffffff, { map: texPave })) : lam(0xffffff, { map: texPave }), 2.1);
     const RDS = G.ROADS; // אספלט, אבני שפה וסימונים (js/roads.js)
     const roadMat = (map) => (RDS ? RDS.asphalt(lam(0xffffff, { map: texMinor })) : ST ? ST.road(lam(0xffffff, { map })) : lam(0xffffff, { map }));
     zoneMeshes(zMinor, roadMat(texMinor), 3);
     zoneMeshes(zMajor, roadMat(texMajor), 4);
+    if (LM && LM.marks(W.cityId).length) {
+      const mk = Ribbon();
+      for (const q of LM.marks(W.cityId)) ribbon(mk, q.pts, q.w, 0.05, 1, 2, 0, 'join');
+      zones.push([ribbonMesh(mk, lam(0xdcdbd4), 5), 2]);
+      zones[zones.length - 1][0].geometry.computeBoundingSphere();
+    }
     W.floodMesh = ribbonMesh(bufFlood, new T.MeshBasicMaterial({ color: 0x4f86c6, transparent: true, opacity: 0, depthWrite: false }));
     W.floodMesh.visible = false;
     W.isFlooded = (x, z) => {
@@ -2889,6 +2896,7 @@
           }
         }
         yield;
+        for (const q of t.xb || []) by[q[0]].push(q.slice(1));
         by.forEach((L, k) => small(t, bushGeo(['', '#ff7fb0', '#ffe27a'][k]), bushMat(), L.length, (im, i) => {
           setM(im, i, L[i][0], L[i][4] || 0, L[i][1], L[i][2], L[i][3], L[i][3], L[i][3]);
           // חומר משותף עם העצים: r149 דורש צבע מופע בכל האוספים שלו
@@ -3294,7 +3302,7 @@
     };
     if (LM && SX)
       W.landmarks = LM.build({
-        W, scene, dMat, gableMat, glowMat, bulbMat, sign, inst, addSeg, nearestRoad, tree: addTree,
+        W, scene, dMat, gableMat, glowMat, bulbMat, sign, inst, addSeg, nearestRoad, tree: addTree, tileAt,
         free: (x, z, r) => isFree(x, z, r) && !keepPts().some((p) => Math.hypot(p.x - x, p.z - z) < 1.6),
         hard: (p) => gridAdd(cellItem({ t: 5, p }), Math.min(p[0], p[2], p[4], p[6]), Math.min(p[1], p[3], p[5], p[7]), Math.max(p[0], p[2], p[4], p[6]), Math.max(p[1], p[3], p[5], p[7])),
         // מפנה עצים (ואם צריך גם ריהוט רחוב) מהמקום של נקודת ציון, עם ההתנגשות שלהם. tall — רק עצים
