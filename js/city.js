@@ -99,6 +99,18 @@
       z = G.clamp(z, -lim, lim);
       return { x, z, hit };
     };
+    // האם הקו בין שתי נקודות חוצה קיר (בניין הוא רק קו היקף — מי שעבר אותו ״חופשי״ בפנים ולכוד)
+    W.crossesWall = function (ax, az, bx, bz) {
+      let hit = false;
+      near(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), (o) => {
+        if (hit || o.t !== 2) return;
+        const rx = bx - ax, rz = bz - az, sx = o.bx - o.ax, sz = o.bz - o.az, den = rx * sz - rz * sx;
+        if (Math.abs(den) < 1e-9) return;
+        const t = ((o.ax - ax) * sz - (o.az - az) * sx) / den, u = ((o.ax - ax) * rz - (o.az - az) * rx) / den;
+        hit = t >= 0 && t <= 1 && u >= 0 && u <= 1;
+      });
+      return hit;
+    };
     function pip(x, z, p) {
       let inside = false;
       for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {

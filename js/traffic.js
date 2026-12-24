@@ -77,6 +77,43 @@
         if (rg ? rg < 0 : !r.oneway) b.out.push({ from: b, to: a, len, w: r.w, speed: rg ? 7 : speed, ring: !!rg });
       }
     }
+    // כיכר שמורכבת במפה מכמה קשתות נפרדות (ולא מכביש סגור אחד): מוצאים אותה כפאה עגולה קטנה בגרף
+    {
+      const adj = new Map(N.map((n) => [n, new Set()])), seen = new Set(), id = new Map(N.map((n, i) => [n, i]));
+      for (const n of N) for (const e of n.out) adj.get(n).add(e.to), adj.get(e.to).add(n);
+      const ang = (a, b) => Math.atan2(b.z - a.z, b.x - a.x);
+      for (const s0 of N) for (const s1 of adj.get(s0)) {
+        const F = [];
+        let a = s0, b = s1, L = 0;
+        while (F.length < 40 && L < 190 && !seen.has(id.get(a) * 1e6 + id.get(b))) {
+          seen.add(id.get(a) * 1e6 + id.get(b));
+          F.push(a);
+          L += Math.hypot(b.x - a.x, b.z - a.z);
+          let nx = a, best = 9;
+          for (const c of adj.get(b)) if (c !== a) {
+            const d = (ang(b, c) - ang(b, a) + Math.PI * 4) % (Math.PI * 2);
+            if (d < best) (best = d), (nx = c);
+          }
+          a = b;
+          b = nx;
+        }
+        if (a !== s0 || b !== s1 || F.length < 6) continue;
+        // עיגול: גם הפינות וגם אמצעי הצלעות באותו מרחק מהמרכז (גוש בניינים מרובע נופל כאן)
+        const P = F.flatMap((q, i) => { const r = F[(i + 1) % F.length]; return [[q.x, q.z], [(q.x + r.x) / 2, (q.z + r.z) / 2]]; });
+        const cx = P.reduce((t, q) => t + q[0], 0) / P.length, cz = P.reduce((t, q) => t + q[1], 0) / P.length;
+        const D = P.map((q) => Math.hypot(q[0] - cx, q[1] - cz)), hi = Math.max(...D);
+        if (hi > 32 || Math.min(...D) < hi * 0.72) continue;
+        const A = F.reduce((t, q, i) => { const r = F[(i + 1) % F.length]; return t + q.x * r.z - r.x * q.z; }, 0);
+        const R = A < 0 ? F : F.slice().reverse();
+        R.forEach((q, i) => {
+          const r = R[(i + 1) % R.length], back = r.out.find((o) => o.to === q), e = q.out.find((o) => o.to === r) || (back && !back.ring && Object.assign({}, back, { from: q, to: r }));
+          if (!e || e.ring) return;
+          q.out = q.out.filter((o) => o.to !== r);
+          r.out = r.out.filter((o) => o.to !== q);
+          q.out.push(Object.assign(e, { ring: true, speed: 7 }));
+        });
+      }
+    }
     const edges = [];
     for (const n of N) for (const e of n.out) edges.push(e);
     if (!edges.length) return null;
@@ -454,6 +491,7 @@
       if (o.to === b) return true;
       return !(a.dx * o.from.dx + a.dz * o.from.dz < -0.7 && bend(a, b) < 0.5 && bend(o.from, o.to) < 0.5);
     }
+    let mine = null; // הרכב שהשחקן נוהג בו עכשיו
     function askNode(c, n) {
       if (c.holds.some((h) => h.n === n)) return true;
       // בתוך הכיכר יש זכות קדימה; הנכנסים אליה ממתינים למי שכבר מתקרב מתוכה
@@ -464,6 +502,11 @@
           const rx = n.x - o.x, rz = n.z - o.z, d = rx * rx + rz * rz;
           if (d < gap && rx * o.dx + rz * o.dz > -o.len / 2) return false;
         }
+      // וגם לשחקן שכבר נוסע בתוך הכיכר
+      if (!c.e.ring && c.nx && c.nx.ring && mine) {
+        const rx = n.x - mine.x, rz = n.z - mine.z;
+        if (Math.abs(mine.v) > 1 && rx * rx + rz * rz < gap && rx * Math.sin(mine.h) + rz * Math.cos(mine.h) > 0) return false;
+      }
       // לא נכנסים לצומת אם אין לאן לצאת ממנו
       if (c.nx && cars.some((o) => o !== c && o.e === c.nx && (c.nx.ring ? o.v < 0.3 && o.t < 4 : o.v < 1.5 && (c.nx.inner || o.t < c.len + o.len * 0.8 + 2)))) return false;
       if (!c.e.ring && !c.e.inner) for (const o of n.occ) {
@@ -613,6 +656,7 @@
         o.r = r;
         o.car = car;
       };
+      mine = (ctx.driving && ctx.vehicles.find((v) => Math.abs(v.x - px) + Math.abs(v.z - pz) < 0.05)) || null;
       if (!ctx.driving) put(px, pz, 0.5, null);
       for (const v of ctx.vehicles) {
         if (Math.abs(v.x - px) + Math.abs(v.z - pz) > 400) continue;
@@ -741,9 +785,9 @@
         c.jam = still && ahead < 3;
         if (c.v < 0.3 && target < 0.3 && !c.queue) c.stuck += dt;
         else c.stuck = Math.max(0, c.stuck - dt);
-        // גם תור אמיתי זז לפחות פעם בשני מחזורי רמזור; מי שלא זז יותר מזה — בפקק סגור במעגל, ומשתחרר
+        // גם תור אמיתי זז לפחות פעם במחזור רמזור; מי שלא זז יותר מזה — בפקק סגור במעגל, ומשתחרר
         c.idle = c.v < 0.3 ? (c.idle || 0) + dt : 0;
-        if (c.idle > 36) {
+        if (c.idle > 24) {
           c.idle = 0;
           c.stuck = 10;
         }

@@ -1258,10 +1258,15 @@
       const [wx, wz] = worldDir(ix, iy);
       // בקצב תמונה נמוך הצעד ארוך מהגוף — מחלקים אותו, כדי לא לעבור דרך קירות
       const dynW = npcCircles(vanCircles([])), nw = Math.max(1, Math.ceil((sp * dt) / 0.4));
+      const ox = player.x, oz = player.z;
       for (let i = 0; i < nw; i++) {
         const r = collideCircle(player.x + (wx * sp * dt) / nw, player.z + (wz * sp * dt) / nw, 0.45, dynW);
         player.x = r.x;
         player.z = r.z;
+      }
+      if (W.crossesWall && W.crossesWall(ox, oz, player.x, player.z)) {
+        player.x = ox;
+        player.z = oz;
       }
       player.rot = G.lerpAngle(player.rot, Math.atan2(wx, wz), 1 - Math.exp(-15 * dt));
       player.phase += dt * sp * 1.6;
@@ -1270,6 +1275,37 @@
   }
 
   let bumpCd = 0, walkerToastCd = 0;
+  // רכב לכוד: לוחצים גז או רוורס שתי שניות, והוא חסום גם מלפנים וגם מאחור (נדחק בין שני עצים בכיכר, למשל).
+  // כשאין לו לאן לזוז — מחזירים אותו לכביש הקרוב. מי שסתם נדחף לקיר יכול לנסוע אחורה, ולא קורה לו כלום
+  function freeTrapped(v, dt, dyn) {
+    if (Math.hypot(v.x - v.jx, v.z - v.jz) > 0.5 || v.jx === undefined || !v.blocked) {
+      v.jx = v.x;
+      v.jz = v.z;
+      v.jam = 0;
+      return;
+    }
+    if ((v.jam += dt) < 2 || !W.nearestRoad) return;
+    v.jam = 0;
+    const free = (x, z, h, list) => v.P.offs.every((k) => !collideCircle(x + Math.sin(h) * k, z + Math.cos(h) * k, v.P.r - 0.05, list).hit);
+    // תנועה חולפת לא נחשבת: היא תזוז לבד
+    const fixed = [];
+    for (const o of vehicles) if (o !== v) vehicleCircles(o, fixed);
+    const fx = Math.sin(v.h), fz = Math.cos(v.h);
+    for (const s of [1, -1]) if (free(v.x + fx * 0.7 * s, v.z + fz * 0.7 * s, v.h, fixed)) return;
+    const q = W.nearestRoad(v.x, v.z, 120);
+    if (!q) return;
+    const s = q.dx * fx + q.dz * fz < 0 ? -1 : 1, h = Math.atan2(q.dx * s, q.dz * s);
+    for (const k of [0, 3, -3, 6, -6, 9, -9, 12, -12]) {
+      const x = q.x + q.dx * k, z = q.z + q.dz * k;
+      if (!free(x, z, h, dyn)) continue;
+      v.x = x;
+      v.z = z;
+      v.h = tp.yaw = h;
+      v.v = v.blocked = 0;
+      toast('🔧 הרכב נתקע — חזרתם לכביש');
+      return;
+    }
+  }
   function updateVehicle(v, dt) {
     const P = v.P;
     const k = axis();
@@ -1324,6 +1360,7 @@
       sf = Math.max(sf, 0.35);
       if (!dir) dir = Math.sign(throttle);
     }
+    const h0 = v.h;
     v.h += steer * 2.2 * sf * dir * dt;
     if (v.v < -0.5 && !S.flags.revTip) {
       S.flags.revTip = true;
@@ -1336,7 +1373,7 @@
     const fx = Math.sin(v.h), fz = Math.cos(v.h);
     // הנסיעה מחולקת לצעדים קצרים מרוחב הרכב: גם ב־20 תמונות לשנייה לא עוברים דרך קירות
     const nSub = Math.max(1, Math.ceil((Math.abs(v.v) * dt) / (P.r * 0.9)));
-    const dyn = npcCircles(vanCircles([], v));
+    const dyn = npcCircles(vanCircles([], v)), ox = v.x, oz = v.z, ofx = Math.sin(h0), ofz = Math.cos(h0);
     let hit = false, slowed = 0;
     for (let sub = 0; sub < nSub; sub++) {
     v.x += (fx * v.v * dt) / nSub;
@@ -1375,9 +1412,17 @@
       }
     }
     }
+    // רכב בתנועה שלוחץ אותנו אל קיר לא ידחוף אותנו דרכו אל תוך הבניין
+    if (hit && W.crossesWall && P.offs.some((k) => W.crossesWall(ox + ofx * k, oz + ofz * k, v.x + fx * k, v.z + fz * k))) {
+      v.x = ox;
+      v.z = oz;
+      v.h = h0;
+      v.v = 0;
+    }
     bumpCd -= dt;
     if (hit) v.blocked = 0.5;
     else v.blocked = Math.max(0, (v.blocked || 0) - dt);
+    if (Math.abs(throttle) > 0.1) freeTrapped(v, dt, dyn);
     // מכונית נוטה מעט החוצה מהפנייה; קטנוע ואופניים נשכבים לתוך הפנייה, חזק יותר במהירות
     const turn = steer * sf * Math.sign(v.v), fast = G.clamp(Math.abs(v.v) / P.max, 0, 1);
     v.lean = G.lerp(v.lean, turn * (P.hide ? 0.06 : -0.16 - 0.24 * fast), 1 - Math.exp(-6 * dt));
@@ -1451,7 +1496,8 @@
     for (const [ox, oz] of spots) {
       const x = v.x + ox, z = v.z + oz;
       const r = collideCircle(x, z, 0.45, npcCircles(vanCircles([], v)));
-      if (!r.hit) {
+      // לא יורדים אל הצד השני של קיר שהרכב צמוד אליו
+      if (!r.hit && !(W.crossesWall && W.crossesWall(v.x, v.z, x, z))) {
         drv = null;
         S.inVan = false;
         S.ride = null;
