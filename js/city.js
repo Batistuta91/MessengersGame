@@ -229,6 +229,7 @@
     }
     for (const r of D.roads) {
       const t = r.t.replace('_link', '');
+      if (G.LANDMARKS && G.LANDMARKS.skipRoad(r)) continue; // גשר הולכי רגל: מודל, לא שביל על הכביש
       if (t === 'construction' || t === 'proposed' || t === 'platform') continue;
       const cls = MAJOR.has(r.t) ? 'major' : PATHS.has(t) ? 'path' : 'minor';
       const w = RW[t] || (cls === 'major' ? 9 : cls === 'path' ? 2 : 6);
@@ -361,6 +362,7 @@
     const ST = G.STREET; // פירוט רחוב (js/street.js)
     const PK = G.PARKS; // פארקים, מגרשים, חניונים, שדות וקצה העיר (js/parks.js)
     const BL = G.BLDG; // משפחות הבניינים והחומר המשותף לכל הקירות (js/buildings.js)
+    const LM = BL && G.LANDMARKS; // נקודות ציון אמיתיות (js/landmarks.js)
     const SX = G.SHOPFX; // חזיתות חנויות וריהוט רחוב (js/shops.js)
     const groundTex = G.canvasTex(32, 32, (g) => {
       grassDraw('#8f9d63', 300)(g);
@@ -957,6 +959,7 @@
       for (let i = 0; i < n; i++) addSeg(p[i * 2], p[i * 2 + 1], p[((i + 1) % n) * 2], p[((i + 1) % n) * 2 + 1]);
     }
     W.B = B;
+    if (LM) LM.mark(B, W.cityId, pip);
 
     // ================= אריחים: בונים רק את מה שקרוב לשחקן =================
     // עיר גדולה (פתח תקווה: ~14 אלף בניינים) לא נכנסת לזיכרון של טלפון בבת אחת.
@@ -1298,6 +1301,7 @@
     function tileShell(t) {
       const w = BL.start(), roof = { p: [], n: [], u: [], c: [] }, gab = { p: [], n: [], u: [], c: [] };
       for (const b of t.B) {
+        if (b.land) continue; // js/landmarks.js מצייר אותו
         const S = BL.style(b);
         BL.walls(w, b);
         if (b.gable) gableFor(gab, b);
@@ -1321,6 +1325,7 @@
       for (const b of t.B) {
         const S = BL.style(b), rb = G.rng(b.idx * 17 + 3);
         groundAO(ao, b);
+        if (b.land) continue;
         // דוד שמש על הגג — סמל של כל עיר בישראל
         if (b.gable || S.hip || S.ridge || S.fam === 'office' || S.fam === 'tower' || S.fam === 'ind' || S.fam === 'shed' || b.area < 50 || b.area > 1200) continue;
         const lg = b.edges.reduce((a, e) => (!a || e.L > a.L ? e : a), null), ry = Math.atan2(lg.nx, lg.nz), ux = (lg.bx - lg.ax) / lg.L, uz = (lg.bz - lg.az) / lg.L;
@@ -2574,6 +2579,10 @@
         }
       }
       if (!best || rnd() < 0.25) continue;
+      if (b.land) {
+        pick(SHOPS); // אותה צריכת אקראיות
+        continue;
+      }
       b.shop = true;
       (W.shops || (W.shops = [])).push({ x: best.mx + best.nx * 1.6, z: best.mz + best.nz * 1.6, ang: Math.atan2(best.nx, best.nz), nx: best.nx, nz: best.nz, ux: (best.bx - best.ax) / best.L, uz: (best.bz - best.az) / best.L });
       tileAt(b.cx, b.cz).shops.push({ e: Object.assign(best, { shop: true, h: b.h + (b.gable ? 0 : BL ? 0.4 : 0.7) }), fl: Math.min(best.L - 0.6, 14), kind: pick(SHOPS) });
@@ -2674,6 +2683,7 @@
       if (BL && SX) {
         BL.railStart();
         for (const b of t.B) {
+          if (b.land) continue;
           const S = BL.style(b);
           BL.detail(t.sx.far, b, pots, hedge);
           // כניסה: דלת זכוכית ולובי, במרכז תא אטום של החזית
@@ -2795,7 +2805,7 @@
         }
         const NB = G.NAT && G.NAT.bush, bushGeo = NB || ST.bush, bushMat = NB ? G.NAT.mat : ST.mat;
         for (const b of t.B) {
-          if (!b.edges || b.area < 60 || b.used || b.kind === 'garage' || b.kind === 'roof' || b.kind === 'shed') continue;
+          if (!b.edges || b.area < 60 || b.used || b.land || b.kind === 'garage' || b.kind === 'roof' || b.kind === 'shed') continue;
           for (const e of b.edges) {
             if (e.L < 4 || e === b.front || rs() < 0.45) continue;
             const kind = rs() < 0.6 ? 0 : rs() < 0.5 ? 1 : 2, ux = (e.bx - e.ax) / e.L, uz = (e.bz - e.az) / e.L;
@@ -2974,6 +2984,7 @@
         farC.sort((a, b) => a[0] - b[0]);
         for (const c of all ? farC : farC.slice(0, 3)) buildFar(c[1]);
       }
+      if (W.landmarks) W.landmarks.stream(x, z, all);
     };
     W.builtTiles = () => {
       let n = 0;
@@ -3067,7 +3078,7 @@
           g.stroke();
         }
       }
-      for (const b of B) if (inBox(b.minx, b.minz, b.maxx, b.maxz)) poly(b.p, b.office ? '#9fb1c2' : '#c9b99d', 'rgba(60,50,40,0.5)');
+      for (const b of B) if (inBox(b.minx, b.minz, b.maxx, b.maxz)) poly(b.p, b.land ? '#d9a441' : b.office ? '#9fb1c2' : '#c9b99d', 'rgba(60,50,40,0.5)');
       poly(chB.p, '#3b6fd8', '#ffd23f');
     };
     // סוג השטח בנקודה (פארק, מגרש משחקים, בית ספר...) — לקולות העיר
@@ -3131,6 +3142,7 @@
       for (const s of shopFronts) s.emissiveIntensity = n * 0.8;
       bulbMat.color.copy(dayBulb).lerp(nightBulb, n);
       glowMat.opacity = n * 0.5;
+      if (W.landmarks) W.landmarks.night(n);
       cloudMat.opacity = 0.15 * (1 - n);
       for (const m of W.litSigns) m.emissiveIntensity = 0.3 + n * 0.7;
     };
@@ -3143,6 +3155,7 @@
     };
     W.update = function (t) {
       cloudTex.offset.set(t * 0.0012, t * 0.0006);
+      if (W.landmarks) W.landmarks.update(t);
       if (grass && grass.mesh.visible && W.fx !== undefined) grass(W.fx, W.fz);
       // המשחק מעדכן את W.fx/W.fz (מרכז המצלמה); בפעם הראשונה בונים הכול בבת אחת
       if (W.fx !== undefined && (!streamed || ++streamF % 6 === 0)) {
@@ -3150,6 +3163,29 @@
         streamed = true;
       }
     };
+    if (LM && SX)
+      W.landmarks = LM.build({
+        W, scene, dMat, gableMat, glowMat, bulbMat, sign, inst, addSeg, nearestRoad,
+        free: (x, z, r) => isFree(x, z, r) && !keepPts().some((p) => Math.hypot(p.x - x, p.z - z) < 1.6),
+        hard: (p) => gridAdd(cellItem({ t: 5, p }), Math.min(p[0], p[2], p[4], p[6]), Math.min(p[1], p[3], p[5], p[7]), Math.max(p[0], p[2], p[4], p[6]), Math.max(p[1], p[3], p[5], p[7])),
+        // מפנה עצים (ואם צריך גם ריהוט רחוב) מהמקום של נקודת ציון, עם ההתנגשות שלהם. tall — רק עצים
+        clearZone(x, z, r, tall) {
+          for (let i = Math.floor((x - r) / TILE); i <= Math.floor((x + r) / TILE); i++) for (let j = Math.floor((z - r) / TILE); j <= Math.floor((z + r) / TILE); j++) {
+            const t = tiles.get(i + ',' + j), out = (a, X, Z) => a.filter((q) => {
+              const px = X ? q[X] : q[0], pz = Z ? q[Z] : q[1];
+              if (Math.hypot(px - x, pz - z) > r) return true;
+              near(px - 0.1, pz - 0.1, px + 0.1, pz + 0.1, (o) => { if (o.t === 1 && Math.hypot(o.x - px, o.z - pz) < 0.05) o.x = 1e6; });
+              return false;
+            });
+            if (!t) continue;
+            for (const k of tall ? ['trees', 'palms'] : ['trees', 'palms', 'bench', 'bin', 'dump', 'lamps']) t[k] = out(t[k]);
+            if (tall) continue;
+            if (t.pk) t.pk = out(t.pk.filter((q) => q.x !== undefined), 'x', 'z').concat(t.pk.filter((q) => q.x === undefined));
+            if (t.pkB) t.pkB = t.pkB.filter((q) => Math.hypot(q[0] - x, q[1] - z) > r);
+            W.lamps = lamps.filter((q) => Math.hypot(q[0] - x, q[1] - z) > r);
+          }
+        },
+      });
     return W;
   };
 })();

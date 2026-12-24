@@ -1,0 +1,683 @@
+// נקודות ציון אמיתיות בכל עיר, במקום ובקו המתאר שלהן במפה (OpenStreetMap):
+//   הוד השרון   — המזרקה בכיכר הבנים, בריכות המים והעירייה בגבעת הכיבוש, בתי הכיפה בבת חן, בריכת המים שבגבעה
+//   פתח תקווה  — גשר המיתרים, בית הכנסת הגדול, העירייה, המזרקה בגן יד לבנים
+//   ראש העין    — מגדל אפק (מגדל צדק), היכל התרבות, העירייה
+// המיקום, הצורה בקרקע והפרטים שכתובים ליד כל מקום ידועים; שאר המראה הוא גרסה סבירה של מקום כזה, לא העתק מדויק.
+// הכול יושב על החומרים המשותפים של העיר (קיר, פרטים, רעפים, הילות לילה) — שתיים עד ארבע קריאות ציור לכל מקום.
+(function () {
+  'use strict';
+  const G = window.G, T = THREE, BL = G.BLDG;
+  if (!BL) return;
+  const { R, FL, FR, bx, qd, rgb, mul, fa, need, wq, rowsOf, bitsOf } = BL;
+  const BLK = R.BLANK * 273, TAU = Math.PI * 2;
+  const V2 = (x, y) => new T.Vector2(x, y);
+  // סוגי חיפוי של חומר הקיר
+  const PLASTER = 0, ASHLAR = 1, METAL = 3, PANEL = 4, CONC = 5, ROUGH = 6;
+  const WHITE = rgb('#f4f3ee'), STEEL = rgb('#a5abae'), DARK = rgb('#3a3f44'), STONE = rgb('#d9ccb2'), WOOD = rgb('#7a5233');
+
+  // בניינים שהמודל כאן מחליף: [עיר, x, z, מפתח]. js/city.js לא מצייר אותם (ההתנגשות וקו המתאר נשארים)
+  const REPLACE = {
+    hod: [[590.4, -347.7, 'poolA'], [565.8, -343.3, 'poolB'], [-221.1, -278.7, 'domeA'], [-234.8, -283.1, 'domeB'], [-509, 15, 'tank']],
+    pt: [[-402.2, -438.1, 'great'], [-389.8, -446, 'apse']],
+    rh: [[-120.5, 1520.2, 'afek'], [-1110, -306, 'hall']],
+  };
+  const CIVIC = { hod: [525.5, -314.9], pt: [-58, -245], rh: [-193, 135] };
+  const at = {};
+  function mark(B, id, pip) {
+    for (const k in at) delete at[k];
+    const find = (x, z) => {
+      let best = null, bd = 400;
+      for (const b of B) {
+        if (x < b.minx - 3 || x > b.maxx + 3 || z < b.minz - 3 || z > b.maxz + 3) continue;
+        // שני בניינים יכולים לחפוף: לוקחים את זה שהנקודה בתוכו ומרכזו הקרוב ביותר
+        const d = Math.hypot(b.cx - x, b.cz - z) + (pip(x, z, b.p) ? 0 : 30);
+        if (d < bd) { bd = d; best = b; }
+      }
+      return best;
+    };
+    for (const [x, z, k] of REPLACE[id] || []) {
+      const b = find(x, z);
+      if (b) { b.land = k; at[k] = b; }
+    }
+    if (CIVIC[id]) {
+      const b = (at.civic = find(CIVIC[id][0], CIVIC[id][1]));
+      // בניין ציבורי: סגנון משרדים (בהוד השרון — בית הספר הישן), ובלי חצר של בית פרטי
+      if (b) { if (b.kind === 'yes') b.kind = id === 'hod' ? 'school' : 'public'; b.yard = null; }
+    }
+  }
+
+  // ================= עזרי גאומטריה =================
+  const DB = () => ({ p: fa(4096), n: fa(4096), c: fa(4096) });
+  // גאומטריה כלשהי אל חומר הקיר, עם מרקם אבן/טיח לפי מיקום בעולם. o.cyl: רדיוס — פריסת המרקם סביב ציר המסגרת
+  function solid(w, geo, f, x, y, z, c, kind, o) {
+    o = o || {};
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array, ix = geo.index && geo.index.array, cnt = ix ? ix.length : P.length / 3, s0 = w.p.n / 3, Bq = [bitsOf(kind, 0, 0), o.seed || 7, 0, 0];
+    need(w.p, cnt * 3); need(w.n, cnt * 3); need(w.c, cnt * 3); need(w.f, cnt * 2); need(w.A, cnt * 4); need(w.B, cnt * 4); need(w.i, cnt);
+    const X = [0, 0, 0, 0, 0, 0, 0, 0, 0], wp = w.p.a, wn = w.n.a, wc = w.c.a, wf = w.f.a, wA = w.A.a, wB = w.B.a, wi = w.i.a, B0 = Bq[0], B1 = Bq[1], ux = f.ux, uz = f.uz, nx = f.nx, nz = f.nz;
+    let ip = w.p.n, iF = w.f.n, iA = w.A.n, ii = w.i.n;
+    for (let i = 0; i < cnt; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        const v = (ix ? ix[i + k] : i + k) * 3, lx = P[v] + x, lz = P[v + 2] + z, j = ip + k * 3;
+        X[k * 3] = wp[j] = f.x + ux * lx + nx * lz; X[k * 3 + 1] = wp[j + 1] = P[v + 1] + y; X[k * 3 + 2] = wp[j + 2] = f.z + uz * lx + nz * lz;
+        wn[j] = ux * N[v] + nx * N[v + 2]; wn[j + 1] = N[v + 1]; wn[j + 2] = uz * N[v] + nz * N[v + 2];
+      }
+      const ax = X[3] - X[0], ay = X[4] - X[1], az = X[5] - X[2], bx1 = X[6] - X[0], by = X[7] - X[1], bz = X[8] - X[2], qx = ay * bz - az * by, qy = az * bx1 - ax * bz, qz = ax * by - ay * bx1;
+      const flat = Math.abs(qy) > 0.75 * Math.sqrt(qx * qx + qy * qy + qz * qz), h = Math.sqrt(qx * qx + qz * qz) || 1, tx = qz / h, tz = -qx / h;
+      let a0 = 0;
+      for (let k = 0; k < 3; k++) {
+        const px = X[k * 3], py = X[k * 3 + 1], pz = X[k * 3 + 2];
+        let u;
+        if (o.cyl) {
+          let a = Math.atan2(px - f.x, pz - f.z);
+          if (!k) a0 = a;
+          while (a - a0 > Math.PI) a -= TAU;
+          while (a - a0 < -Math.PI) a += TAU;
+          u = (a * o.cyl) / 4;
+        } else u = flat ? px / 4 : (px * tx + pz * tz) / 4;
+        // הצללה עדינה בתחתית הקירות, כמו בשאר העיר
+        const sh = o.noAO || flat || y > 3 ? 1 : 0.72 + 0.28 * Math.min(1, Math.max(0, py) / 3.2);
+        wc[ip] = c[0] * sh; wc[ip + 1] = c[1] * sh; wc[ip + 2] = c[2] * sh;
+        wf[iF++] = u; wf[iF++] = flat && !o.cyl ? pz / FL + 400 : py / FL;
+        wA[iA] = 4; wA[iA + 1] = BLK; wA[iA + 2] = 0; wA[iA + 3] = 0;
+        wB[iA] = B0; wB[iA + 1] = B1; wB[iA + 2] = 0; wB[iA + 3] = 0;
+        iA += 4; ip += 3; wi[ii++] = s0 + i + k;
+      }
+    }
+    w.p.n = w.n.n = w.c.n = ip; w.f.n = iF; w.A.n = w.B.n = iA; w.i.n = ii;
+  }
+  // אותו דבר לחומר הפרטים (צבע חלק)
+  function plain(d, geo, f, x, y, z, c) {
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array, ix = geo.index && geo.index.array, cnt = ix ? ix.length : P.length / 3;
+    need(d.p, cnt * 3); need(d.n, cnt * 3); need(d.c, cnt * 3);
+    const dp = d.p.a, dn = d.n.a, dc = d.c.a;
+    let j = d.p.n;
+    for (let i = 0; i < cnt; i++, j += 3) {
+      const v = (ix ? ix[i] : i) * 3, lx = P[v] + x, lz = P[v + 2] + z;
+      dp[j] = f.x + f.ux * lx + f.nx * lz; dp[j + 1] = P[v + 1] + y; dp[j + 2] = f.z + f.uz * lx + f.nz * lz;
+      dn[j] = f.ux * N[v] + f.nx * N[v + 2]; dn[j + 1] = N[v + 1]; dn[j + 2] = f.uz * N[v] + f.nz * N[v + 2];
+      dc[j] = c[0]; dc[j + 1] = c[1]; dc[j + 2] = c[2];
+    }
+    d.p.n = d.n.n = d.c.n = j;
+  }
+  // מוט בין שתי נקודות בעולם
+  function rod(d, a, b, r, c, seg) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L, (b[2] - a[2]) / L], n = seg || 6;
+    const s = Math.abs(u[1]) > 0.95 ? [1, 0, 0] : [u[2] / Math.hypot(u[0], u[2]), 0, -u[0] / Math.hypot(u[0], u[2])], t = [u[1] * s[2] - u[2] * s[1], u[2] * s[0] - u[0] * s[2], u[0] * s[1] - u[1] * s[0]];
+    need(d.p, n * 18); need(d.n, n * 18); need(d.c, n * 18);
+    const K = [];
+    for (let i = 0; i <= n; i++) { const q = (i / n) * TAU, x = Math.cos(q), y = Math.sin(q); K.push([s[0] * x + t[0] * y, s[1] * x + t[1] * y, s[2] * x + t[2] * y]); }
+    for (let i = 0; i < n; i++) {
+      const p = K[i], q = K[i + 1];
+      for (const [e, m] of [[a, p], [b, q], [a, q], [a, p], [b, p], [b, q]]) {
+        const j = d.p.n;
+        d.p.a[j] = e[0] + m[0] * r; d.p.a[j + 1] = e[1] + m[1] * r; d.p.a[j + 2] = e[2] + m[2] * r;
+        d.n.a[j] = m[0]; d.n.a[j + 1] = m[1]; d.n.a[j + 2] = m[2];
+        d.c.a[j] = c[0]; d.c.a[j + 1] = c[1]; d.c.a[j + 2] = c[2];
+        d.p.n = d.n.n = d.c.n = j + 3;
+      }
+    }
+  }
+  const lathe = (pts, seg) => new T.LatheGeometry(pts.map((p) => V2(p[0], p[1])), seg || 24);
+  // קיר תאים (חלונות מהאטלס) במסגרת מקומית: x0..x1 לאורך, y0..y1 לגובה
+  function cells(w, f, x0, x1, z, y0, y1, o) {
+    const P = (x, y) => [f.x + f.ux * x + f.nx * z, y, f.z + f.uz * x + f.nz * z], n = o.n || Math.max(1, Math.round((x1 - x0) / (o.cw || 3.6))), fh = o.fh || FL, c = o.c, v0 = (y0 - (o.b || 0)) / fh, v1 = (y1 - (o.b || 0)) / fh;
+    wq(w, [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], [f.nx, 0, f.nz], y0 < 0.1 ? mul(c, 0.72) : c, c, [[0, v0], [n, v0], [n, v1], [0, v1]], [(x1 - x0) / n, o.r === undefined ? BLK : o.r, o.m || 0, (o.top === undefined ? 40 : o.top) + (o.lit || 0.5)], [bitsOf(o.k || 0, o.pat || 0, o.flg || 0), o.seed || 11, o.acc || 0, 0]);
+  }
+  // חלון או דלת בודדים: רק הפתח עצמו מתוך תא באטלס
+  const CROP = { [R.RES]: [1, 0.8, 3, 2.4], [R.TALL]: [1.15, 0.5, 2.85, 2.95], [R.SMALL]: [1.45, 0.8, 2.55, 1.75], [R.LOBBY]: [0.08, 0.3, 3.92, 3.2], [R.ARCH]: [1.25, 0.55, 2.75, 2.75] };
+  function pane(w, f, x, y, z, wd, h, row, seed, lit) {
+    const q = CROP[row], u0 = q[0] / 4 + 0.003, u1 = q[2] / 4 - 0.003, v0 = 1 - q[3] / FL + 0.003, v1 = 1 - q[1] / FL - 0.003, P = (a, b) => [f.x + f.ux * a + f.nx * z, b, f.z + f.uz * a + f.nz * z];
+    wq(w, [P(x - wd / 2, y), P(x + wd / 2, y), P(x + wd / 2, y + h), P(x - wd / 2, y + h)], [f.nx, 0, f.nz], WHITE, WHITE, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [wd / (u1 - u0), row * 273, 0, 9 + (lit || 0.99)], [0, seed || 3, 0, 0]);
+  }
+  // גג שטוח לפי משולשים מוכנים
+  function cap(w, p, tris, y, c, kind) {
+    const g = new T.BufferGeometry(), pos = [], nor = [];
+    for (const i of tris) { pos.push(p[i * 2], 0, p[i * 2 + 1]); nor.push(0, 1, 0); }
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+    solid(w, g, FR(0, 0, 0, 1), 0, y, 0, c, kind);
+  }
+  // קיר אמיתי בעובי: קו עליון חופשי ופתחי קשת שעוברים דרכו. top = [[s, h]...] משמאל לימין
+  // הקו העליון לא חותך פתח: מעל כל קשת נשארת לפחות שורת אבן אחת
+  const over = (top, ops) => { for (let i = 0; i < top.length - 1; i++) for (const o of ops) if (top[i + 1][0] > o.x - o.w / 2 - 0.25 && top[i][0] < o.x + o.w / 2 + 0.25) for (const q of [top[i], top[i + 1]]) q[1] = Math.max(q[1], o.y + o.h + 0.38); return top; };
+  function archWall(w, f, x0, top, ops, thick, z, c, kind, seed) {
+    over(top, ops);
+    const S = new T.Shape(), L = top[top.length - 1][0];
+    S.moveTo(top[0][0], 0); S.lineTo(L, 0);
+    for (let i = top.length - 1; i >= 0; i--) S.lineTo(top[i][0], top[i][1]);
+    for (const o of ops) {
+      const h = new T.Path(), r = o.w / 2, y0 = Math.max(0.02, o.y), ys = o.y + o.h - (o.flat ? 0 : r), N = o.w > 2 ? 12 : 8;
+      h.moveTo(o.x - r, y0); h.lineTo(o.x - r, ys);
+      if (!o.flat) for (let k = 1; k < N; k++) { const a = Math.PI - (k / N) * Math.PI; h.lineTo(o.x + Math.cos(a) * r, ys + Math.sin(a) * r); }
+      h.lineTo(o.x + r, ys); h.lineTo(o.x + r, y0);
+      S.holes.push(h);
+    }
+    solid(w, new T.ExtrudeGeometry(S, { depth: thick, bevelEnabled: false, curveSegments: 1 }), f, x0, 0, z - thick, c, kind, { seed });
+  }
+  // מגן דוד שטוח במסגרת מקומית
+  function star(d, f, x, y, z, s, c) {
+    for (const g of [0, Math.PI]) for (let k = 0; k < 3; k++) {
+      const a0 = Math.PI / 2 + g + (k * TAU) / 3, a1 = a0 + TAU / 3, P = (a, q) => [x + Math.cos(a) * s * q, y + Math.sin(a) * s * q, z];
+      qd(d, f, [P(a0, 0.8), P(a0, 1), P(a1, 1), P(a1, 0.8)], c, true);
+    }
+  }
+  function flagpole(d, x, z, H, ph) {
+    const f = FR(x, z, Math.sin(ph), Math.cos(ph)), B = rgb('#2f5fb5'), y = H - 0.85, wv = (u) => 0.13 * Math.sin(u * 3.4 + ph * 5);
+    plain(d, new T.CylinderGeometry(0.045, 0.07, H, 8), f, 0, H / 2, 0, STEEL);
+    plain(d, new T.SphereGeometry(0.09, 8, 6), f, 0, H + 0.06, 0, rgb('#d9b85a'));
+    bx(d, f, 0, 0.12, 0, 0.6, 0.24, 0.6, STONE, 47);
+    for (let i = 0; i < 6; i++) {
+      const a = 0.06 + i * 0.32, b = a + 0.32, za = wv(a), zb = wv(b), D = (u) => -0.05 * u * u;
+      qd(d, f, [[a, y - 0.6 + D(a), za], [b, y - 0.6 + D(b), zb], [b, y + 0.6 + D(b), zb], [a, y + 0.6 + D(a), za]], WHITE, true);
+      for (const s of [-0.4, 0.4]) for (const q of [-0.015, 0.015]) qd(d, f, [[a, y + s - 0.09 + D(a), za + q], [b, y + s - 0.09 + D(b), zb + q], [b, y + s + 0.09 + D(b), zb + q], [a, y + s + 0.09 + D(a), za + q]], B, true);
+    }
+    for (const q of [-0.13, 0.13]) star(d, f, 1.0, y - 0.05, q, 0.2, B);
+  }
+
+  // ================= מים =================
+  const W1 = rgb('#3d8aa3'), W2 = rgb('#8cc4d2'), JET = rgb('#e6f6fb');
+  // קשת מים: צינור דק ושקוף לאורך המסלול, וטיפות שנעות עליו (drops)
+  function jet(o, x, y, z, vx, vy, vz, drops, r) {
+    const g = 9.8, y1 = o.level, t1 = (vy + Math.sqrt(vy * vy + 2 * g * Math.max(0, y - y1))) / g, n = 7, P = (t) => [x + vx * t, y + vy * t - (g / 2) * t * t, z + vz * t];
+    for (let i = 0; i < n; i++) rod(o.wat, P((t1 * i) / n), P((t1 * (i + 1)) / n), (r || 0.035) * (1 + 0.5 * (i / n)), JET, 5);
+    o.jets.push([x, y, z, vx, vy, vz, t1, drops]);
+  }
+
+  // ================= המקומות =================
+  // כל מקום: [מפתח, x, z, רדיוס, בנייה(o)]. o: w קירות, d פרטים, wat מים, bulbs, glow, sign
+  const SITES = { hod: [], pt: [], rh: [] };
+  const site = (id, key, x, z, r, fn, clear) => SITES[id].push({ key, x, z, r, fn, clear });
+  const tint = { warm: [1, 0.8, 0.5], cool: [0.55, 0.85, 1], white: [0.95, 0.95, 1] };
+
+  // הוד השרון: המזרקה במרכז הכיכר ברחוב הבנים (נקודת fountain במפה). המראה — מזרקה עגולה כללית
+  site('hod', 'fountain', 153.9, -82.5, 8, (o) => {
+    const f = FR(o.x, o.z, 0, 1), c = rgb('#e2d6bd');
+    solid(o.w, lathe([[3.3, 0], [3.3, 0.52], [3.42, 0.55], [3.42, 0.68], [2.86, 0.68], [2.86, 0.3], [0, 0.3]], 32), f, 0, 0, 0, c, ASHLAR, { cyl: 3.3, seed: 5, noAO: 1 });
+    solid(o.w, lathe([[0.62, 0.2], [0.5, 0.7], [0.3, 0.95], [0.26, 1.35], [0.5, 1.5], [1.34, 1.82], [1.38, 1.94], [1.24, 1.94], [0.4, 1.76], [0, 1.76]], 24), f, 0, 0, 0, c, PLASTER, { cyl: 1, seed: 6, noAO: 1 });
+    solid(o.w, lathe([[0.17, 1.7], [0.13, 2.3], [0.2, 2.42], [0.56, 2.58], [0.58, 2.66], [0.1, 2.62], [0, 2.62]], 18), f, 0, 0, 0, c, PLASTER, { cyl: 1, seed: 6, noAO: 1 });
+    plain(o.wat, new T.CircleGeometry(2.88, 32).rotateX(-Math.PI / 2), f, 0, 0.5, 0, W1);
+    plain(o.wat, new T.RingGeometry(1.5, 1.95, 28).rotateX(-Math.PI / 2), f, 0, 0.512, 0, W2);
+    plain(o.wat, new T.CircleGeometry(1.26, 24).rotateX(-Math.PI / 2), f, 0, 1.9, 0, W2);
+    // וילון המים מהקערה העליונה
+    plain(o.wat, lathe([[1.62, 0.5], [1.56, 1.1], [1.46, 1.6], [1.37, 1.95]], 28), f, 0, 0, 0, JET);
+    o.level = 0.5;
+    jet(o, o.x, 2.62, o.z, 0, 5.4, 0, 10, 0.05);
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU; jet(o, o.x + Math.sin(a) * 2.7, 0.52, o.z + Math.cos(a) * 2.7, -Math.sin(a) * 1.55, 4.3, -Math.cos(a) * 1.55, 5); }
+    // ערוגת פרחים סביב, ואבן שפה
+    const F = [rgb('#e8567c'), rgb('#f6c445'), rgb('#f4f1ea'), rgb('#b45cc0')], g1 = new T.IcosahedronGeometry(0.25, 1).scale(1, 0.8, 1), g2 = new T.IcosahedronGeometry(0.075, 0);
+    plain(o.d, lathe([[4.72, 0], [4.72, 0.2], [4.52, 0.2], [4.52, 0.12], [3.32, 0.14]], 32), f, 0, 0, 0, rgb('#b9ab92'));
+    plain(o.d, new T.RingGeometry(3.32, 4.5, 32).rotateX(-Math.PI / 2), f, 0, 0.15, 0, rgb('#5a432e'));
+    for (let k = 0; k < 46; k++) {
+      const a = (k / 46) * TAU, r = 3.72 + 0.42 * (k % 2);
+      plain(o.d, g1, f, Math.sin(a) * r, 0.24, Math.cos(a) * r, rgb(k % 3 ? '#4f8a3b' : '#3f7a33'));
+      for (let j = 0; j < 5; j++) plain(o.d, g2, f, Math.sin(a) * r + Math.sin(j * 1.257 + k) * 0.15 * (j ? 1 : 0), 0.44 - (j ? 0.035 : 0), Math.cos(a) * r + Math.cos(j * 1.257 + k) * 0.15 * (j ? 1 : 0), F[(k >> 2) % 4]);
+    }
+    o.solid(3.45); o.pave(f, 0, 4.4, -4.4, 4.4);
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; o.bulbs.push([o.x + Math.sin(a) * 2.6, 0.46, o.z + Math.cos(a) * 2.6, 0.35]); }
+    o.glow.push([o.x, 0.56, o.z, 0.62, tint.cool], [o.x, 0.2, o.z, 1.15, tint.cool]);
+  }, 5.2);
+
+  // בריכת מים עגולה מבטון. win: הוסבה למבנה ציבורי עם חלונות ודלת
+  function drum(o, b, H, win, col) {
+    const n = b.p.length / 2;
+    let x = 0, z = 0, r = 0;
+    for (let i = 0; i < n; i++) { x += b.p[i * 2] / n; z += b.p[i * 2 + 1] / n; }
+    for (let i = 0; i < n; i++) r += Math.hypot(b.p[i * 2] - x, b.p[i * 2 + 1] - z) / n;
+    const rd = o.C.nearestRoad(x, z, 120, (q) => q.cls !== 'path') || { x: x + 1, z }, a0 = Math.atan2(rd.x - x, rd.z - z), f = FR(x, z, Math.sin(a0), Math.cos(a0)), c = rgb(col), N = Math.max(18, Math.round((r * TAU) / 2.4));
+    for (let k = 0; k < N; k++) {
+      const a = a0 + (k / N) * TAU, h = Math.PI / N, q = FR(x + Math.sin(a) * r * Math.cos(h), z + Math.cos(a) * r * Math.cos(h), Math.sin(a), Math.cos(a)), hw = r * Math.sin(h);
+      cells(o.w, q, -hw, hw, 0, 0, H, { n: 1, c, k: win ? PLASTER : CONC, seed: 31 });
+      if (win && k && k % 2 === 0) { bx(o.d, q, 0, H * 0.54, 0.02, 1.02, H * 0.56, 0.08, mul(c, 0.86), 15); pane(o.w, q, 0, H * 0.29, 0.07, 0.84, H * 0.5, R.TALL, 40 + k, 0.8); }
+      // צלעות חיזוק על המעטפת
+      const e = FR(x + Math.sin(a + h) * r, z + Math.cos(a + h) * r, Math.sin(a + h), Math.cos(a + h));
+      bx(o.d, e, 0, H / 2, 0.02, 0.3, H, 0.26, mul(c, 0.93), 15);
+    }
+    solid(o.w, lathe([[r + 0.02, H - 0.42], [r + 0.34, H - 0.36], [r + 0.34, H + 0.08], [r * 0.5, H + 0.42], [0, H + 0.6]], N), f, 0, 0, 0, mul(c, 0.72), PLASTER, { cyl: r, seed: 8, noAO: 1 });
+    solid(o.w, lathe([[r + 0.24, 0], [r + 0.24, 0.42], [r, 0.5]], N), f, 0, 0, 0, mul(c, 0.72), CONC, { cyl: r, seed: 8, noAO: 1 });
+    return { x, z, r, f, c };
+  }
+  function portal(o, f, r, w, h, text) {
+    const c = rgb('#c9b48f');
+    bx(o.d, f, 0, h / 2, r + 0.15, w + 0.9, h, 0.9, c, 47);
+    pane(o.w, f, 0, 0.12, r + 0.62, w, h - 0.55, R.LOBBY, 5, 0.99);
+    bx(o.d, f, 0, h + 0.06, r + 0.85, w + 1.7, 0.16, 2.3, WHITE, 63);
+    bx(o.d, f, 0, 0.07, r + 1.1, w + 1.6, 0.14, 1.6, rgb('#cfc6b4'), 15);
+    o.pave(f, 0, w / 2 + 1, r, r + 2.2);
+    if (text) { bx(o.d, f, 0, h + 0.62, r + 0.5, w + 1.5, 0.86, 0.1, rgb('#1b3a8a'), 47); o.sign(text, w + 1.4, 0.74, f, 0, h + 0.62, r + 0.57, { lit: true }); }
+    o.glow.push([f.x + f.nx * (r + 2.2), 0.09, f.z + f.nz * (r + 2.2), 0.42, tint.warm]);
+  }
+  // בריכות המים של גבעת הכיבוש: שני מבנים עגולים ששופצו והוסבו למבני ציבור (עלון המסלולים של העירייה)
+  site('hod', 'pools', 580, -346, 26, (o) => {
+    if (at.poolA) {
+      const q = drum(o, at.poolA, 5.4, true, '#efe6d3'), f = q.f;
+      portal(o, f, q.r, 3.2, 3.1, 'בריכת המים · גבעת הכיבוש');
+      // פנס זכוכית עליון
+      for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU, e = FR(q.x + Math.sin(a) * 3.1, q.z + Math.cos(a) * 3.1, Math.sin(a), Math.cos(a)); pane(o.w, e, 0, 5.75, 0, 1.42, 1.0, R.RES, 60, 0.99); }
+      solid(o.w, lathe([[3.1, 6.7], [3.5, 6.76], [3.5, 6.94], [0, 7.7]], 14), f, 0, 0, 0, mul(q.c, 0.8), PLASTER, { cyl: 3, noAO: 1 });
+    }
+    if (at.poolB) { const q = drum(o, at.poolB, 4.4, true, '#f3efe4'); portal(o, q.f, q.r, 2.2, 2.8); }
+  });
+  // בתי הכיפה ברחוב בת חן: כיפות טיח שיושבות על הקרקע, עם פתחים מרובעים (עלון המסלולים של העירייה)
+  site('hod', 'domes', -228, -281, 14, (o) => {
+    for (const k of ['domeA', 'domeB']) {
+      const b = at[k];
+      if (!b) continue;
+      const x = b.cx, z = b.cz, r = Math.sqrt(b.area / Math.PI) + 0.1, hh = r * 0.98, c = rgb(k === 'domeA' ? '#f5f1e6' : '#efe3cc'), a0 = Math.atan2(-203 - x, -292 - z), P = [];
+      for (let i = 0; i <= 12; i++) { const t = (i / 12) * Math.PI * 0.5; P.push([Math.cos(t) * r, Math.sin(t) * hh]); }
+      solid(o.w, lathe(P, 36), FR(x, z, Math.sin(a0), Math.cos(a0)), 0, 0, 0, c, PLASTER, { cyl: r, seed: b.idx % 50 });
+      // מסגרת מרובעת בולטת מהכיפה; הראשונה דלת
+      for (let i = 0; i < 5; i++) {
+        const a = a0 + (i / 5) * TAU, f = FR(x, z, Math.sin(a), Math.cos(a)), door = !i, w = door ? 1.5 : 1.35, y0 = door ? 0 : 0.95, h = door ? 2.35 : 1.35, zz = r * (door ? 0.97 : 0.93);
+        bx(o.d, f, 0, y0 + h / 2 + 0.05, zz - 0.75, w + 0.42, h + 0.3, 1.7, mul(c, 0.97), door ? 15 : 31);
+        if (door) {
+          bx(o.d, f, 0, 1.15, zz + 0.12, 1.16, 2.26, 0.06, rgb(k === 'domeA' ? '#2f6f8f' : '#7a4a2c'), 15);
+          bx(o.d, f, 0, 1.72, zz + 0.16, 0.5, 0.5, 0.02, rgb('#9dc2d2'), 1); bx(o.d, f, 0.42, 1.08, zz + 0.18, 0.05, 0.22, 0.05, STEEL, 47);
+          bx(o.d, f, 0, 0.05, zz + 0.9, 1.7, 0.1, 1.5, rgb('#c8bda8'), 15);
+          o.bulbs.push([f.x + f.nx * (zz + 0.2), 2.52, f.z + f.nz * (zz + 0.2), 0.5]);
+          o.glow.push([f.x + f.nx * (zz + 1.4), 0.09, f.z + f.nz * (zz + 1.4), 0.34, tint.warm]);
+        } else pane(o.w, f, 0, y0 + 0.06, zz + 0.115, w, h, R.RES, b.idx + i, 0.75);
+      }
+      // פתח אוורור בקודקוד
+      solid(o.w, lathe([[0.5, hh - 0.12], [0.5, hh + 0.3], [0.66, hh + 0.34], [0, hh + 0.62]], 14), FR(x, z, 0, 1), 0, 0, 0, mul(c, 0.94), PLASTER, { cyl: 1, noAO: 1 });
+    }
+  });
+  // בריכת המים שעל הגבעה, ליד בית הספר הדמוקרטי (במפה: מכל מים עגול)
+  site('hod', 'tank', -509, 15, 12, (o) => {
+    if (!at.tank) return;
+    const q = drum(o, at.tank, 5.2, false, '#cfc9bb'), { x, z, r, f } = q, P = (a, rr, y) => [x + Math.sin(a) * rr, y, z + Math.cos(a) * rr];
+    for (let k = 0; k < 20; k++) { const a = (k / 20) * TAU, b = ((k + 1) / 20) * TAU; rod(o.d, P(a, r + 0.12, 5.2), P(a, r + 0.12, 6.3), 0.03, STEEL, 4); for (const y of [5.8, 6.3]) rod(o.d, P(a, r + 0.12, y), P(b, r + 0.12, y), 0.025, STEEL, 4); }
+    const L = (lx, y, lz) => [f.x + f.ux * lx + f.nx * lz, y, f.z + f.uz * lx + f.nz * lz];
+    for (const s of [2.2, 2.7]) rod(o.d, L(s, 0.2, r + 0.35), L(s, 6.4, r + 0.35), 0.035, STEEL, 5);
+    for (let y = 0.5; y < 6; y += 0.36) rod(o.d, L(2.2, y, r + 0.35), L(2.7, y, r + 0.35), 0.022, STEEL, 4);
+    // צינורות ומגופים
+    const BP = rgb('#2f6fa8');
+    rod(o.d, L(-2.4, 0.55, r - 0.1), L(-2.4, 0.55, r + 1.3), 0.17, BP, 10); rod(o.d, L(-2.4, 0.55, r + 1.2), L(-2.4, 0, r + 1.2), 0.17, BP, 10); rod(o.d, L(-2.4, 4.6, r + 0.3), L(-2.4, 0.5, r + 0.3), 0.11, BP, 8);
+    plain(o.d, new T.TorusGeometry(0.24, 0.035, 6, 14), f, -2.4, 1.0, r + 0.8, rgb('#c0392b')); rod(o.d, L(-2.4, 0.6, r + 0.8), L(-2.4, 1.0, r + 0.8), 0.04, DARK, 6);
+    bx(o.d, f, 0, 2.5, r + 0.1, 3.5, 0.9, 0.08, rgb('#1b3a8a'), 47);
+    o.sign('בריכת המים', 3.4, 0.8, f, 0, 2.5, r + 0.15, {});
+  });
+
+  // כניסה ייצוגית לעירייה: גגון על עמודים, שלט, ודגלים. הבניין עצמו נשאר (קו המתאר ומספר הקומות מהמפה)
+  function civic(o, text, half, door) {
+    const b = at.civic, S = b && BL.style(b);
+    if (!b || !(door || S.door)) return;
+    const f = door ? FR(...door) : FR(S.door.x, S.door.z, S.front.nx, S.front.nz), P = (x, z) => [f.x + f.ux * x + f.nx * z, f.z + f.uz * x + f.nz * z], rd = o.C.nearestRoad(f.x, f.z, 60), lim = rd ? rd.d - rd.seg.w / 2 - 3.1 : 6, D = Math.min(3.4, Math.max(1.5, lim)), w = half || 3.4, c = rgb('#eee9dd'), y = 3.42;
+    bx(o.d, f, 0, y, D / 2 + 0.02, w * 2, 0.26, D, c, 63);
+    bx(o.d, f, 0, y + 0.2, D - 0.06, w * 2, 0.16, 0.14, rgb('#1b3a8a'), 47);
+    for (const x of [-w + 0.35, w - 0.35]) { const [X, Z] = P(x, D - 0.4); if (!o.C.free(X, Z, 0.3)) continue; plain(o.d, new T.CylinderGeometry(0.17, 0.17, y, 12), f, x, y / 2, D - 0.4, c); o.circle(X, Z, 0.2); }
+    bx(o.d, f, 0, 0.05, D / 2 + 0.1, w * 2 + 0.4, 0.1, D + 0.2, rgb('#c9c0ae'), 15);
+    bx(o.d, f, 0, y + 0.86, D - 0.16, w * 2 - 0.6, 1.06, 0.12, rgb('#1b3a8a'), 47);
+    o.sign(text, w * 2 - 0.7, 0.96, f, 0, y + 0.86, D - 0.08, { lit: true });
+    for (const x of [-1.6, 0, 1.6]) o.bulbs.push([...P(x, D * 0.55), y - 0.16].map((v, i, a) => (i === 0 ? a[0] : i === 1 ? a[2] : a[1])).concat(0.5));
+    o.glow.push([...((q) => [q[0], 0.11, q[1]])(P(0, D * 0.6)), 0.55, tint.warm]);
+    o.pave(f, 0, w + 0.5, 0, D + 0.4);
+    let k = 0;
+    for (const x of [w + 1.6, w + 3.4, w + 5.2, -w - 1.6, -w - 3.4, -w - 5.2]) {
+      const [X, Z] = P(x, Math.min(2.2, D));
+      if (k >= 3 || !o.C.free(X, Z, 0.7) || lim < 1.2) continue;
+      flagpole(o.d, X, Z, 7.6, Math.atan2(f.nx, f.nz) + 0.5);
+      o.circle(X, Z, 0.25);
+      k++;
+    }
+  }
+  site('hod', 'city', 521, -316, 26, (o) => civic(o, 'עיריית הוד השרון'));
+  site('pt', 'city', -58, -245, 62, (o) => civic(o, 'עיריית פתח תקווה', 4.6, [-62.4, -231.26, 0.268, 0.9634]));
+  site('rh', 'city', -193, 135, 16, (o) => civic(o, 'עיריית ראש העין', 3));
+
+  // ================= פתח תקווה: גשר המיתרים =================
+  // גשר הולכי רגל תלוי מעל ז׳בוטינסקי, בצורת Y (קווי הגשר מהמפה): מפתח ראשי של כ־50 מ׳, שתי זרועות של כ־40,
+  // עמוד פלדה נטוי בגובה 29 מ׳, 13 כבלים ראשיים וארבעה נגדיים — לפי דף הפרויקט של המתכנן. הפרטים מפושטים
+  const HUB = [-2121, -733], SOUTH = [-2127, -680.6], ARMS = [[HUB, [-2126, -742], [-2131, -750], [-2147, -767]], [HUB, [-2115.2, -739.8], [-2109, -745], [-2090, -758]]], PY = [-2119, -744.3], DY = 6.7;
+  function deck(o, pts, w) {
+    const d = o.d, off = [], c = WHITE, fl = rgb('#b9c4c8'), n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      off.push([-(b[1] - a[1]) / L, (b[0] - a[0]) / L]);
+    }
+    const E = (i, s, y) => [pts[i][0] + off[i][0] * s, y, pts[i][1] + off[i][1] * s], W0 = FR(0, 0, 0, 1);
+    for (let i = 0; i < n - 1; i++) {
+      const h = w / 2;
+      qd(d, W0, [E(i, -h, DY), E(i, h, DY), E(i + 1, h, DY), E(i + 1, -h, DY)], fl);
+      qd(d, W0, [E(i, h, DY - 0.16), E(i, -h, DY - 0.16), E(i + 1, -h, DY - 0.16), E(i + 1, h, DY - 0.16)], mul(c, 0.8));
+      for (const s of [-h, h]) { qd(d, W0, [E(i, s, DY - 0.16), E(i + 1, s, DY - 0.16), E(i + 1, s, DY + 0.05), E(i, s, DY + 0.05)], c, true); rod(d, E(i, s, DY - 0.2), E(i + 1, s, DY - 0.2), 0.13, c, 8); rod(d, E(i, s * 0.98, DY + 1.12), E(i + 1, s * 0.98, DY + 1.12), 0.035, STEEL, 5); rod(d, E(i, s * 0.98, DY + 0.6), E(i + 1, s * 0.98, DY + 0.6), 0.02, STEEL, 4); }
+      rod(d, E(i, 0, DY - 1.0), E(i + 1, 0, DY - 1.0), 0.17, c, 8);
+      // מסבך ועמודי מעקה
+      const L = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), k = Math.max(1, Math.round(L / 2.6)), M = (t, s, y) => { const a = E(i, s, y), b = E(i + 1, s, y); return [a[0] + (b[0] - a[0]) * t, y, a[2] + (b[2] - a[2]) * t]; };
+      for (let j = 0; j < k; j++) for (const s of [-h, h]) {
+        rod(d, M(j / k, s, DY - 0.2), M((j + 0.5) / k, 0, DY - 1.0), 0.055, c, 5);
+        rod(d, M((j + 0.5) / k, 0, DY - 1.0), M((j + 1) / k, s, DY - 0.2), 0.055, c, 5);
+        rod(d, M(j / k, s * 0.98, DY), M(j / k, s * 0.98, DY + 1.12), 0.03, STEEL, 4);
+        if (j % 2 === 0) o.bulbs.push([...M(j / k, s * 0.98, DY + 0.16), 0.2]);
+      }
+    }
+  }
+  // קצה הגשר: משטח על עמודי בטון ומדרגות יורדות בכיוון (dx, dz)
+  function stairs(o, x, z, dx, dz, w) {
+    const f = FR(x, z, dx, dz), N = 30, run = 0.36, c = rgb('#cfcabd'), L = N * run;
+    bx(o.d, f, 0, DY - 0.17, 0.9, w + 0.3, 0.3, 2.6, c, 63);
+    for (const s of [-1, 1]) { bx(o.d, f, s * (w / 2 - 0.3), (DY - 0.3) / 2, 0.6, 0.55, DY - 0.3, 0.8, mul(c, 0.95), 15); }
+    for (let i = 0; i < N; i++) { const y = DY - ((i + 1) * DY) / (N + 1); bx(o.d, f, 0, y - 0.12, 2.2 + (i + 0.5) * run, w, 0.24, run + 0.06, i % 2 ? c : mul(c, 0.95), 63); }
+    const Q = (lx, y, lz) => [f.x + f.ux * lx + f.nx * lz, y, f.z + f.uz * lx + f.nz * lz];
+    for (const s of [-w / 2, w / 2]) {
+      qd(o.d, f, [[s, DY - 0.75, 2.1], [s, -0.35, 2.2 + L], [s, 0.1, 2.2 + L], [s, DY - 0.1, 2.1]], WHITE, true);
+      rod(o.d, Q(s, DY + 1.1, 2.1), Q(s, 1.1, 2.2 + L), 0.035, STEEL, 5);
+      rod(o.d, Q(s, DY + 1.12, -0.4), Q(s, DY + 1.12, 2.1), 0.035, STEEL, 5);
+      for (let i = 0; i <= 6; i++) { const t = i / 6, y = DY * (1 - t); rod(o.d, Q(s, y, 2.1 + L * t), Q(s, y + 1.1, 2.1 + L * t), 0.03, STEEL, 4); }
+    }
+    o.box(f, 0, w / 2 + 0.2, 0.1, 2.2 + L * 0.72); o.pave(f, 0, w / 2 + 0.4, -0.6, 2.6 + L);
+    o.glow.push([...((q) => [q[0], 0.09, q[2]])(Q(0, 0, L + 2.4)), 0.5, tint.white]);
+    return f;
+  }
+  site('pt', 'bridge', -2121, -725, 70, (o) => {
+    const d = o.d, dx = HUB[0] - SOUTH[0], dz = HUB[1] - SOUTH[1], L = Math.hypot(dx, dz), u = [dx / L, dz / L], p = [-u[1], u[0]];
+    deck(o, [SOUTH, HUB], 3.8);
+    for (const a of ARMS) deck(o, a, 2.7);
+    // קורת הרוחב שמחברת את הזרועות לעמוד
+    rod(d, [ARMS[0][1][0], DY - 0.55, ARMS[0][1][1]], [PY[0], DY - 0.75, PY[1]], 0.24, WHITE, 8); rod(d, [ARMS[1][1][0], DY - 0.55, ARMS[1][1][1]], [PY[0], DY - 0.75, PY[1]], 0.24, WHITE, 8);
+    rod(d, [HUB[0], DY - 1.0, HUB[1]], [PY[0], DY - 0.75, PY[1]], 0.24, WHITE, 8);
+    // העמוד: חתך טרפזי מתחדד, נוטה לאחור מהמפתח הראשי
+    const LEAN = 8.2, HT = 29, at3 = (t) => [PY[0] + u[0] * LEAN * t, HT * t, PY[1] + u[1] * LEAN * t], W0 = FR(0, 0, 0, 1);
+    const sec = (t) => { const q = at3(t), a = 1.0 - 0.72 * t + 0.35 * Math.sin(t * Math.PI), b = 1.15 - 0.85 * t + 0.5 * Math.sin(t * Math.PI); return [[-a, -b], [a, -b], [a * 0.55, b], [-a * 0.55, b]].map(([i, j]) => [q[0] + p[0] * i + u[0] * j, q[1], q[2] + p[1] * i + u[1] * j]); };
+    for (let k = 0; k < 10; k++) { const A = sec(k / 10), B = sec((k + 1) / 10); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; qd(d, W0, [A[j], A[i], B[i], B[j]], i % 2 ? mul(WHITE, 0.96) : WHITE); } }
+    { const A = sec(1); qd(d, W0, [A[3], A[2], A[1], A[0]], WHITE, true); }
+    const head = (t) => at3(1 - t);
+    for (let k = 0; k < 13; k++) { const t = 0.05 + k * 0.066, s = k % 2 ? 1.75 : -1.75; rod(d, head(0.02 + 0.012 * k), [HUB[0] - u[0] * L * t + p[0] * s, DY + 0.05, HUB[1] - u[1] * L * t + p[1] * s], 0.045, rgb('#e9ecee'), 5); }
+    // זרוע נגדית וארבעה כבלים אל היסוד
+    const m = at3(0.26), tip = [PY[0] + u[0] * 6.6, 10.6, PY[1] + u[1] * 6.6], fnd = [PY[0] + u[0] * 5.2, 0.5, PY[1] + u[1] * 5.2];
+    for (const s of [-0.5, 0.5]) { rod(d, [m[0] + p[0] * s, m[1], m[2] + p[1] * s], [tip[0] + p[0] * s * 0.5, tip[1], tip[2] + p[1] * s * 0.5], 0.2, WHITE, 8); rod(d, head(0.03), [tip[0] + p[0] * s, tip[1], tip[2] + p[1] * s], 0.06, rgb('#e9ecee'), 5); rod(d, [tip[0] + p[0] * s, tip[1], tip[2] + p[1] * s], [fnd[0] + p[0] * s, fnd[1], fnd[2] + p[1] * s], 0.06, rgb('#e9ecee'), 5); }
+    const fp = FR(PY[0], PY[1], u[0], u[1]);
+    solid(o.w, new T.CylinderGeometry(1.5, 1.65, 0.7, 20), fp, 0, 0.35, 0, rgb('#c9c4b7'), CONC); solid(o.w, new T.BoxGeometry(1.7, 0.8, 1.1), fp, 0, 0.4, 5.2, rgb('#c9c4b7'), CONC);
+    o.pave(fp, 0, 1.8, -1.7, 6); o.circle(PY[0], PY[1], 1.6); o.circle(fnd[0], fnd[2], 0.5);
+    // קצה דרומי: מדרגות ומגדל מעלית
+    const g = stairs(o, SOUTH[0], SOUTH[1] + 0.4, -0.12, 0.993, 3.2), e = FR(g.x + 3.3, g.z + 2.1, 0, -1), GL = rgb('#8fb2c2');
+    bx(d, e, 0, 5.2, 0, 2.3, 10.4, 2.3, GL, 47); for (const sx of [-1.15, 1.15]) for (const sz of [-1.15, 1.15]) bx(d, e, sx, 5.25, sz, 0.18, 10.5, 0.18, WHITE, 47); for (let y = 0; y < 11; y += 2.6) bx(d, e, 0, y + 0.1, 0, 2.42, 0.16, 2.42, WHITE, 63); bx(d, e, 0, 10.6, 0, 2.7, 0.2, 2.7, WHITE, 63);
+    bx(d, e, 1.75, DY - 0.15, 0, 1.5, 0.28, 2.0, rgb('#cfcabd'), 63);
+    o.box(e, 0, 1.3, -1.3, 1.3);
+    o.sign('גשר המיתרים', 2.1, 0.6, e, 0, 9.4, 1.27, { lit: true });
+    stairs(o, -2147, -767, -0.686, -0.728, 2.7); stairs(o, -2090, -758, 0.825, -0.565, 2.7);
+    // תאורת לילה: העמוד מואר מלמטה
+    for (const t of [0.18, 0.42, 0.66]) { const q = at3(t); o.glow.push([q[0] - u[0] * 1.9, q[1], q[2] - u[1] * 1.9, 0.62, tint.white, -u[0], -u[1]]); }
+    o.glow.push([PY[0], 0.12, PY[1], 0.6, tint.white]);
+  });
+
+  // ================= פתח תקווה: בית הכנסת הגדול =================
+  // ידוע: מלבן 25×18.6 מ׳, הושלם ב־1900, כיפת נחושת מעל האפסיס במזרח (שנות ה־30) ושעון חיצוני. החלוקה והעיטור — משוערים
+  site('pt', 'great', -402, -438, 20, (o) => {
+    const b = at.great, GS = o.C.W.spots.greatFrame;
+    if (!b) return;
+    const c = rgb('#eadfc6'), H = 8.8, LIT = { k: ASHLAR, r: rowsOf(R.ARCH), fh: 4.4, top: 2, lit: 0.75, c, cw: 3.3 }, hw = 3.7;
+    for (const e of b.edges) {
+      const [x0, z0] = BL.ends(e), f = FR(x0, z0, e.nx, e.nz), front = GS && Math.hypot(e.mx - GS.x, e.mz - GS.z) < 0.6, m = e.L / 2;
+      if (front && e.L > 12) {
+        cells(o.w, f, 0, m - hw, 0, 0, H, LIT); cells(o.w, f, m + hw, e.L, 0, 0, H, LIT); cells(o.w, f, m - hw, m + hw, 0, 0, H, { k: ASHLAR, c, cw: 4 });
+      } else cells(o.w, f, 0, e.L, 0, 0, H, LIT);
+      cells(o.w, f, 0, e.L, 0, H, H + 0.8, { k: ASHLAR, c, cw: 4 });
+      if (e.L < 2) continue;
+      bx(o.d, f, m, H - 0.05, 0.08, e.L + 0.16, 0.26, 0.2, WHITE, 31); bx(o.d, f, m, H + 0.86, -0.06, e.L + 0.12, 0.14, 0.4, WHITE, 63); bx(o.d, f, m, H + 0.4, -0.24, e.L, 0.8, 0.03, mul(c, 0.8), 32); bx(o.d, f, m, 4.36, 0.03, e.L, 0.12, 0.08, mul(WHITE, 0.95), 31);
+    }
+    cap(o.w, b.p, BL.trisOf(b), H, [0.72, 0.7, 0.66], CONC);
+    // גג רעפים בארבעה שיפועים מעל האולם
+    const E = b.edges.filter((e) => GS && Math.hypot(e.mx - GS.x, e.mz - GS.z) < 0.6)[0] || b.edges.reduce((a, e) => (e.L > a.L ? e : a)), f = FR(b.cx, b.cz, E.nx, E.nz), hx = E.L / 2 - 1.3, hz = 9.3 - 1.3, rh = 3.3, P = (x, y, z) => [f.x + f.ux * x + f.nx * z, y, f.z + f.uz * x + f.nz * z], y0 = H + 0.35, rx = hx - hz * 0.8;
+    o.tile([P(-hx, y0, hz), P(hx, y0, hz), P(rx, y0 + rh, 0), P(-rx, y0 + rh, 0)]); o.tile([P(hx, y0, -hz), P(-hx, y0, -hz), P(-rx, y0 + rh, 0), P(rx, y0 + rh, 0)]);
+    o.tile([P(hx, y0, hz), P(hx, y0, -hz), P(rx, y0 + rh, 0)]); o.tile([P(-hx, y0, -hz), P(-hx, y0, hz), P(-rx, y0 + rh, 0)]);
+    for (const s of [1, -1]) bx(o.d, f, 0, y0 - 0.2, s * hz, hx * 2, 0.42, 0.1, c, 63);
+    // חזית: דלת עץ בקשת, שעון, וגמלון מדורג עם מגן דוד
+    const g = FR(E.mx, E.mz, E.nx, E.nz), S = new T.Shape();
+    for (const x of [-hw, -2.55, 2.55, hw]) { bx(o.d, g, x, H / 2, 0.06, 0.46, H, 0.2, WHITE, 47); bx(o.d, g, x, 0.4, 0.09, 0.62, 0.8, 0.28, mul(STONE, 0.95), 47); }
+    S.moveTo(-1.35, 0); S.lineTo(1.35, 0); S.lineTo(1.35, 2.3); S.absarc(0, 2.3, 1.35, 0, Math.PI, false); S.lineTo(-1.35, 0);
+    plain(o.d, new T.ExtrudeGeometry(S, { depth: 0.05, bevelEnabled: false, curveSegments: 10 }), g, 0, 0.02, 0, mul(STONE, 1.05));
+    const S2 = new T.Shape(); S2.moveTo(-1.08, 0); S2.lineTo(1.08, 0); S2.lineTo(1.08, 2.25); S2.absarc(0, 2.25, 1.08, 0, Math.PI, false); S2.lineTo(-1.08, 0);
+    plain(o.d, new T.ExtrudeGeometry(S2, { depth: 0.04, bevelEnabled: false, curveSegments: 10 }), g, 0, 0.02, 0.045, WOOD);
+    for (const s of [-1, 1]) for (const y of [0.62, 1.72]) bx(o.d, g, s * 0.53, y, 0.1, 0.72, 0.86, 0.03, mul(WOOD, 0.78), 47); bx(o.d, g, 0, 1.6, 0.095, 0.05, 3.1, 0.04, mul(WOOD, 0.5), 15); for (const s of [-1, 1]) bx(o.d, g, s * 0.14, 1.12, 0.13, 0.05, 0.3, 0.05, rgb('#d9b85a'), 47);
+    // השעון
+    const dial = (r, z, cc) => plain(o.d, new T.CircleGeometry(r, 28), g, 0, 6.5, z, cc);
+    dial(1.02, 0.03, rgb('#8a6a34')); dial(0.9, 0.05, WHITE);
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU, q = 0.74, r2 = k % 3 ? 0.1 : 0.17, X = Math.sin(a), Y = Math.cos(a); qd(o.d, g, [[X * q - Y * 0.025, 6.5 + Y * q + X * 0.025, 0.065], [X * q + Y * 0.025, 6.5 + Y * q - X * 0.025, 0.065], [X * (q + r2) + Y * 0.025, 6.5 + Y * (q + r2) - X * 0.025, 0.065], [X * (q + r2) - Y * 0.025, 6.5 + Y * (q + r2) + X * 0.025, 0.065]], DARK, true); }
+    for (const [a, l, w] of [[-1.05, 0.46, 0.05], [1.05, 0.68, 0.035]]) { const X = Math.sin(a), Y = Math.cos(a); qd(o.d, g, [[-Y * w, 6.5 + X * w, 0.075], [Y * w, 6.5 - X * w, 0.075], [X * l + Y * w * 0.5, 6.5 + Y * l - X * w * 0.5, 0.075], [X * l - Y * w * 0.5, 6.5 + Y * l + X * w * 0.5, 0.075]], DARK, true); }
+    const Q = new T.Shape(); [[-hw - 0.2, 0], [hw + 0.2, 0], [hw + 0.2, 1.3], [2.7, 1.3], [2.7, 2.2], [1.7, 2.2], [1.7, 2.9]].forEach(([x, y], i) => (i ? Q.lineTo(x, y) : Q.moveTo(x, y))); Q.absarc(0, 2.9, 1.7, 0, Math.PI, false); [[-1.7, 2.2], [-2.7, 2.2], [-2.7, 1.3], [-hw - 0.2, 1.3]].forEach(([x, y]) => Q.lineTo(x, y));
+    solid(o.w, new T.ExtrudeGeometry(Q, { depth: 0.5, bevelEnabled: false, curveSegments: 10 }), g, 0, H + 0.78, -0.36, c, ASHLAR, { seed: 11, noAO: 1 });
+    plain(o.d, new T.CircleGeometry(1.0, 26), g, 0, H + 3.2, 0.16, rgb('#3f6fa8')); plain(o.d, new T.RingGeometry(0.98, 1.2, 26), g, 0, H + 3.2, 0.17, WHITE); star(o.d, g, 0, H + 3.2, 0.19, 0.86, rgb('#e6c766'));
+    // האפסיס המזרחי וכיפת הנחושת
+    if (at.apse) {
+      const E2 = b.edges.reduce((a, e) => (Math.hypot(e.mx - at.apse.cx, e.mz - at.apse.cz) < Math.hypot(a.mx - at.apse.cx, a.mz - at.apse.cz) ? e : a)), t = (at.apse.cx - E2.mx) * -E2.nz + (at.apse.cz - E2.mz) * E2.nx, cx = E2.mx - E2.nz * t, cz = E2.mz + E2.nx * t, r = 4.05, a0 = Math.atan2(E2.nx, E2.nz), CU = rgb('#5f9a86'), DH = H + 0.9;
+      for (let k = -4; k < 4; k++) { const a = a0 + ((k + 0.5) / 8) * Math.PI, h = Math.PI / 16, q = FR(cx + Math.sin(a) * r * Math.cos(h), cz + Math.cos(a) * r * Math.cos(h), Math.sin(a), Math.cos(a)); cells(o.w, q, -r * Math.sin(h), r * Math.sin(h), 0, 0, DH, { k: ASHLAR, c, n: 1, r: k % 2 ? rowsOf(R.ARCH) : BLK, fh: 4.4, top: 2, lit: 0.8 }); }
+      const q = FR(cx, cz, 0, 1), D = [];
+      solid(o.w, lathe([[r, DH - 1.6], [r, DH], [r + 0.3, DH + 0.06], [r + 0.3, DH + 0.34], [r - 0.1, DH + 0.4]], 28), q, 0, 0, 0, c, ASHLAR, { cyl: r, noAO: 1 });
+      for (let i = 0; i <= 10; i++) { const s = (i / 10) * Math.PI * 0.5; D.push([Math.cos(s) * (r - 0.02), DH + 0.4 + Math.sin(s) * (r + 0.2)]); }
+      solid(o.w, lathe(D, 28), q, 0, 0, 0, CU, PLASTER, { cyl: r, seed: 3, noAO: 1 });
+      for (let k = 0; k < 14; k++) for (let i = 0; i < 9; i++) { const a = (k / 14) * TAU, p1 = D[i], p2 = D[i + 1]; rod(o.d, [cx + Math.sin(a) * p1[0], p1[1], cz + Math.cos(a) * p1[0]], [cx + Math.sin(a) * p2[0], p2[1], cz + Math.cos(a) * p2[0]], 0.045, mul(CU, 0.8), 4); }
+      const ty = DH + r + 0.6; plain(o.d, lathe([[0.4, ty - 0.1], [0.34, ty + 0.3], [0.1, ty + 0.5], [0.05, ty + 1.1], [0, ty + 1.1]], 12), q, 0, 0, 0, rgb('#c9a24a')); star(o.d, FR(cx, cz, E2.nx, E2.nz), 0, ty + 1.42, 0, 0.36, rgb('#d9b85a')); star(o.d, FR(cx, cz, E.nx, E.nz), 0, ty + 1.42, 0, 0.36, rgb('#d9b85a'));
+    }
+    for (const x of [-9, -4.6, 4.6, 9]) o.glow.push([g.x + g.ux * x + g.nx * 0.24, 2.6, g.z + g.uz * x + g.nz * 0.24, 0.5, tint.warm, g.nx, g.nz]);
+    o.glow.push([g.x + g.nx * 0.45, H + 2.2, g.z + g.nz * 0.45, 0.5, tint.warm, g.nx, g.nz], [g.x + g.nx * 1.5, 0.09, g.z + g.nz * 1.5, 0.5, tint.warm]);
+  });
+
+  // ================= פתח תקווה: המזרקה בגן יד לבנים =================
+  // מזרקה מלבנית גדולה (קו המתאר המדויק מהמפה), עם שורות סילונים
+  site('pt', 'yad', -1507.5, -162.7, 14, (o) => {
+    const P = [[-1519, -164], [-1510, -152], [-1496, -161], [-1505, -174]], dx = P[2][0] - P[1][0], dz = P[2][1] - P[1][1], L = Math.hypot(dx, dz), dp = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), f = FR(o.x, o.z, -dz / L, dx / L), hx = L / 2, hz = dp / 2, c = rgb('#d8cdb8'), Q = (x, z) => [f.x + f.ux * x + f.nx * z, f.z + f.uz * x + f.nz * z];
+    bx(o.d, f, 0, 0.05, 0, L + 4.4, 0.12, dp + 4.4, rgb('#a2937a'), 15); bx(o.d, f, 0, 0.055, 0, L + 3.7, 0.13, dp + 3.7, rgb('#bcae95'), 8);
+    for (const [x, z, w, d] of [[0, hz - 0.3, L, 0.6], [0, -hz + 0.3, L, 0.6], [hx - 0.3, 0, 0.6, dp - 1.2], [-hx + 0.3, 0, 0.6, dp - 1.2]]) solid(o.w, new T.BoxGeometry(w, 0.56, d), f, x, 0.28, z, c, ASHLAR, { noAO: 1 });
+    bx(o.d, f, 0, 0.1, 0, L - 1.2, 0.08, dp - 1.2, rgb('#2a6478'), 8);
+    plain(o.wat, new T.PlaneGeometry(L - 1.2, dp - 1.2, 1, 1).rotateX(-Math.PI / 2), f, 0, 0.42, 0, W1);
+    o.level = 0.42;
+    for (const [hh, r] of [[0, 1]]) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const [X, Z] = Q((i - 1.5) * 3.3 * r + hh, (j - 1) * 3.6), v = j === 1 && (i === 1 || i === 2) ? 7.4 : 5.4; bx(o.d, FR(X, Z, 0, 1), 0, 0.42, 0, 0.3, 0.14, 0.3, STEEL, 47); plain(o.wat, new T.RingGeometry(0.35, 0.62, 16).rotateX(-Math.PI / 2), FR(X, Z, 0, 1), 0, 0.435, 0, W2); jet(o, X, 0.5, Z, 0, v, 0, 6, 0.075); o.bulbs.push([X, 0.5, Z, 0.4]); }
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const [X, Z] = Q((i - 2.5) * 2.5, s * (hz - 0.75)); jet(o, X, 0.5, Z, -s * f.nx * 1.7, 3.6, -s * f.nz * 1.7, 4); }
+    // עציצי אבן בפינות
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const x = sx * (hx + 1.0), z = sz * (hz + 1.0); solid(o.w, new T.CylinderGeometry(0.62, 0.46, 0.7, 14), f, x, 0.4, z, c, ASHLAR, { noAO: 1 }); for (let k = 0; k < 6; k++) plain(o.d, new T.IcosahedronGeometry(0.3, 1), f, x + Math.sin(k) * 0.28, 0.88, z + Math.cos(k * 1.9) * 0.28, rgb(k % 2 ? '#4f8a3b' : '#d8577f')); o.circle(...Q(x, z), 0.65); }
+    o.box(f, 0, hx, -hz, hz); o.pave(f, 0, hx + 2.4, -hz - 2.4, hz + 2.4);
+    for (const s of [-1, 1]) o.glow.push([...((q) => [q[0], 0.5, q[1]])(Q(s * 3.6, 0)), 1.05, tint.cool]);
+  }, 10.5);
+
+  // ================= ראש העין: מגדל אפק (מגדל צדק) =================
+  // מצודת אבן הרוסה־למחצה סביב חצר, שתי קומות וקשתות, כניסה מצפון (קו המתאר והשביל לשער מהמפה). הפתחים והשברים — משוערים
+  site('rh', 'afek', -121, 1520, 32, (o) => {
+    const b = at.afek;
+    if (!b) return;
+    const p = b.p, rn = G.rng(1191), C1 = rgb('#d8c49c'), C2 = rgb('#cbb488'), pt = (i) => [p[i * 2], p[i * 2 + 1]];
+    // ארבעת הקווים הראשיים: צפון, מזרח, דרום, מערב
+    const LN = [[pt(0), pt(1)], [pt(3), pt(4)], [pt(4), pt(5)], [pt(5), pt(0)]], mid = [b.cx, b.cz];
+    const frame = (A, B) => { const L = Math.hypot(B[0] - A[0], B[1] - A[1]); let nx = -(B[1] - A[1]) / L, nz = (B[0] - A[0]) / L; const out = nx * (A[0] - mid[0]) + nz * (A[1] - mid[1]) > 0; if (!out) { nx = -nx; nz = -nz; } const f = FR(A[0], A[1], nx, nz), dir = f.ux * (B[0] - A[0]) + f.uz * (B[1] - A[1]) > 0; return dir ? [f, L] : [FR(B[0], B[1], nx, nz), L]; };
+    // קו עליון שבור: שקעים רחבים במקומות שהקיר קרס, ונדבכים לא אחידים. hold — הקצוות נשארים בגובה המלא
+    const ruin = (L, h, amp, hold) => {
+      const T1 = [], ph = rn() * 9, dip = (q) => { const v = 0.5 + 0.3 * Math.sin(q * 0.42 + ph) + 0.2 * Math.sin(q * 1.13 + ph * 2.7); return v * v; };
+      for (let q = 0; q < L - 0.01;) { const e = Math.min(L, q + 0.45 + rn() * 1.25), m = (q + e) / 2, k = hold ? Math.min(1, m / hold, (L - m) / hold) : 1, v = Math.round((h - amp * dip(m) * k - rn() * 0.22 * k) / 0.14) * 0.14, sl = rn() < 0.4 ? 0.16 : 0; T1.push([q, v + sl * k], [e, v]); q = e; }
+      return T1;
+    };
+    const row = (L, y, w, h, step, skip) => { const out = [], n = Math.max(1, Math.floor((L - 3) / step)); for (let i = 0; i < n; i++) { const x = L / 2 + (i - (n - 1) / 2) * step; if (!(skip && skip(x))) out.push({ x, y, w, h }); } return out; };
+    const [fN, lN] = frame(...LN[0]), gx = (-127.6 - fN.x) * fN.ux + (1506.6 - fN.z) * fN.uz, gate = (x) => Math.abs(x - gx) < 4.2, TH = 1.15;
+    o.step(() => archWall(o.w, fN, 0, ruin(lN, 9.8, 2.6), [{ x: gx, y: 0, w: 3.4, h: 4.7 }, ...row(lN, 5.7, 1.15, 2.2, 3.9), ...row(lN, 1.5, 0.7, 1.4, 5.2, gate)], TH, 0, C1, ROUGH, 21));
+    const wall = (A, B, h, amp, ops) => o.step(() => { const [f, L] = frame(A, B); archWall(o.w, f, 0, ruin(L, h, amp), ops(L), TH, 0, C1, ROUGH, 25); });
+    wall(pt(1), pt(2), 8.6, 2.6, () => []); wall(pt(2), pt(3), 9.0, 3.2, (L) => row(L, 5.4, 1.1, 2.1, 3.6));
+    wall(...LN[1], 8.0, 3.6, (L) => [...row(L, 4.6, 1.2, 2.0, 5), ...row(L, 1.4, 0.7, 1.3, 7)]); wall(...LN[2], 8.6, 3.2, (L) => [...row(L, 4.9, 1.2, 2.2, 4.4), ...row(L, 1.4, 0.7, 1.3, 8.8)]); wall(...LN[3], 9.6, 2, (L) => [...row(L, 5.6, 1.15, 2.2, 3.9), ...row(L, 1.5, 0.7, 1.4, 7.8)]);
+    // אבני גזית סביב השער, וסבכת ברזל שסוגרת אותו
+    for (let k = 0; k <= 10; k++) { const a = Math.PI * (k / 10), g = new T.BoxGeometry(0.62, 0.66, 0.24); g.rotateZ(a - Math.PI / 2); solid(o.w, g, fN, gx + Math.cos(a) * 2.02, 3.0 + Math.sin(a) * 2.02, 0.05, mul(C1, k % 2 ? 1.1 : 0.98), ASHLAR, { noAO: 1 }); }
+    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) solid(o.w, new T.BoxGeometry(k % 2 ? 0.6 : 0.8, 0.58, 0.24), fN, gx + s * (k % 2 ? 2.0 : 2.1), 0.32 + k * 0.6, 0.05, mul(C1, k % 2 ? 1.08 : 0.96), ASHLAR, { noAO: 1 });
+    for (let x = -1.6; x <= 1.61; x += 0.2) bx(o.d, fN, gx + x, Math.min(4.5, 3.0 + Math.sqrt(Math.max(0, 2.89 - x * x))) / 2, -0.55, 0.045, Math.min(4.5, 3.0 + Math.sqrt(Math.max(0, 2.89 - x * x))), 0.045, DARK, 47); for (const y of [0.25, 1.6, 3.0]) bx(o.d, fN, gx, y, -0.55, 3.4, 0.08, 0.06, DARK, 63);
+    // קירות פנימיים עם קשתות אל החצר, 6.6 מ׳ מהקיר החיצוני
+    const IN = 6.6, off = LN.map(([A, B]) => { const [f, L] = frame(A, B); return { a: [f.x - f.nx * IN, f.z - f.nz * IN], u: [f.ux, f.uz], f }; });
+    const X = (i, j) => { const a = off[i], q = off[j], dt = a.u[0] * q.u[1] - a.u[1] * q.u[0], t = ((q.a[0] - a.a[0]) * q.u[1] - (q.a[1] - a.a[1]) * q.u[0]) / dt; return [a.a[0] + a.u[0] * t, a.a[1] + a.u[1] * t]; };
+    const I = [X(3, 0), X(0, 1), X(1, 2), X(2, 3)], O = [pt(0), X2(0, 1), pt(4), pt(5)];
+    function X2(i, j) { const a = frame(...LN[i])[0], q = frame(...LN[j])[0], dt = a.ux * q.uz - a.uz * q.ux, t = ((q.x - a.x) * q.uz - (q.z - a.z) * q.ux) / dt; return [a.x + a.ux * t, a.z + a.uz * t]; }
+    const inner = (A, B, h, amp, two) => o.step(() => { const [f0, L] = frame(A, B), f = FR(f0.x + f0.ux * L, f0.z + f0.uz * L, -f0.nx, -f0.nz); archWall(o.w, f, 0, ruin(L, h, amp), [...row(L, 0, 2.7, 3.5, 4.0), ...(two ? row(L, 5.0, 1.7, 2.6, 4.0) : [])], 0.85, 0, C2, ROUGH, 28); });
+    inner(I[0], I[1], 9.0, 1.6, true); inner(I[1], I[2], 5.6, 2); inner(I[2], I[3], 6.4, 2.8); inner(I[3], I[0], 9.0, 1.2, true);
+    // רצפות הקומה השנייה וגגות. באגף הדרומי הגג קרס בחלקו
+    const slab = (A, B, D, E, y, c) => cap(o.w, [...A, ...B, ...D, ...E], T.ShapeUtils.area([V2(...A), V2(...B), V2(...D)]) < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2], y, c, CONC), mixP = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], sand = mul(rgb('#b8a682'), 0.62);
+    slab(O[0], O[1], I[1], I[0], 4.55, sand); slab(O[3], O[0], I[0], I[3], 4.55, sand); slab(O[1], O[2], I[2], I[1], 4.4, sand); slab(O[2], mixP(O[2], O[3], 0.45), mixP(I[2], I[3], 0.42), I[2], 4.4, sand);
+    slab(O[0], mixP(O[0], O[1], 0.62), mixP(I[0], I[1], 0.6), I[0], 8.1, mul(sand, 1.05)); slab(mixP(O[3], O[0], 0.35), O[0], I[0], mixP(I[3], I[0], 0.3), 8.1, mul(sand, 1.05));
+    const [fW] = frame(...LN[3]);
+    // קרקע החצר והחדרים, מעל הדשא
+    cap(o.w, O.flat(), T.ShapeUtils.area(O.map((q) => V2(...q))) < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2], 0.1, mul(sand, 0.98), CONC);
+    // המגדל בפינה הצפון־מערבית
+    const tw = 8.6, ft = FR(O[0][0] - fN.nx * 0.12 - fW.nx * 0.12, O[0][1] - fN.nz * 0.12 - fW.nz * 0.12, fN.nx, fN.nz), s = (I[0][0] - O[0][0]) * ft.ux + (I[0][1] - O[0][1]) * ft.uz > 0 ? 1 : -1;
+    for (const [nx, nz, x, z] of [[ft.nx, ft.nz, 0, 0], [-ft.nx, -ft.nz, 0, -tw], [ft.ux * s, ft.uz * s, s * tw, 0], [-ft.ux * s, -ft.uz * s, 0, 0]]) o.step(() => {
+      const q = FR(0, 0, nx, nz), cxl = s * tw * 0.5, C0 = [ft.x + ft.ux * cxl - (ft.nx * tw) / 2, ft.z + ft.uz * cxl - (ft.nz * tw) / 2], fq = FR(C0[0] + nx * (tw / 2) - q.ux * (tw / 2), C0[1] + nz * (tw / 2) - q.uz * (tw / 2), nx, nz);
+      const geo = over(ruin(tw, 12.6, 2.4, 2.2), [2.4, 6.1].map((x) => ({ x, w: 1.2, y: 9.3, h: 2 })));
+      const Sh = new T.Shape(); Sh.moveTo(0, 8.2); Sh.lineTo(tw, 8.2); for (let i = geo.length - 1; i >= 0; i--) Sh.lineTo(...geo[i]);
+      for (const wx of [2.4, 6.1]) { const h = new T.Path(), r = 0.6; h.moveTo(wx - r, 9.3); h.lineTo(wx - r, 10.7); for (let k = 1; k < 8; k++) { const a = Math.PI - (k / 8) * Math.PI; h.lineTo(wx + Math.cos(a) * r, 10.7 + Math.sin(a) * r); } h.lineTo(wx + r, 10.7); h.lineTo(wx + r, 9.3); Sh.holes.push(h); }
+      solid(o.w, new T.ExtrudeGeometry(Sh, { depth: 0.8, bevelEnabled: false, curveSegments: 1 }), fq, 0, 0, -0.8, mul(C1, 0.98), ROUGH, { seed: 33, noAO: 1 });
+    });
+    // פינות מאבני גזית גדולות, ושיחי בר על הקירות ולמרגלותיהם
+    for (const [q, f1, f2, top] of [[O[0], fN, fW, 12.2], [O[1], fN, frame(...LN[1])[0], 0]]) for (let y = 0.3; y < top; y += 0.6) { const k = Math.round(y / 0.6) % 2, a = k ? f1 : f2, o2 = k ? f2 : f1; solid(o.w, new T.BoxGeometry(1.1, 0.56, 0.12), FR(q[0] - o2.nx * 0.5, q[1] - o2.nz * 0.5, a.nx, a.nz), 0, y, 0.02, mul(C1, 1.06), ASHLAR, { noAO: 1 }); }
+    const GR = ['#6f7d3f', '#58702f', '#8a8a4a', '#4f6a30'].map(rgb), shrub = (x, y, z, r) => { for (let k = 0; k < 3; k++) { const g = new T.IcosahedronGeometry(r * (0.55 + rn() * 0.5), 1); g.scale(1, 0.75, 1); plain(o.d, g, FR(x, z, 0, 1), (rn() - 0.5) * r * 1.5, y + rn() * r * 0.5, (rn() - 0.5) * r * 1.5, GR[(rn() * 4) | 0]); } };
+    o.step(() => { for (const [i, x, y] of [[0, 25, 8.6], [0, 36.5, 7.8], [2, 10, 7.4], [2, 33, 7.2], [1, 12, 6.4], [3, 20, 8.8]]) { const [f, L] = frame(...LN[i]); if (x < L) shrub(f.x + f.ux * x - f.nx * 0.6, y, f.z + f.uz * x - f.nz * 0.6, 0.42); } });
+    o.step(() => { for (let k = 0; k < 12; k++) { const e = b.edges[(rn() * b.edges.length) | 0], t = 0.05 + rn() * 0.9, x = e.ax + (e.bx - e.ax) * t + e.nx * 0.7, z = e.az + (e.bz - e.az) * t + e.nz * 0.7; if (Math.hypot(x + 127.6, z - 1506) > 7) shrub(x, 0.2, z, 0.5 + rn() * 0.3); } });
+    // אבנים שנפלו למרגלות הקירות (לא ליד השער והשביל)
+    o.step(() => { for (let k = 0; k < 46; k++) {
+      const e = b.edges[(rn() * b.edges.length) | 0], t = rn(), dd = 0.4 + rn() * 1.5, x = e.ax + (e.bx - e.ax) * t + e.nx * dd, z = e.az + (e.bz - e.az) * t + e.nz * dd;
+      if (Math.hypot(x + 127.6, z - 1506) < 6 || Math.hypot(x + 90, z - 1523) < 5 || Math.hypot(x + 96, z - 1536) < 6) continue;
+      const g = new T.DodecahedronGeometry(0.16 + rn() * 0.3, 0); g.rotateY(rn() * 6); g.scale(1.3, 0.8, 1);
+      solid(o.w, g, FR(x, z, 0, 1), 0, 0.12, 0, mul(C1, 0.8 + rn() * 0.25), ROUGH, { noAO: 1 });
+    } });
+    // שלט הגן ותאורת לילה
+    const sx = gx + 5.0, sq = FR(fN.x + fN.ux * sx + fN.nx * 1.6, fN.z + fN.uz * sx + fN.nz * 1.6, fN.nx, fN.nz);
+    for (const q of [-1.2, 1.2]) bx(o.d, sq, q, 0.95, 0, 0.12, 1.9, 0.12, WOOD, 47); bx(o.d, sq, 0, 1.55, 0, 2.8, 0.95, 0.09, rgb('#5a3d22'), 63);
+    o.sign('מגדל אפק · מגדל צדק', 2.7, 0.85, sq, 0, 1.55, 0.06, { bg: '#6b4a2a', fg: '#fff3d6', border: '#f2d9a0' });
+    for (const x of [6, 14, gx, 27, 36]) o.glow.push([fN.x + fN.ux * x + fN.nx * 0.3, 2.4, fN.z + fN.uz * x + fN.nz * 0.3, 0.8, tint.warm, fN.nx, fN.nz]);
+    for (const x of [5, 13, 21]) o.glow.push([fW.x + fW.ux * x + fW.nx * 0.3, 2.4, fW.z + fW.uz * x + fW.nz * 0.3, 0.8, tint.warm, fW.nx, fW.nz]);
+    o.glow.push([b.cx, 0.2, b.cz, 1.5, tint.warm]);
+  });
+
+  // ================= ראש העין: היכל התרבות =================
+  // קו המתאר מהמפה; חזית הזכוכית, הגגון ומגדל הבמה — גרסה כללית של אולם מופעים
+  site('rh', 'hall', -1110, -306, 32, (o) => {
+    const b = at.hall;
+    if (!b) return;
+    const c = rgb('#ebe4d4'), H = 8.2, TC = rgb('#b4664a');
+    b.edges.forEach((e, i) => {
+      const [x0, z0] = BL.ends(e), f = FR(x0, z0, e.nx, e.nz), south = e.nz > 0.8 && e.mz > -296;
+      if (south && e.L > 3) { cells(o.w, f, 0, e.L, 0, 0, 6.4, { r: R.CURTAIN * 273, c, cw: 3.4, lit: 0.85, k: PANEL, acc: BL.packC('#8fb0b8'), seed: 9 }); cells(o.w, f, 0, e.L, 0, 6.4, H + 0.9, { c, k: PANEL, cw: 3.4 }); }
+      else cells(o.w, f, 0, e.L, 0, 0, H + 0.9, { c: i % 3 ? c : mul(c, 0.96), k: PANEL, cw: 3.4, r: e.L > 9 ? rowsOf(R.BLANK, R.TALL) : BLK, m: 0x492, top: 1, lit: 0.6, seed: 9 + i });
+      if (e.L > 0.6) { bx(o.d, f, e.L / 2, H + 0.95, -0.12, e.L + 0.1, 0.12, 0.36, mul(c, 0.9), 63); bx(o.d, f, e.L / 2, H + 0.45, -0.24, e.L, 0.9, 0.03, mul(c, 0.8), 32); }
+    });
+    cap(o.w, b.p, BL.trisOf(b), H, [0.74, 0.73, 0.7], CONC);
+    // מגדל הבמה והאולם
+    const m = FR(b.cx, b.cz, 0.02, 1), box = (x, z, w, d, y0, y1, cc, k) => { for (const [nx, nz, L, q] of [[m.nx, m.nz, w, d], [-m.nx, -m.nz, w, d], [m.ux, m.uz, d, w], [-m.ux, -m.uz, d, w]]) { const g0 = FR(0, 0, nx, nz), X = m.x + m.ux * x + m.nx * z + (nx * q) / 2, Z = m.z + m.uz * x + m.nz * z + (nz * q) / 2; cells(o.w, FR(X - g0.ux * L / 2, Z - g0.uz * L / 2, nx, nz), 0, L, 0, y0, y1, { c: cc, k, cw: 4 }); } solid(o.w, new T.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m, x, y1, z, [0.7, 0.69, 0.66], CONC); };
+    box(0, -6.5, 20, 11, H, 14.6, TC, METAL); box(0, 4.2, 26, 10, H, 10.6, mul(c, 0.97), PANEL);
+    // רחבה, גגון ועמודים לאורך החזית
+    const f = FR(-1109.6, -290.5, 0.017, 1), CD = 4.4;
+    bx(o.d, f, 0, 0.05, 3.2, 29, 0.1, 7.6, rgb('#c3b69f'), 15); bx(o.d, f, 0, 0.055, 3.2, 28, 0.1, 6.8, rgb('#d2c7b2'), 8);
+    bx(o.d, f, 0, 5.4, CD / 2 - 0.6, 28.4, 0.34, CD + 3, WHITE, 63); bx(o.d, f, 0, 5.4, CD + 0.92, 28.5, 0.5, 0.1, TC, 47);
+    for (let k = 0; k < 7; k++) { const x = (k - 3) * 4.5; plain(o.d, new T.CylinderGeometry(0.2, 0.2, 5.3, 12), f, x, 2.65, CD, WHITE); o.circle(f.x + f.ux * x + f.nx * CD, f.z + f.uz * x + f.nz * CD, 0.25); if (k < 6) o.bulbs.push([f.x + f.ux * (x + 2.25) + f.nx * (CD - 1.6), 5.18, f.z + f.uz * (x + 2.25) + f.nz * (CD - 1.6), 0.7]); }
+    bx(o.d, f, 0, 6.32, CD + 0.5, 9.4, 1.36, 0.14, rgb('#1b3a8a'), 47);
+    o.sign('היכל התרבות', 9.2, 1.2, f, 0, 6.32, CD + 0.58, { lit: true });
+    o.pave(f, 0, 14.6, -0.8, 7.1);
+    // שלטי בד צבעוניים בין החלונות
+    for (const [x, cc] of [[-11.25, '#c8452f'], [-6.75, '#e0a52c'], [6.75, '#2f7f8f'], [11.25, '#7a4f9a']]) bx(o.d, f, x, 3.3, CD + 0.02, 0.9, 2.6, 0.05, rgb(cc), 47);
+    for (const x of [-11, -4, 4, 11]) o.glow.push([f.x + f.ux * x + f.nx * 3.5, 0.13, f.z + f.uz * x + f.nz * 3.5, 0.8, tint.warm]);
+  }, null);
+
+  // שמות למפה הגדולה ולכותרת המיקום. מה שכבר נקרא בשם ב־js/city.js לא חוזר כאן
+  const SOLO = new Set(['domes', 'tank', 'great', 'afek']);
+  const NAMES = {
+    hod: [['כיכר המזרקה', 'Fountain Roundabout', 153.9, -82.5, 14], ['בריכות המים · גבעת הכיבוש', 'Historic Water Pools', 582, -350, 16], ['עיריית הוד השרון', 'City Hall', 519, -316, 14], ['בתי הכיפה', 'The Dome Houses', -228, -281, 14]],
+    pt: [['גשר המיתרים', 'String Bridge', -2121, -728, 34], ['עיריית פתח תקווה', 'City Hall', -58, -238, 30], ['גן יד לבנים', 'Yad LaBanim Park', -1507.5, -162.7, 24]],
+    rh: [],
+  };
+
+  // ================= חיבור לעיר =================
+  function build(C) {
+    const { W, scene } = C, id = W.cityId, L = SITES[id] || [], M4 = new T.Matrix4(), Q4 = new T.Quaternion(), P3 = new T.Vector3(), S3 = new T.Vector3(), UP = new T.Vector3(0, 1, 0), N3 = new T.Vector3(), col = new T.Color();
+    for (const [he, en, x, z, r] of NAMES[id] || []) W.places.push({ he, en, x, z, r });
+    const wMat = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.74, depthWrite: false, emissive: 0x4aa6c6, emissiveIntensity: 0.16 });
+    const ballGeo = new T.SphereGeometry(0.2, 8, 6), glowGeo = new T.PlaneGeometry(13, 13).rotateX(-Math.PI / 2), dropGeo = new T.IcosahedronGeometry(1, 0);
+    // התנגשויות נרשמות פעם אחת, לכל העיר, לפני שממקמים דמויות ורכבים — לכן הבנייה הראשונה "על יבש" כאן
+    const geoD = (b) => { const g = new T.BufferGeometry(); for (const [n, q] of [['position', b.p], ['normal', b.n], ['color', b.c]]) g.setAttribute(n, new T.BufferAttribute(q.a.slice(0, q.n), 3)); g.computeBoundingSphere(); return g; };
+    function make(s, dry) {
+      const o = { C, x: s.x, z: s.z, w: BL.WB(), d: DB(), wat: DB(), tiles: [], signs: [], bulbs: [], glow: [], jets: [], level: 0.4, q: [] };
+      o.step = (fn) => o.q.push(fn); // חלק כבד: בזמן משחק נבנה שלב אחד בכל קריאה, בלי קפיצה בתמונה
+      o.circle = (x, z, r) => { if (dry) W.addCircle(x, z, r); };
+      o.solid = (r) => o.circle(s.x, s.z, r);
+      // מלבן מסובב: ארבעה קווי קיר, ועיגולים בפנים כדי שלא ייתקעו באמצע
+      o.box = (f, x, hx, z0, z1) => { if (!dry) return; const q = [[x - hx, z0], [x + hx, z0], [x + hx, z1], [x - hx, z1]].map(([a, b]) => [f.x + f.ux * a + f.nx * b, f.z + f.uz * a + f.nz * b]); for (let i = 0; i < 4; i++) C.addSeg(...q[i], ...q[(i + 1) % 4]); const st = Math.max(0.6, Math.min(hx, (z1 - z0) / 2)); for (let a = -hx + st; a <= hx - st + 0.01; a += st * 1.4) for (let b = z0 + st; b <= z1 - st + 0.01; b += st * 1.4) W.addCircle(f.x + f.ux * (x + a) + f.nx * b, f.z + f.uz * (x + a) + f.nz * b, st - 0.05); };
+      o.pave = (f, x, hx, z0, z1) => { if (dry) C.hard([[x - hx, z0], [x + hx, z0], [x + hx, z1], [x - hx, z1]].flatMap(([a, b]) => [f.x + f.ux * a + f.nx * b, f.z + f.uz * a + f.nz * b])); };
+      o.sign = (text, w, h, f, x, y, z, q) => o.signs.push([text, w, h, f, x, y, z, q]);
+      o.tile = (P) => o.tiles.push(P);
+      s.fn(o);
+      return o;
+    }
+    for (const s of L) {
+      if (s.clear) C.clearZone(s.x, s.z, s.clear);
+      if (s.key === 'bridge') for (const [x, z, r] of [[-2127, -679, 5], [-2128.5, -671, 5], [-2123, -677, 4], [-2151, -771.5, 6], [-2156, -777, 5], [-2085, -761, 6], [-2080, -764.5, 5], [PY[0], PY[1], 4.5], [-2118.5, -749.6, 3], [-2126, -742, 3], [-2131, -750, 3], [-2139, -758.5, 3.4], [-2115, -740, 3], [-2109, -745, 3], [-2100, -751.5, 3.4], [-2095, -755, 3.4]]) C.clearZone(x, z, r, x > -2147 && z < -741 && r < 3.5);
+      if (s.key === 'bridge') for (let t = 0; t <= 1; t += 0.08) C.clearZone(HUB[0] + (SOUTH[0] - HUB[0]) * t, HUB[1] + (SOUTH[1] - HUB[1]) * t, 4, true);
+      if (s.key === 'hall') for (let x = -1122; x <= -1097; x += 5) C.clearZone(x, -286.5, 4.5);
+      if (s.key === 'afek') C.clearZone(-125, 1503, 6);
+      // רק מקומות עם מכשולים משלהם נבנים כבר עכשיו; בניין שלם מתנגש לפי קו המתאר שלו
+      if (!SOLO.has(s.key)) s.o = make(s, true);
+    }
+    function raise(s) {
+      const o = s.o, g = (s.g = new T.Group());
+      s.o = null;
+      const add = (geo, mat, cast) => { const m = new T.Mesh(geo, mat); m.receiveShadow = true; m.userData = { wall: mat, roof: mat, mats: [], fade: 1, tr: false, hit: false }; g.add(m); if (cast) s.cast.push(m); return m; };
+      s.cast = [];
+      if (o.w.p.n) s.wall = add(BL.wallGeo(o.w), BL.material(), true);
+      if (o.d.p.n) add(G.GLSL.quads(geoD(o.d)), C.dMat, true);
+      if (o.tiles.length) {
+        const p = [], n = [], u = [], c = [];
+        for (const P of o.tiles) {
+          const A = new T.Vector3(...P[0]), B = new T.Vector3(...P[1]).sub(A), D = new T.Vector3(...P[P.length - 1]).sub(A), N = B.clone().cross(D).normalize(), ux = B.clone().normalize(), vy = N.clone().cross(ux);
+          for (const t of P.length > 3 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]) for (const k of t) { const q = new T.Vector3(...P[k]), r = q.clone().sub(A); p.push(...P[k]); n.push(N.x, N.y, N.z); u.push(r.dot(ux) / 4, r.dot(vy) / 3.2); c.push(1, 1, 1); }
+        }
+        const q = new T.BufferGeometry();
+        q.setAttribute('position', new T.Float32BufferAttribute(p, 3)); q.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); q.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); q.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+        q.computeBoundingSphere();
+        add(q, C.gableMat, true);
+      }
+      if (o.wat.p.n) { s.wat = add(geoD(o.wat), wMat); s.wat.renderOrder = 6; }
+      for (const [text, w, h, f, x, y, z, q] of o.signs) {
+        const k = 256, hh = Math.max(24, Math.round((k * h) / w)), m = C.sign(text, w, h, f.x + f.ux * x + f.nx * z, y, f.z + f.uz * x + f.nz * z, Object.assign({ w: k, h: hh, size: Math.min(Math.round(hh * 0.62), Math.floor((k * 1.72) / text.length)), bg: '#1b3a8a', fg: '#ffffff', border: '#ffd23f' }, q), g);
+        m.rotation.y = Math.atan2(f.nx, f.nz);
+      }
+      if (o.bulbs.length) C.inst(g, ballGeo, C.bulbMat, o.bulbs.length, (im, i) => { const b = o.bulbs[i]; im.setMatrixAt(i, M4.makeScale(b[3], b[3], b[3]).setPosition(b[0], b[1], b[2])); im.setColorAt(i, col.setRGB(1, 0.92, 0.74)); }, false);
+      if (o.glow.length) C.inst(g, glowGeo, C.glowMat, o.glow.length, (im, i) => { const [x, y, z, k, c, nx, nz] = o.glow[i]; if (nx === undefined) Q4.identity(); else Q4.setFromUnitVectors(UP, N3.set(nx, 0, nz)); im.setMatrixAt(i, M4.compose(P3.set(x, y, z), Q4, S3.set(k, 1, k))); im.setColorAt(i, col.setRGB(c[0], c[1], c[2])); }, false);
+      s.jets = o.jets;
+      g.traverse((m) => { m.updateMatrix(); m.matrixAutoUpdate = false; });
+      scene.add(g);
+    }
+    // טיפות: אוסף אחד לכל העיר, על המזרקה הקרובה
+    const ND = 150, drops = L.some((s) => s.o && s.o.jets.length) ? new T.InstancedMesh(dropGeo, wMat, ND) : null;
+    if (drops) { drops.frustumCulled = false; drops.instanceMatrix.setUsage(T.DynamicDrawUsage); drops.visible = false; drops.renderOrder = 7; scene.add(drops); }
+    function rain(s, t) {
+      let k = 0;
+      for (const [x, y, z, vx, vy, vz, T1, n] of s.jets) for (let i = 0; i < n && k < ND; i++, k++) {
+        const u = ((t * (0.94 + 0.05 * (i % 3)) + (i / n) * T1 + k * 0.013) % T1 + T1) % T1, w = 0.026 + 0.02 * ((k * 7) % 5) / 4;
+        drops.setMatrixAt(k, M4.makeScale(w, w * (1.2 + 0.4 * Math.abs(vy - 9.8 * u)), w).setPosition(x + vx * u + Math.sin(k * 2.4) * 0.05 * u, y + vy * u - 4.9 * u * u, z + vz * u + Math.cos(k * 1.7) * 0.05 * u));
+      }
+      for (; k < ND && k < drops.userData.n; k++) drops.setMatrixAt(k, M4.makeScale(0, 0, 0));
+      drops.userData.n = ND;
+      drops.instanceMatrix.needsUpdate = true;
+    }
+    let f = 0, wet = null;
+    const api = {
+      sites: L,
+      night(n) { wMat.emissiveIntensity = 0.16 + n * 0.46; },
+      stream(x, z, all) {
+        wet = null;
+        for (const s of L) {
+          const d = Math.hypot(s.x - x, s.z - z) - s.r;
+          if (!s.g) { 
+            if (d > W.R_FAR || (!all && f)) continue;
+            f = 1;
+            if (!s.o) { s.o = make(s, false); if (!all) continue; }
+            if (all) while (s.o.q.length) s.o.q.shift()();
+            else if (s.o.q.length) { s.o.q.shift()(); continue; }
+            raise(s);
+          }
+          s.g.visible = d < W.R_FAR + 60;
+          const near = d < 300;
+          if (near !== s.near) {
+            s.near = near;
+            for (const m of s.cast) { m.castShadow = near; m.layers.mask = near ? 5 : 1; }
+            if (s.wall) { const i = W.buildings.indexOf(s.wall); if (near && i < 0) W.buildings.push(s.wall); else if (!near && i >= 0) W.buildings.splice(i, 1); }
+          }
+          if (s.jets.length && d < 110) wet = s;
+        }
+        f = 0;
+        if (drops) drops.visible = !!wet;
+      },
+      update(t) { if (wet) rain(wet, t); },
+    };
+    return api;
+  }
+  G.LANDMARKS = { mark, build, skipRoad: (r) => r.n === 'גשר המיתרים' };
+})();
