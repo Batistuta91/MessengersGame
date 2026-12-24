@@ -229,6 +229,8 @@ index.html        מבנה הדף והממשק
 css/style.css     עיצוב (RTL)
 data/city.js      נתוני הוד השרון (נוצר מ-OSM)
 data/city-pt.js   נתוני פתח תקווה (נוצר מ-OSM)
+js/engine.js      חיבור המשחק למנוע: WebGPU, ובדפדפן בלי WebGPU מעבר אוטומטי ל־WebGL2 (?gl=1 מכריח אותו)
+js/glsl.js        מתרגם את השיידרים של המשחק (GLSL) לשפת המנוע החדש
 js/util.js        כלי עזר וטקסטורות פיקסל
 js/audio.js       צלילים וניגונים
 js/soundscape.js  נוף הצלילים: מנועים, תנועה סביב השחקן, אווירת העיר, גשם וצעדים (הכול מסונתז)
@@ -256,5 +258,7 @@ js/voice.js       קולות הדמויות (הקראה בעברית)
 js/game.js        לוגיקת המשחק, משימה 1, מצלמות, שיחות, HUD ושמירה
 tools/convert-osm.ps1  ממיר נתוני OSM (הוד השרון)
 tools/convert-osm.py   ממיר נתוני OSM לכל עיר (פתח תקווה)
-lib/three.min.js  Three.js r149
+lib/three-webgpu.min.js  המנוע: Three.js r188 (WebGPU), ארוז לקובץ אחד כדי שהמשחק ייפתח גם בלחיצה כפולה
+tools/engine/entry.js    קובץ הכניסה לאריזת המנוע:
+                         npm i three esbuild && npx esbuild entry.js --bundle --minify --format=iife --outfile=three-webgpu.min.js
 ```

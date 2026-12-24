@@ -60,6 +60,11 @@
       r.ready = true;
       r.isGPU = !!r.backend.isWebGPUBackend;
       if (r.isGPU) background(r);
+      const lost = r.onDeviceLost;
+      r.onDeviceLost = function (i) {
+        lost.call(r, i);
+        window.dispatchEvent(new ErrorEvent('error', { message: 'Graphics device lost (graphics memory) - reload the page (F5)' }));
+      };
     });
     return r;
   };
