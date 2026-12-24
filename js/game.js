@@ -349,7 +349,9 @@
     sun.shadow.needsUpdate = au;
     sunRig.far.shadow.needsUpdate = af;
     g.visible = true;
+    u.map.rt = true;
     u.map.value = mirRT.texture;
+    G.GLSL.swap(u.map);
     u.on.value = 1;
   }
   // מציירים מהקרוב לרחוק: מה שמוסתר נפסל לפני השיידרים הכבדים (חזיתות, כבישים).
@@ -395,6 +397,8 @@
   }
   function renderFrame() {
     if (!renderer.ready) return;
+    // תמונה חדשה: המנוע מעדכן אורות וצללים פעם אחת בכל תמונה
+    renderer._nodes.nodeFrame.update();
     frameNo++;
     sortN = frameNo;
     if (frameNo % Q.shadowEvery === 0 || frameNo < 5) sun.shadow.needsUpdate = true;

@@ -331,7 +331,7 @@
     }, true);
     const GS = Math.max(2400, (W.HALF + 600) * 2);
     groundTex.repeat.set(GS / 6, GS / 6);
-    const ground = new T.Mesh(new T.PlaneGeometry(GS, GS), ST ? ST.ground(lam(0xffffff, { map: groundTex })) : lam(0xffffff, { map: groundTex }));
+    const ground = new T.Mesh(new T.PlaneGeometry(GS, GS, 80, 80), ST ? ST.ground(lam(0xffffff, { map: groundTex })) : lam(0xffffff, { map: groundTex }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.02;
     ground.receiveShadow = true;

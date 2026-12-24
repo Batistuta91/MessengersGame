@@ -165,6 +165,8 @@
     nodes.set(h, q);
     return q;
   }
+  // טקסטורה שהוחלפה אחרי שהחומר כבר נבנה
+  const swap = (h) => { const q = nodes.get(h); if (q && h.value && q.value !== h.value) q.value = h.value; };
   const arrNode = (h, type) => { let q = nodes.get(h); if (!q) nodes.set(h, (q = N.uniformArray(h.value, type))); return q; };
 
   // ================= מפרש: בונה צמתים =================
@@ -277,7 +279,7 @@
   const common = {
     viewMatrix: () => N.cameraViewMatrix, projectionMatrix: () => N.cameraProjectionMatrix, cameraPosition: () => N.cameraPosition, isOrthographic: isOrtho,
     modelMatrix: () => N.modelWorldMatrix, modelViewMatrix: () => N.cameraViewMatrix.mul(N.modelWorldMatrix),
-    gl_FragCoord: () => N.vec4(N.screenCoordinate, 0, 1), gl_FrontFacing: () => N.frontFacing,
+    screenSize: () => N.screenSize, gl_FragCoord: () => N.vec4(N.screenCoordinate, 0, 1), gl_FrontFacing: () => N.frontFacing,
   };
   const cachedParse = new Map();
   const progOf = (src, defs) => { const s = pre(src, defs); let p = cachedParse.get(s); if (!p) cachedParse.set(s, (p = parse(s))); return p; };
@@ -538,7 +540,7 @@
       this.fragmentNode = go(fragmentShader, {}, 'gl_FragColor', 'vec4');
     }
     // טקסטורות שמתחלפות בין ציורים (עיבוד התמונה)
-    sync() { for (const k in this.uniforms) { const h = this.uniforms[k], q = h && nodes.get(h); if (q && q.holder && h.value && q.value !== h.value) q.value = h.value; } }
+    sync() { for (const k in this.uniforms) if (this.uniforms[k].rt) swap(this.uniforms[k]); }
   };
-  G.GLSL = { pack, uniNode, holderKey, pre, parse, isOrtho, idOf };
+  G.GLSL = { pack, swap, uniNode, holderKey, pre, parse, isOrtho, idOf };
 })();

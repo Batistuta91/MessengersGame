@@ -67,7 +67,7 @@
 
   // זכוכית המראות: בגוף ראשון מקבלת את התמונה האמיתית מאחור (js/game.js), אחרת גוון שמיים
   function mirrorGlass(bar) {
-    const u = { map: { value: null }, on: { value: 0 }, sky: G.STREET ? G.STREET.U.uHor : { value: new T.Color('#a9c6d8') } };
+    const u = { map: { value: null, rt: true }, on: { value: 0 }, sky: G.STREET ? G.STREET.U.uHor : { value: new T.Color('#a9c6d8') } };
     for (const s of [1, -1]) {
       const g = new T.CircleGeometry(1, 28), uv = g.attributes.uv;
       // תמונת המצלמה האחורית הפוכה מימין לשמאל; כל מראה מציגה חצי ממנה

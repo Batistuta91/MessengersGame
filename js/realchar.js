@@ -791,7 +791,7 @@
     let cloth = null;
     for (const p of m.parts) {
       const tex = { map: p.map || null, normalMap: p.normalMap };
-      if (p.map) p.map.encoding = T.LinearEncoding;
+      if (p.map) p.map.colorSpace = T.NoColorSpace;
       if (p.map) p.map.anisotropy = 4;
       if (p.kind === 'body') add(p.geo, mat('skin', U, { ...tex, tone: has('tichel') ? opts.tichel : 0, color: skinC, face: 1, dec: new T.Vector4(cover, wide, m.mouthY, m.mouthZ), decA: topC || 0, decB: botC ? botC.clone().multiplyScalar(0.45) : 0 }), true);
       else if (p.kind === 'brow') add(p.geo, mat('hair', U, { map: p.map, color: new T.Color(hairC).lerp(new T.Color(0x3a2a20), 0.25), soft: 1, side: T.DoubleSide, brow: 1 }));

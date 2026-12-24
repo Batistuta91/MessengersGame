@@ -608,39 +608,41 @@
     for (let i = 0; i < NL * 2; i++) pools.setColorAt(i, col.setRGB(1, 1, 1));
     scene.add(pools);
     const gPos = new Float32Array(NL * 12), gDir = new Float32Array(NL * 12), gCol = new Float32Array(NL * 16);
-    const glowGeo = new T.BufferGeometry();
-    glowGeo.setAttribute('position', new T.BufferAttribute(gPos, 3).setUsage(T.DynamicDrawUsage));
-    glowGeo.setAttribute('aDir', new T.BufferAttribute(gDir, 3).setUsage(T.DynamicDrawUsage));
-    glowGeo.setAttribute('aCol', new T.BufferAttribute(gCol, 4).setUsage(T.DynamicDrawUsage));
+    // הילה = לוח קטן שפונה למסך (ב־WebGPU אין נקודות גדולות)
+    const glowGeo = new T.InstancedBufferGeometry(), gQuad = new T.PlaneGeometry(1, 1);
+    glowGeo.index = gQuad.index;
+    glowGeo.setAttribute('position', gQuad.attributes.position);
+    glowGeo.setAttribute('uv', gQuad.attributes.uv);
+    glowGeo.instanceCount = NL * 4;
+    glowGeo.setAttribute('iPos', new T.InstancedBufferAttribute(gPos, 3).setUsage(T.DynamicDrawUsage));
+    glowGeo.setAttribute('aDir', new T.InstancedBufferAttribute(gDir, 3).setUsage(T.DynamicDrawUsage));
+    glowGeo.setAttribute('aCol', new T.InstancedBufferAttribute(gCol, 4).setUsage(T.DynamicDrawUsage));
     const glowMat = new T.ShaderMaterial({
-      uniforms: { uH: { value: 720 } },
-      vertexShader: `attribute vec3 aDir; attribute vec4 aCol; uniform float uH; varying vec3 vC;
+      vertexShader: `attribute vec3 aDir, iPos; attribute vec4 aCol; varying vec3 vC; varying vec2 vUv;
         void main() {
-          vec4 mv = viewMatrix * vec4(position, 1.0);
+          vUv = uv;
+          vec4 mv = viewMatrix * vec4(iPos, 1.0);
           bool ortho = isOrthographic;
-          vec3 v = ortho ? vec3(0.577) : normalize(cameraPosition - position);
+          vec3 v = ortho ? vec3(0.577) : normalize(cameraPosition - iPos);
           // ההילה נראית רק כשמסתכלים אל הפנס
           vC = aCol.rgb * smoothstep(0.05, 0.75, dot(v, aDir)) * (1.0 - smoothstep(140.0, 240.0, length(mv.xyz)));
           mv.xyz += ortho ? vec3(0.0) : normalize(-mv.xyz) * 0.25;
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = clamp(aCol.a * projectionMatrix[1][1] * uH * 0.5 / (ortho ? 1.0 : max(0.5, -mv.z)), 2.0, 220.0);
+          float px = clamp(aCol.a * projectionMatrix[1][1] * screenSize.y * 0.5 / (ortho ? 1.0 : max(0.5, -mv.z)), 2.0, 220.0);
+          gl_Position.xy += position.xy * 2.0 * px / screenSize * gl_Position.w;
         }`,
-      fragmentShader: `varying vec3 vC;
+      fragmentShader: `varying vec3 vC; varying vec2 vUv;
         void main() {
-          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float d = length(vUv - 0.5) * 2.0;
           float a = max(0.0, 1.0 - d);
           gl_FragColor = vec4(vC * (a * a * 0.55 + 0.7 * smoothstep(0.75, 1.0, a)), 1.0);
         }`,
       blending: T.AdditiveBlending, transparent: true, depthWrite: false,
     });
-    const glows = new T.Points(glowGeo, glowMat), vpt = new T.Vector4();
+    const glows = new T.Mesh(glowGeo, glowMat);
     glows.frustumCulled = false;
     glows.renderOrder = 7;
     glows.visible = false;
-    glows.onBeforeRender = (r) => {
-      glowMat.uniforms.uH.value = r.getCurrentViewport(vpt).w;
-      glowMat.uniformsNeedUpdate = true;
-    };
     scene.add(glows);
     function setLights(c, on) {
       const i = c.id, f = c.info, hl = (f && f.hl) || [0.62, 0.7, c.len / 2], tl = (f && f.tl) || [0.62, 0.8, -c.len / 2], dx = c.dx, dz = c.dz, b = c.brk;
@@ -929,7 +931,7 @@
       for (const s of SIGS) s.needsUpdate = true;
       if (pools.visible) {
         pools.instanceMatrix.needsUpdate = pools.instanceColor.needsUpdate = true;
-        glowGeo.attributes.position.needsUpdate = glowGeo.attributes.aDir.needsUpdate = glowGeo.attributes.aCol.needsUpdate = true;
+        glowGeo.attributes.iPos.needsUpdate = glowGeo.attributes.aDir.needsUpdate = glowGeo.attributes.aCol.needsUpdate = true;
       }
     }
     return {
