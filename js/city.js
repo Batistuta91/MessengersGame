@@ -201,8 +201,9 @@
           const na = gnode(ax, az), nb = gnode(bx, bz);
           if (na !== nb) {
             const L = Math.hypot(bx - ax, bz - az);
-            na.adj.push(nb.id, L);
-            nb.adj.push(na.id, L);
+            // שכן, אורך, ומחיר בנסיעה: נגד הכיוון ברחוב חד־סטרי ״ארוך״ יותר — שה־GPS לא יוביל מול התנועה כשיש דרך אחרת
+            na.adj.push(nb.id, L, L);
+            nb.adj.push(na.id, L, rd.oneway ? L * 3 + 20 : L);
           }
           item.na = na;
           item.nb = nb;
@@ -234,7 +235,7 @@
     // ================= GPS: המסלול הקצר ביותר ברשת הכבישים (A*) =================
     const gCost = new Float64Array(GN.length), gPrev = new Int32Array(GN.length), gSeen = new Uint32Array(GN.length);
     let gStamp = 0;
-    W.route = function (sx, sz, tx, tz) {
+    W.route = function (sx, sz, tx, tz, foot) {
       // מעדיפים רחוב אמיתי (לא דרך שירות/חניון) אם יש כזה בקרבת מקום
       const snap = (x, z) => {
         const real = nearestRoad(x, z, 64, (o) => o.rd.t !== 'service');
@@ -293,7 +294,7 @@
           best = id;
         }
         const adj = GN[id].adj;
-        for (let k = 0; k < adj.length; k += 2) relax(adj[k], gCost[id] + adj[k + 1], id);
+        for (let k = 0; k < adj.length; k += 3) relax(adj[k], gCost[id] + adj[k + (foot ? 1 : 2)], id);
       }
       if (best < 0) return null;
       const pts = [];

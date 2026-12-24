@@ -1081,6 +1081,8 @@
     (function resume() {
       BLD.forEach((b, i) => (mezMeshes[i].visible = !!q('rh1').fixed[i]));
       const a = activeId();
+      // כל המזוזות כבר נקבעו, והמשחק נסגר רגע לפני מסך הסיום
+      if (a === 'rh1' && BLD.length && BLD.every((b, i) => q('rh1').fixed[i])) setTimeout(() => completeRh1('done'), 2500);
       if (a === 'rh2' && q('rh2').step !== 'collect') q('rh2').step = 'collect';
       if (a === 'rh3') {
         q('rh3').step = 'march';
