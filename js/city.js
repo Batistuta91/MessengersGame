@@ -2140,7 +2140,7 @@
             nextL = d + (rd.cls === 'major' ? 24 : 32) + rnd() * 6;
             const lx = x + nx * (rd.w / 2 + 0.9), lz = z + nz * (rd.w / 2 + 0.9);
             if (treeOK(lx, lz, 0.6)) {
-              lamps.push([lx, lz]);
+              lamps.push([lx, lz, Math.atan2(-nx, -nz)]);
               // הזווית: הזרוע פונה לכביש
               tileAt(lx, lz).lamps.push([lx, lz, Math.atan2(-nx, -nz)]);
               W.addCircle(lx, lz, 0.22);
@@ -2236,7 +2236,7 @@
         W, D, scene, TILE, HALF: W.HALF, pip, near, isFree, addSeg, addCircle: W.addCircle, tileAt, decal: W.decal, areaAt: (x, z) => W.areaAt(x, z),
         clear: (x, z, d) => !keepPts().some((p) => Math.hypot(p.x - x, p.z - z) < d),
         tree: (x, z, s, palm) => addTree(x, z, s, palm),
-        lamp: (x, z, a) => tileAt(x, z).lamps.push([x, z, a]),
+        lamp: (x, z, a) => { tileAt(x, z).lamps.push([x, z, a]); lamps.push([x, z, a]); },
         hard: (a) => gridAdd({ t: 5, p: a.p }, a.x1, a.z1, a.x2, a.z2),
       });
     const col = new T.Color();
@@ -2262,7 +2262,7 @@
     const LA = SX ? SX.LAMP.arm : 0, LY = SX ? SX.LAMP.y : 4.55;
     const glowGeo = new T.PlaneGeometry(13, 13);
     glowGeo.rotateX(-Math.PI / 2);
-    const glowMat = new T.MeshBasicMaterial({ map: G.glowTex('255,214,130'), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
+    const glowMat = new T.MeshBasicMaterial({ map: G.glowTex('255,255,255'), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
     const carGeo = G.mergeParts([
       { w: 1.8, h: 0.75, d: 3.9, y: 0.65, c: '#ffffff' },
       { w: 1.62, h: 0.44, d: 2.02, y: 1.24, z: -0.25, c: '#26303d' },
@@ -2281,6 +2281,8 @@
       m4.compose(p3, q4, s3);
       im.setMatrixAt(i, m4);
     };
+    // גוון הפנס: לד חם או נתרן כתום, לפי הרחוב (js/sky.js)
+    const lampCol = (im, i, l) => { const c = G.SKY ? G.SKY.lampTint(l[0], l[1]) : [1, 0.84, 0.51]; im.setColorAt(i, col.setRGB(c[0], c[1], c[2])); };
     function buildTileProps(t, r) {
       const tr = t.trees;
       const pa = t.palms;
@@ -2326,12 +2328,12 @@
       const la = t.lamps;
       if (la.length) {
         inst(t.grp, lampGeo, lampMat, la.length, (im, i) => setM(im, i, la[i][0], 0, la[i][1], SX ? la[i][2] : 0, 1, 1, 1), true);
-        inst(t.grp, bulbGeo2, bulbMat, la.length, (im, i) => setM(im, i, la[i][0] + Math.sin(la[i][2]) * LA, LY, la[i][1] + Math.cos(la[i][2]) * LA, SX ? la[i][2] : 0, 1, 1, 1), false);
+        inst(t.grp, bulbGeo2, bulbMat, la.length, (im, i) => setM(im, i, la[i][0] + Math.sin(la[i][2]) * LA, LY, la[i][1] + Math.cos(la[i][2]) * LA, SX ? la[i][2] : 0, 1, 1, 1) || lampCol(im, i, la[i]), false);
       }
       // הילות אור בלילה: מתחת לפנסים, ומחלונות הראווה על המדרכה
       const gw = la.map((l) => [l[0] + Math.sin(l[2]) * LA, l[1] + Math.cos(l[2]) * LA, 1]);
       if (SX) for (const s of t.shops) gw.push([s.e.mx + s.e.nx * 1.6, s.e.mz + s.e.nz * 1.6, 0.62]);
-      inst(t.grp, glowGeo, glowMat, gw.length, (im, i) => setM(im, i, gw[i][0], 0.08, gw[i][1], 0, gw[i][2], 1, gw[i][2]), false);
+      inst(t.grp, glowGeo, glowMat, gw.length, (im, i) => setM(im, i, gw[i][0], 0.08, gw[i][1], 0, gw[i][2], 1, gw[i][2]) || lampCol(im, i, la[i] || gw[i]), false);
       if (ST)
         for (const k of ['bench', 'bin', 'dump']) {
           const L = t[k];
@@ -2962,13 +2964,13 @@
     clouds.position.y = 0.1;
     clouds.renderOrder = 1;
     scene.add(clouds);
-    const dayBulb = new T.Color(0xc9c9c9), nightBulb = new T.Color(0xfff0b0);
+    const dayBulb = new T.Color(0xc9c9c9), nightBulb = new T.Color(0xffffff).multiplyScalar(1.6);
     W.setNight = function (n) {
       if (BL) BL.material().emissiveIntensity = n * 0.9;
       wallRes.emissiveIntensity = wallStone.emissiveIntensity = wallOff.emissiveIntensity = n * 0.9;
       for (const s of shopFronts) s.emissiveIntensity = n * 0.8;
       bulbMat.color.copy(dayBulb).lerp(nightBulb, n);
-      glowMat.opacity = n * 0.85;
+      glowMat.opacity = n * 0.5;
       cloudMat.opacity = 0.15 * (1 - n);
       for (const m of W.litSigns) m.emissiveIntensity = 0.3 + n * 0.7;
     };
