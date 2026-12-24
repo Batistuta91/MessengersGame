@@ -667,6 +667,8 @@
     // הסדר חשוב: קודם מה שגודלו קבוע (מגרשים, חניות), ואחר כך צמחייה סביבו
     for (const a of L) if (a.k === 'pitch') planPitch(a, seed(a));
     for (const a of play) planPlayground(a, seed(a));
+    // מקומות משחק לילדים (js/streetlife.js)
+    if (ctx.W) ctx.W.play = L.filter((a) => (a.k === 'playground' && a.A > 90) || (a.k === 'pitch' && a.A > 150));
     for (const a of L) if (a.k === 'parking') planParking(a, seed(a));
     for (const a of L) if (a.edu) planSchool(a, seed(a));
     for (const a of L) if (a.k === 'landuse_construction') planSite(a, seed(a));

@@ -254,6 +254,8 @@
       { w: 0.3, h: 0.8, d: 0.8, x: 1.15, y: 0.4, z: -3.6, c: '#151515' },
     ]);
     const touchDev = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    // רוכבי אופניים וקורקינטים: נוסעים ברשת הכבישים כמו רכב קטן, צמוד לימין. הציור ב־js/streetlife.js
+    const NBIKE = !G.makeStreetLife ? 0 : touchDev ? 4 : 8;
     const NCAR = touchDev ? 36 : 44, NBUS = touchDev ? 3 : 4;
     const COLS = [0xc0392b, 0x2980b9, 0x16a085, 0xf39c12, 0x8e44ad, 0x7f8c8d, 0xecf0f1, 0x2c3e50, 0xbdc3c7, 0x34495e, 0xd35400, 0xf5f5f5, 0x1a1a1a, 0x95a5a6];
     const col = new T.Color();
@@ -320,14 +322,29 @@
       IMS.push(carIM, busIM);
     }
 
+    for (let i = 0; i < NBIKE; i++) {
+      const kick = i % 5 > 2;
+      // אותו סדר שדות כמו ברכבים, כדי שהלולאה תישאר מהירה
+      const c = { bus: false, model: kick ? 'kick' : 'cycle', tint: 0, e: null, t: 0, v: 0, x: 0, z: 0, h: 0, stuck: 0, ghost: 0, wait: 0, len: 1.75, info: { L: 1.75, W: 0.66, wr: 0.34, wheels: [[0, 0.34, 0.52], [0, 0.34, -0.52]], hl: [0, kick ? 1.0 : 0.86, 0.5], tl: [0, 0.62, -0.7] } };
+      c.im = { setMatrixAt() {} };
+      c.sg = c.idx = 0;
+      c.sig = null;
+      cars.push(c);
+    }
     cars.forEach((c, i) => {
-      const w = c.info && c.info.wheels;
+      const w = c.info && c.info.wheels, rank = i - (cars.length - NBIKE);
+      c.bike = rank >= 0;
+      c.kick = c.model === 'kick';
+      c.rank = rank;
+      c.vmax = !c.bike ? 99 : c.kick ? 5.6 + rnd() : 4.6 + rnd() * 1.6;
+      c.at = c.did = null;
+      c.dwell = c.stay = 0;
       c.id = i;
       // סרן קדמי ומרחק בין הסרנים: החלק הקדמי עוקב אחרי המסלול והאחורי נגרר אחריו
       c.ax = w ? w[0][2] : c.len * 0.3;
       c.wb = w ? c.ax - w[w.length - 1][2] : c.len * 0.6;
       c.hw = c.info ? c.info.W / 2 : c.bus ? 1.25 : 0.9;
-      c.turnD = c.bus ? 10 : c.len > 5.5 ? 7.5 : 5.5;
+      c.turnD = c.bus ? 10 : c.len > 5.5 ? 7.5 : c.bike ? 4.2 : 5.5;
       c.roll = c.steer = c.off = c.brk = c.side = 0;
       c.holds = [];
     });
@@ -344,6 +361,20 @@
       e.h = Math.atan2(e.dx, e.dz);
       // קטע קצר בתוך צומת (בין שני מסלולים של שדרה): לא עוצרים בו, מפנים את הצומת
       e.inner = !e.ring && e.len < 18 && e.from.deg > 2 && e.to.deg > 2;
+    }
+    // רוכבים: צמוד לשפת הכביש; ברחוב עם חניה — לצד הרכבים החונים, רחוק מדלת נפתחת
+    for (const e of edges) e.edge = e.ring ? 0 : -Math.max(0, (e.speed < 10 && W.parkOff ? W.parkOff(e.w) - 1.55 : e.w / 2 - 0.55) - e.L);
+    // תחנות אוטובוס (W.busStops): לכל קטע רשימת הנקודות שבהן מרכז האוטובוס עומד מול הסככה
+    for (const s of W.busStops || []) {
+      let best = null, bd = 9;
+      for (const e of edges) {
+        if (e.speed < 10 || e.ring || e.len < 14) continue;
+        const rx = s[0] - e.from.x, rz = s[1] - e.from.z, t = rx * e.dx + rz * e.dz, side = -(rx * e.dz - rz * e.dx);
+        // רק הצד הימני של הנוסע, והאוטובוס כולו בתוך הקטע
+        if (t < 7 || t > e.len - 9 || side < 3 || side > e.w / 2 + 4.2) continue;
+        if (Math.abs(side - e.w / 2 - 2.95) < bd) { bd = Math.abs(side - e.w / 2 - 2.95); best = { e, t, x: s[0], z: s[1] }; }
+      }
+      if (best && bd < 1.5) (best.e.stops || (best.e.stops = [])).push(best);
     }
     // נקודה על המסלול: לאורך הנתיב, ובמעבר בין שני קטעים — עקומה חלקה (בזייה) במקום פינה
     const pp = { x: 0, z: 0, dx: 0, dz: 1 };
@@ -499,14 +530,18 @@
       c.queue = 0;
       c.jam = c.scan = false;
       c.who = null;
+      // אוטובוס: קודם מנסים רחוב שיש בהמשכו תחנה
+      const line = c.bus ? near.filter((e) => e.stops) : [];
       for (let k = 0; k < 40; k++) {
-        const e = near[(rnd() * near.length) | 0];
+        const e = line.length && k < 15 ? line[(rnd() * line.length) | 0] : near[(rnd() * near.length) | 0];
         const d = Math.hypot(e.from.x - px, e.from.z - pz);
-        if (d > (far ? 70 : 15) && d < 230 && (!c.bus || e.speed > 9)) {
+        if (d > (far ? 70 : 15) && d < (c.bike ? 125 : 230) && (!c.bus || e.speed > 9) && (!c.bike || (e.w < 12 && !e.ring && !e.inner))) {
           c.e = e;
-          c.t = rnd() * e.len;
+          c.t = rnd() * (line.length && k < 15 ? Math.max(1, e.stops[0].t - 12) : e.len);
           c.v = e.speed * 0.6;
           place(c, true);
+          // שני אוטובוסים צמודים נתקעים זה בזה בכיכרות
+          if (c.bus && k < 30 && cars.some((o) => o !== c && o.bus && o.e && Math.hypot(o.x - c.x, o.z - c.z) < 130)) continue;
           // לא מציבים רכב על רכב אחר
           if (cars.some((o) => o !== c && o.e && Math.hypot(o.x - c.x, o.z - c.z) < (o.len + c.len) / 2 + 3)) continue;
           c.nx = nextEdge(c);
@@ -533,7 +568,8 @@
       let opts = at.out.filter((o) => o.to !== back);
       // אוטובוס: בלי פניות חדות, ומעדיף רחובות ראשיים
       if (c.bus) {
-        const wide = opts.filter((o) => Math.abs(bend(e, o)) < 1.9), main = wide.filter((o) => o.speed > 9 || o.ring);
+        const wide = opts.filter((o) => Math.abs(bend(e, o)) < 1.9), main = wide.filter((o) => o.speed > 9 || o.ring), st = main.filter((o) => o.stops);
+        if (st.length && !e.ring && rnd() < 0.35) return st[0];
         if (main.length) opts = main;
         else if (wide.length) opts = wide;
       }
@@ -653,6 +689,7 @@
     glows.visible = false;
     scene.add(glows);
     function setLights(c, on) {
+      if (c.bike) on *= 0.4;
       const i = c.id, f = c.info, hl = (f && f.hl) || [0.62, 0.7, c.len / 2], tl = (f && f.tl) || [0.62, 0.8, -c.len / 2], dx = c.dx, dz = c.dz, b = c.brk;
       const wide = c.hw * 2;
       // כתם אור לפנים ואדום מאחור
@@ -676,7 +713,7 @@
         gCol[o * 4] = g;
         gCol[o * 4 + 1] = g * (h ? 0.93 : 0.09);
         gCol[o * 4 + 2] = g * (h ? 0.76 : 0.07);
-        gCol[o * 4 + 3] = h ? 1.5 : 0.85 + 0.35 * b;
+        gCol[o * 4 + 3] = (h ? 1.5 : 0.85 + 0.35 * b) * (c.bike ? 0.35 : 1);
       }
     }
     // כלי הרכב של השחקן: פנסים, אור בלם ואיתות (רק בדגמים של js/cars.js)
@@ -707,7 +744,8 @@
 
     // ---------- עדכון ----------
     let nearby = 0, blinkT = 0, frame = 0;
-    const obst = [];
+    // מיקומי המכשולים והרכבים גם במערכים שטוחים: רוב הזוגות רחוקים ונפסלים בלי לגעת באובייקטים
+    const obst = [], OX = new Float64Array(1024), OZ = new Float64Array(1024);
     function update(dt, ctx) {
       updateSignals(dt);
       const px = ctx.px, pz = ctx.pz;
@@ -716,8 +754,8 @@
       const put = (x, z, r, car) => {
         const o = obst[no] || (obst[no] = {});
         no++;
-        o.x = x;
-        o.z = z;
+        OX[no - 1] = o.x = x;
+        OZ[no - 1] = o.z = z;
         o.r = r;
         o.car = car;
       };
@@ -729,6 +767,8 @@
         for (const k of v.P.offs) put(v.x + fx * k, v.z + fz * k, v.P.r, null);
       }
       for (const o of cars) {
+        if (o.x === 1e5) continue;
+        if (o.bike) { put(o.x, o.z, 0.55, o); continue; }
         const n = o.len > 9 ? 5 : o.len > 5.5 ? 3 : 2, a = o.len / 2 - o.hw;
         for (let i = 0; i < n; i++) {
           const k = a * ((2 * i) / (n - 1) - 1);
@@ -748,8 +788,11 @@
       for (const c of cars) {
         let e = c.e;
         if (!e) continue;
-        if (Math.hypot(c.x - px, c.z - pz) > 260) {
+        if (Math.hypot(c.x - px, c.z - pz) > (c.bike ? 140 : 260)) {
           if ((c.retry = (c.retry || 0) - dt) > 0) continue;
+          // בלילה ובגשם פחות רוכבים
+          if (c.bike && c.x !== 1e5 && c.rank >= NBIKE * (night > 0.5 ? 0.4 : 1) * (1 - 0.7 * wet)) { for (const h of c.holds) leave(c, h.n); c.holds.length = 0; c.x = c.z = 1e5; }
+          if (c.bike && c.rank >= NBIKE * (night > 0.5 ? 0.4 : 1) * (1 - 0.7 * wet)) { c.retry = 2; if (pools.visible) setLights(c, 0); continue; }
           spawn(c, px, pz, true);
           if (c.x === 1e5) {
             if (pools.visible) setLights(c, 0);
@@ -759,19 +802,21 @@
         e = c.e;
         // מה יש לפנינו? מסתכלים לאורך המסלול (גם בעקומה), לא רק ישר
         let ahead = 99, who = null, still = false, dodge = 0;
-        if ((c.id + frame) & 1 && c.scan) {
+        if ((c.id + frame) & (c.bike ? 3 : 1) && c.scan) {
           // סריקת מכשולים בכל תמונה שנייה (חצי מהרכבים בכל פעם); בינתיים ממשיכים עם התוצאה הקודמת
           ahead = c.ahead - c.v * dt;
           who = c.scanWho;
           still = c.still;
           dodge = c.dodge;
         } else if (c.ghost <= 0 || c.side) {
-          const q = pathAt(c, c.t + 4.5), lx = q.x - c.x, lz = q.z - c.z, ll = Math.hypot(lx, lz) || 1, ux = lx / ll, uz = lz / ll, front = c.len / 2;
+          const q = pathAt(c, c.t + 4.5), lx = q.x - c.x, lz = q.z - c.z, ll = Math.hypot(lx, lz) || 1, ux = lx / ll, uz = lz / ll, front = c.len / 2, X0 = c.x, Z0 = c.z;
           for (let i = 0; i < no; i++) {
+            const rx = OX[i] - X0;
+            if (rx > 26 || rx < -26) continue;
+            const rz = OZ[i] - Z0;
+            if (rz > 26 || rz < -26) continue;
             const o = obst[i];
             if (o.car === c || (c.ghost > 0 && !o.car)) continue;
-            const rx = o.x - c.x, rz = o.z - c.z;
-            if (rx > 26 || rx < -26 || rz > 26 || rz < -26) continue;
             const along = rx * ux + rz * uz;
             if (along <= front * 0.5 || along > 18 + front) continue;
             const lat = Math.abs(rz * ux - rx * uz);
@@ -799,9 +844,12 @@
         c.still = still;
         c.dodge = dodge;
         c.who = ahead < 3 ? who : null;
-        let target = e.speed;
+        const vmax = c.bike ? Math.min(c.vmax, e.speed) : e.speed;
+        let target = vmax, base = c.bike ? e.edge : 0;
         if (ahead < 2.0) target = 0;
         else if (ahead < 11) target = Math.min(target, ((ahead - 2.0) / 9) * e.speed);
+        // בין רוכב לרוכב מספיק רווח קטן
+        if (c.bike && who && ahead > 0.8) target = Math.max(target, Math.min(vmax, (ahead - 0.8) * 1.2));
         const left = e.len - c.t, turn = c.nx ? bend(e, c.nx) : 0, sharp = Math.abs(turn);
         if (left < 12 && sharp > 0.45) target = Math.min(target, (c.bus ? 4 : 5.2) + Math.max(0, left - c.turnD) * 0.8);
         if (c.pe && c.t < c.turnD && Math.abs(bend(c.pe, e)) > 0.45) target = Math.min(target, c.bus ? 4.5 : 6);
@@ -832,6 +880,20 @@
           yields = true;
           target = toStop < 0.5 ? 0 : Math.min(target, (toStop / 9) * e.speed);
         }
+        // אוטובוס בתחנה: נצמד למדרכה, עוצר, מחכה לנוסעים וממשיך
+        c.dwell = 0;
+        if (c.bus && e.stops) for (const s of e.stops) {
+          const g = s.t + c.ax - c.t;
+          if (c.did === s || g < -3 || g > 30) continue;
+          base = -G.clamp(e.w / 2 - e.L - c.hw - 0.4, 0, 2.4);
+          if (g > 0.25 && !(c.at === s)) { target = Math.min(target, Math.sqrt(4.5 * g) + 0.25); continue; }
+          if (c.at !== s) { c.at = s; c.stay = 7 + rnd() * 3; }
+          target = 0;
+          yields = true;
+          c.idle = 0;
+          c.dwell = c.stay;
+          if (c.v < 0.05 && (c.stay -= dt) <= 0) { c.did = s; c.at = null; c.dwell = 0; }
+        }
         if (c.ghost > 0) target = Math.min(target, 4.5);
         const v0 = c.v;
         c.v = c.v < target ? Math.min(target, c.v + 4 * dt) : Math.max(target, c.v - 10 * dt);
@@ -841,8 +903,8 @@
         }
         // לעולם לא נכנסים לתוך רכב אחר, גם כשזכות הקדימה לא ברורה
         if (c.v > 0 && !(c.ghost > 0 && !c.side)) for (const o of cars) {
-          if (o === c || !o.e) continue;
           const rx = o.x - c.x, rz = o.z - c.z;
+          if (o === c || !o.e) continue;
           if (rx > 14 || rx < -14 || rz > 14 || rz < -14 || rx * c.dx + rz * c.dz < 0) continue;
           const adv = 0.35 + c.v * 0.12;
           if (hits(c, o, adv, 0.08) && !(o.blk === c && c.id < o.id && !hits(c, o, 0.1, 0))) {
@@ -897,7 +959,7 @@
           c.side = 0;
         }
         c.ghost -= dt;
-        c.off = G.moveToward(c.off, c.ghost > 0.8 ? c.side : 0, dt * Math.min(2, c.v * 0.6));
+        c.off = G.moveToward(c.off, c.ghost > 0.8 ? c.side : base, dt * Math.min(2, c.v * 0.6));
         const step = c.v * dt;
         c.t += step;
         for (let i = c.holds.length - 1; i >= 0; i--) {
@@ -933,7 +995,7 @@
           c.sg = b ? Math.sign(b) : 0;
         }
         if (pools.visible) setLights(c, on);
-        if (c.v > 2 && Math.hypot(c.x - px, c.z - pz) < 45) nearby++;
+        if (c.v > 2 && !c.bike && Math.hypot(c.x - px, c.z - pz) < 45) nearby++;
       }
       // רק רכבים שיכולים להופיע בתמונה (או להטיל בה צל) נשלחים לכרטיס המסך
       for (const im of IMS) {
@@ -985,6 +1047,7 @@
       obstacles(out) {
         for (const c of cars) {
           if (!c.e || Math.hypot(c.x - player.x, c.z - player.z) > 40) continue;
+          if (c.bike) { out.push({ x: c.x, z: c.z, r: 0.5 }); continue; }
           const offs = c.bus ? [-3.8, -1.3, 1.3, 3.8] : c.len > 5.5 ? [-2.2, 0, 2.2] : [-1.2, 1.2];
           for (const k of offs) out.push({ x: c.x + c.dx * k, z: c.z + c.dz * k, r: c.bus || c.len > 5.5 ? 1.25 : 0.95 });
         }
@@ -1002,7 +1065,7 @@
         }
         if (best) {
           best.wait = 2.5;
-          setTimeout(() => A.beep(), 250);
+          setTimeout(() => (best.bike && A.bell ? A.bell() : A.beep()), 250);
         }
       },
     };

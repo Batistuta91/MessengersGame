@@ -725,7 +725,7 @@
           for (const c of TR.cars) {
             const dx = c.x - L.x, dz = c.z - L.z;
             c.sd = dx * dx + dz * dz;
-            if (c.e && c.sd < (driving ? 2500 : RANGE * RANGE)) near.push(c);
+            if (c.e && !c.bike && c.sd < (driving ? 2500 : RANGE * RANGE)) near.push(c);
           }
         // מי שכבר נשמע מקבל עדיפות קלה — שלא יתחלפו הלוך ושוב
         for (const o of voices) if (o.car && !o.out) o.car.sd *= 0.6;
