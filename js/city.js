@@ -1061,6 +1061,52 @@
       }
       return true;
     }
+    // בנתוני המפה יש בניינים חופפים (מגדל על בסיס מסחרי, או בניין שצויר פעמיים): שני קירות באותו מקום בדיוק
+    // נלחמים על אותם פיקסלים ונראים כפסים אלכסוניים. הקיר של הנמוך מביניהם נסוג 13 ס״מ פנימה (רק למראה)
+    (function separateWalls() {
+      const cells = new Map();
+      for (const b of B) {
+        b.edges = edgesOf(b);
+        for (const e of b.edges) {
+          if (e.L < 1) continue;
+          e.b = b;
+          const k = Math.floor(e.mx / 40) + ',' + Math.floor(e.mz / 40);
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push(e);
+        }
+      }
+      const pull = new Map();
+      for (const [k, L] of cells) {
+        const [ci, cj] = k.split(',').map(Number), near9 = [];
+        for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) near9.push(...(cells.get(ci + i + ',' + (cj + j)) || []));
+        for (const e of L)
+          for (const o of near9) {
+            if (o.b.idx <= e.b.idx || e.nx * o.nx + e.nz * o.nz < 0.9995) continue;
+            if (Math.abs((o.mx - e.mx) * e.nx + (o.mz - e.mz) * e.nz) > 0.12) continue;
+            if (Math.abs((o.mx - e.mx) * -e.nz + (o.mz - e.mz) * e.nx) > (e.L + o.L) / 2 - 0.5) continue;
+            const lose = o.b.levels < e.b.levels || (o.b.levels === e.b.levels && o.b.idx > e.b.idx) ? o : e;
+            pull.set(lose.b, (pull.get(lose.b) || new Set()).add(lose));
+          }
+      }
+      for (const [b, set] of pull) {
+        const p = (b.p = b.p.slice());
+        for (const e of set)
+          for (let i = 0; i < p.length; i += 2)
+            if ((Math.abs(p[i] - e.ax) < 0.3 && Math.abs(p[i + 1] - e.az) < 0.3) || (Math.abs(p[i] - e.bx) < 0.3 && Math.abs(p[i + 1] - e.bz) < 0.3)) {
+              p[i] -= e.nx * 0.13;
+              p[i + 1] -= e.nz * 0.13;
+            }
+        b.h -= 0.07;
+      }
+    })();
+    // הנקודה בתוך בניין? (js/game.js מחלץ מי שנשמר או נדחף פנימה)
+    W.inBuilding = function (x, z) {
+      let r = null;
+      near(x - 0.2, z - 0.2, x + 0.2, z + 0.2, (o) => {
+        if (!r && o.t === 3 && pip(x, z, o.b.p)) r = o.b;
+      });
+      return r;
+    };
     for (const b of B) {
       b.edges = edgesOf(b);
       const isHouse = HOUSE_K.has(b.kind) || (b.kind === 'yes' && b.area > 70 && b.area < 260 && b.levels <= 2);

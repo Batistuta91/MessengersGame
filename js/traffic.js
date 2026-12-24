@@ -147,7 +147,11 @@
       // רמזורים רחוקים מוסתרים (בעיר גדולה יש מאות)
       if ((sigVisT -= dt) <= 0) {
         sigVisT = 0.5;
-        for (const s of signals) s.grp.visible = Math.hypot(s.n.x - player.x, s.n.z - player.z) < 320;
+        for (const s of signals) {
+          const on = (s.grp.visible = Math.hypot(s.n.x - player.x, s.n.z - player.z) < 260);
+          // רמזור רחוק יוצא מהסצנה לגמרי: מאות רמזורים הם אלפי עצמים שהמנוע עובר עליהם בכל תמונה
+          if (on !== !!s.grp.parent) on ? scene.add(s.grp) : scene.remove(s.grp);
+        }
       }
       for (const s of signals)
         if (s.grp.visible)

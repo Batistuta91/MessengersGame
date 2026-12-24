@@ -273,6 +273,25 @@
     u.map.value = mirRT.texture;
     u.on.value = 1;
   }
+  // מציירים מהקרוב לרחוק: מה שמוסתר נפסל לפני השיידרים הכבדים (חזיתות, כבישים).
+  // כל אריח בנוי סביב ראשית הצירים, אז המרחק נמדד לפי הכדור החוסם ולא לפי מיקום העצם
+  let sortN = 0;
+  const sortV = new T.Vector3();
+  const depthOf = (it) => {
+    const o = it.object;
+    if (o.userData.sN === sortN) return o.userData.sZ;
+    const g = o.geometry;
+    let z = it.z;
+    const s = o.userData.bs || (o.isSkinnedMesh ? null : g.boundingSphere);
+    if (s) {
+      sortV.copy(s.center);
+      if (!o.userData.bs) sortV.applyMatrix4(o.matrixWorld);
+      z = sortV.distanceTo(camera.position) - s.radius * 0.7;
+    }
+    o.userData.sN = sortN;
+    return (o.userData.sZ = z);
+  };
+  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || depthOf(a) - depthOf(b) || a.id - b.id);
   // ---------- רמת איכות ----------
   let Q = G.PERF_LEVELS[0];
   const perf = G.makePerf((q) => {
@@ -281,7 +300,7 @@
     if (W.setQuality) W.setQuality(q);
     if (CROWD) CROWD.setScale(q.crowd);
     resize();
-  }, 0);
+  }, G.gpuStartLevel(renderer.getContext()));
   const fpsBox = document.createElement('div');
   fpsBox.id = 'fps';
   document.body.appendChild(fpsBox);
@@ -297,6 +316,7 @@
   }
   function renderFrame() {
     frameNo++;
+    sortN = frameNo;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = frameNo % Q.shadowEvery === 0 || frameNo < 5;
     if (S.settings.shadows) renderMirrors();
@@ -2464,8 +2484,42 @@
     startPlay();
   });
   $('btn-new').addEventListener('click', () => openConfirm());
+  // ---------- חילוץ: מי שנמצא בתוך בניין, או סגור מכל הצדדים, עובר לנקודה פתוחה קרובה ----------
+  function openSpot(x, z) {
+    if (W.inBuilding && W.inBuilding(x, z)) return false;
+    if (W.collide(x, z, 0.45).hit) return false;
+    // אפשר ללכת מכאן לפחות 9 מטר?
+    const st = 0.5, seen = new Set(['0,0']), Q = [[0, 0]];
+    while (Q.length && seen.size < 1500) {
+      const [i, j] = Q.pop();
+      if (Math.hypot(i, j) * st > 9) return true;
+      const near4 = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1]));
+      for (const [a, b] of near4) {
+        const k = a + ',' + b;
+        if (seen.has(k) || W.collide(x + a * st, z + b * st, 0.45).hit) continue;
+        seen.add(k);
+        Q.push([a, b]);
+      }
+    }
+    return false;
+  }
+  function rescue(full) {
+    if (drv || !W.collide || mode !== 'play') return false;
+    if (full ? openSpot(player.x, player.z) : !(W.inBuilding && W.inBuilding(player.x, player.z))) return false;
+    for (let r = 1; r < 45; r += r < 8 ? 1 : 2)
+      for (let k = 0; k < 16; k++) {
+        const x = player.x + Math.cos(k * 0.3927) * r, z = player.z + Math.sin(k * 0.3927) * r;
+        if (!openSpot(x, z)) continue;
+        player.x = x;
+        player.z = z;
+        return true;
+      }
+    return false;
+  }
+  let rescueT = 0;
   function startPlay() {
     mode = 'play';
+    rescue(true);
     keepAwake();
     if (S.flags.justTraveled) {
       const to = S.flags.justTraveled;
@@ -3931,6 +3985,10 @@
   function tick(dt) {
     clock += dt;
     if (mode === 'play') updatePlay(dt, clock);
+    if ((rescueT += dt) > 1) {
+      rescueT = 0;
+      if (rescue(false)) toast('יצאתם החוצה — הייתם בתוך מבנה');
+    }
     A.kolTick(dt);
     animDt = dt;
     updateNPCs(mode === 'play' || mode === 'title' ? dt : 0, clock);

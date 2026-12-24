@@ -10,6 +10,15 @@
     { name: 'חסכונית', scale: 0.62, fx: 0, mirrors: 0, shadowEvery: 3, grass: 0, crowd: 0.5, far: 480 },
     { name: 'מינימלית', scale: 0.5, fx: 0, mirrors: 0, shadowEvery: 4, grass: 0, crowd: 0.3, far: 360 },
   ];
+  // רמת התחלה לפי כרטיס המסך: כרטיס מובנה מתחיל בבינונית, כדי שהדקה הראשונה לא תגמגם
+  G.gpuStartLevel = function (gl) {
+    try {
+      const e = gl.getExtension('WEBGL_debug_renderer_info'), n = e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : '';
+      if (/NVIDIA|GeForce|RTX|Radeon (RX|Pro)|Apple M\d/i.test(n)) return 0;
+      if (/Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega|Radeon/i.test(n)) return 2;
+    } catch (e) {}
+    return 0;
+  };
   const MODES = { high: 0, mid: 2, low: 3 };
   // apply(level) נקרא בכל שינוי רמה; mode: auto / high / mid / low
   G.makePerf = function (apply, startLevel) {
@@ -51,7 +60,9 @@
         const slow = buf[(N * 0.8) | 0];
         buf = [];
         if (mode !== 'auto') return;
-        if (ms > 21 || slow > 30) {
+        // ככל שהרמה נמוכה יותר מוותרים פחות על חדות: 40 תמונות בשנייה חדות עדיפות על 60 מטושטשות
+        const lim = level < 2 ? 21 : level < 3 ? 27 : 36;
+        if (ms > lim || slow > lim * 1.6) {
           good = 0;
           if (++bad < 2) return;
           // ירדנו פעמיים וזה לא עזר — הבעיה אינה בכרטיס המסך (או שהמסך מוגבל), חוזרים ונשארים
