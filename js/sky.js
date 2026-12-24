@@ -35,12 +35,30 @@
     const irr = N.mix(this.groundColorNode, this.colorNode, up.mul(0.5).add(0.5)).mul(a.mul(w).mul(0.14).add(1));
     b.context.irradiance.addAssign(irr.add(sh('skBnc').mul(Math.PI).mul(a.negate().max(0).mul(w).add(up.negate().max(0).mul(0.35)))));
   };
-  // פנס רחוב: אור שיורד מהגוף כלפי מטה, דעיכה רכה. פנס כבוי או רחוק לא מחושב כלל
+  // פנסי הרחוב: אור נקודתי אחד בסצנה שמייצג את כולם, בלולאה על רשימת הפנסים הדולקים.
+  // כך הקוד מופיע פעם אחת בכל שיידר (ההכנה בטעינה קצרה בהרבה), וביום הלולאה פשוט ריקה.
+  const LMAX = 8, lampD = new Float32Array(LMAX * 8), lampV = new T.Vector3(), lampL = (S.lampList = []);
+  const lampB = N.buffer(lampD, 'vec4', LMAX * 2).setGroup(N.renderGroup).onRenderUpdate((f) => {
+    for (let i = 0, k = 0; i < lampL.length && k < LMAX; i++) {
+      const l = lampL[i];
+      if (l.intensity <= 0) continue;
+      lampV.copy(l.position).applyMatrix4(f.camera.matrixWorldInverse).toArray(lampD, k * 8);
+      const m = l.intensity * Math.PI;
+      lampD[k * 8 + 4] = l.color.r * m;
+      lampD[k * 8 + 5] = l.color.g * m;
+      lampD[k * 8 + 6] = l.color.b * m;
+      k++;
+    }
+  });
+  const lampN = N.uniform(0, 'int').setGroup(N.renderGroup).onRenderUpdate(() => lampL.reduce((n, l) => n + (l.intensity > 0 ? 1 : 0), 0));
+  // אור שיורד מהגוף כלפי מטה, דעיכה רכה עד 26 מטר
   T.PointLightNode.prototype.setup = function (b) {
-    const c = this.colorNode, L = this.getLightVector(b).toVar(), d = L.length().toVar(), R = this.cutoffDistanceNode;
-    N.If(c.x.greaterThan(0).and(d.lessThan(R)), () => {
-      const dir = L.div(d).toVar(), pw = N.saturate(N.float(1).sub(d.mul(d).div(R.mul(R)))), pc = N.dot(dir, N.cameraViewMatrix.element(1).xyz);
-      b.lightsNode.setupDirectLight(b, this, { lightDirection: dir, lightColor: c.mul(pw.mul(pw)).div(d.mul(d).mul(0.026).add(1)).mul(N.mix(0.05, 1, N.smoothstep(-0.12, 0.62, pc))) });
+    N.Loop({ start: N.int(0), end: lampN, type: 'int', condition: '<' }, ({ i }) => {
+      const L = lampB.element(i.mul(2)).xyz.sub(N.positionView).toVar(), d = L.length().toVar();
+      N.If(d.lessThan(26), () => {
+        const dir = L.div(d).toVar(), pw = N.saturate(N.float(1).sub(d.mul(d).div(26 * 26))), pc = N.dot(dir, N.cameraViewMatrix.element(1).xyz);
+        b.lightsNode.setupDirectLight(b, this, { lightDirection: dir, lightColor: lampB.element(i.mul(2).add(1)).xyz.mul(pw.mul(pw)).div(d.mul(d).mul(0.026).add(1)).mul(N.mix(0.05, 1, N.smoothstep(-0.12, 0.62, pc))) });
+      });
     });
   };
   // פנס הרכב: כביש בזווית שטוחה עדיין נראה מואר
@@ -310,12 +328,11 @@
     const arm = G.SHOPFX ? G.SHOPFX.LAMP.arm : 0, ly = G.SHOPFX ? G.SHOPFX.LAMP.y : 4.55, H = touch ? 24 : 56, N = touch ? 4 : 8;
     const lights = [];
     for (let i = 0; i < N; i++) {
-      const l = new T.PointLight(0xffffff, 0, 26, 1);
-      l.position.set(0, ly - 0.15, 0);
-      l.userData.lp = null;
-      scene.add(l);
+      const l = { position: new T.Vector3(0, ly - 0.15, 0), color: new T.Color(1, 1, 1), intensity: 0, userData: { lp: null } };
       lights.push(l);
+      S.lampList.push(l);
     }
+    scene.add(new T.PointLight(0xffffff, 1, 26, 1));
     // הילה (לוח שפונה למצלמה) וחרוט אור עדין — ציור אחד לכל סוג
     const pos = new T.InstancedBufferAttribute(new Float32Array(H * 3), 3).setUsage(T.DynamicDrawUsage), colA = new T.InstancedBufferAttribute(new Float32Array(H * 3), 3).setUsage(T.DynamicDrawUsage);
     const u = { on: { value: 0 }, wet: { value: 0 }, rmax: { value: 150 } };

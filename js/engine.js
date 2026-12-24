@@ -51,6 +51,25 @@
       });
     };
   }
+  // אותם שיידרים לכל המצלמות. המנוע בונה סט נפרד למבט המלמעלה (מסך הפתיחה) ולמבט הרגיל, וכך כל העיר
+  // נבנתה פעמיים והמשחק קפא בלחיצה על ״שחקו״. אצלנו ההבדל ביניהן ממילא נבדק בזמן ריצה (isOrtho ב־js/glsl.js).
+  const persp = new T.PerspectiveCamera();
+  function shareCameras(r) {
+    const C = r._renderContexts, D = r._nodes;
+    if (!C || !D || !D._createNodeBuilder) return;
+    const get = C.get;
+    C.get = function (...a) {
+      const c = get.apply(this, a);
+      if (c && typeof c.buildKey === 'string') c.buildKey = c.buildKey.replace('-orthographic', '-perspective');
+      return c;
+    };
+    const mk = D._createNodeBuilder;
+    D._createNodeBuilder = function (...a) {
+      const b = mk.apply(this, a);
+      if (b.camera && b.camera.isOrthographicCamera) b.camera = persp;
+      return b;
+    };
+  }
   G.makeRenderer = function (canvas) {
     const r = new T.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: /[?&]gl=1/.test(location.search) });
     r.outputColorSpace = T.LinearSRGBColorSpace;
@@ -60,6 +79,7 @@
       r.ready = true;
       r.isGPU = !!r.backend.isWebGPUBackend;
       if (r.isGPU) background(r);
+      shareCameras(r);
       const lost = r.onDeviceLost;
       r.onDeviceLost = function (i) {
         lost.call(r, i);
