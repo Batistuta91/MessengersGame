@@ -11,10 +11,9 @@
     const { fuse, loft, sph, rod, cyl, box } = K, R = Math.random, W1 = '#ffffff', DK = '#1d1f22', CHR = '#aab1b7';
     const mat = new T.MeshLambertMaterial({ vertexColors: true }), matW = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     const pools = [];
-    const pool = (geo, n, m, cast) => {
+    const pool = (geo, n, m) => {
       const im = new T.InstancedMesh(geo, m, n);
       im.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      im.castShadow = !!cast && !isTouch;
       im.receiveShadow = true;
       im.frustumCulled = false;
       im.raycast = () => {};
@@ -29,6 +28,8 @@
     };
     const mb = new T.Matrix4(), ml = new T.Matrix4(), mm = new T.Matrix4(), q4 = new T.Quaternion(), e3 = new T.Euler(0, 0, 0, 'YXZ'), p3 = new T.Vector3(), s3 = new T.Vector3(), v3 = new T.Vector3(), UP = new T.Vector3(0, 1, 0), col = new T.Color();
     const mtx = (out, x, y, z, rx, ry, rz, s) => out.compose(p3.set(x, y, z), q4.setFromEuler(e3.set(rx, ry, rz)), s3.set(s, s, s));
+    // מטילים צל רק כשאחד מהם קרוב: חוסך קריאות ציור במפות הצל
+    const shade = (im, d) => { if (d < 38 && !isTouch) im.castShadow = true; };
     // הוספת מופע לתמונה הנוכחית
     const put = (im, m, c) => {
       if (im.count >= im.userData.cap) return;
@@ -58,35 +59,35 @@
       [sph(0.035), '#f7f2dc', 0, 0.9, 0.4, 0, 0, 0, 1, 1, 0.8], [box(0.07, 0.035, 0.02), '#c02018', 0, 0.71, -0.76],
       // כנפיים מעל הגלגלים
       ...[-0.54, 0.54].flatMap((z) => [0, 1, 2, 3, 4].map((i) => { const a = (z > 0 ? 0.1 : -0.35) + i * 0.38; return [box(0.055, 0.006, 0.145), DK, 0, 0.34 + Math.cos(a - 0.4) * 0.375, z - Math.sin(a - 0.4) * 0.375, a - 0.4 === 0 ? 0 : -(a - 0.4)]; })),
-    ]), NB, mat, true);
+    ]), NB, mat);
     const wheelM = pool(fuse([
       [tor(0.325, 0.02), DK, 0, 0, 0, 0, H], [tor(0.302, 0.009), CHR, 0, 0, 0, 0, H], [cyl(0.03, 0.09, 8), CHR, 0, 0, 0, 0, 0, H],
       ...[0, 1, 2, 3, 4, 5].map((i) => [box(0.004, 0.6, 0.005), '#c4c9cd', 0, 0, 0, (i * Math.PI) / 6]),
-    ]), NB * 2, mat, true);
-    const crankM = pool(fuse([rod([0.06, 0, 0], [0.075, 0, 0.165], 0.011, CHR), rod([-0.06, 0, 0], [-0.075, 0, -0.165], 0.011, CHR), [cyl(0.026, 0.09, 6), DK, 0.115, 0, 0.165, 0, 0, H], [cyl(0.026, 0.09, 6), DK, -0.115, 0, -0.165, 0, 0, H], [cyl(0.018, 0.13, 8), CHR, 0, 0, 0, 0, 0, H]]), NB, mat, false);
+    ]), NB * 2, mat);
+    const crankM = pool(fuse([rod([0.06, 0, 0], [0.075, 0, 0.165], 0.011, CHR), rod([-0.06, 0, 0], [-0.075, 0, -0.165], 0.011, CHR), [cyl(0.026, 0.09, 6), DK, 0.115, 0, 0.165, 0, 0, H], [cyl(0.026, 0.09, 6), DK, -0.115, 0, -0.165, 0, 0, H], [cyl(0.018, 0.13, 8), CHR, 0, 0, 0, 0, 0, H]]), NB, mat);
     const kickM = pool(fuse([
       [loft([[-0.42, 0.15, 0.07, 0.02], [-0.36, 0.145, 0.085, 0.032], [0.28, 0.145, 0.085, 0.032], [0.36, 0.17, 0.05, 0.03]], 10, 1), '#2a2d31'], [box(0.145, 0.006, 0.56), '#55595d', 0, 0.18, -0.04],
       rod([0, 0.16, 0.34], [0, 0.3, 0.47], 0.03, W1), rod([0, 0.24, 0.49], [0, 1.12, 0.36], 0.024, W1), rod([-0.23, 1.13, 0.35], [0.23, 1.13, 0.35], 0.013, DK), rod([-0.24, 1.13, 0.35], [-0.14, 1.13, 0.35], 0.019, '#3a3e43'), rod([0.24, 1.13, 0.35], [0.14, 1.13, 0.35], 0.019, '#3a3e43'),
       [box(0.06, 0.02, 0.08), '#3a3e43', 0, 1.15, 0.37], [sph(0.03), '#f7f2dc', 0, 1.0, 0.41], [box(0.08, 0.03, 0.02), '#c02018', 0, 0.2, -0.45],
       ...[-0.47, 0.5].flatMap((z) => [[cyl(0.105, 0.045, 16), '#17181a', 0, 0.105, z, 0, 0, H], [cyl(0.055, 0.05, 10), CHR, 0, 0.105, z, 0, 0, H]]), [box(0.06, 0.012, 0.16), DK, 0, 0.225, 0.5], [box(0.06, 0.012, 0.16), DK, 0, 0.225, -0.47],
-    ]), NB, mat, true);
+    ]), NB, mat);
     // כלב: גוף, ראש עם חוטם ואוזניים שמוטות, זנב מורם; הרגליים בנפרד
     const dogM = pool(fuse([
       [loft([[-0.27, 0.41, 0.045, 0.05], [-0.22, 0.41, 0.082, 0.09], [-0.05, 0.4, 0.08, 0.085], [0.12, 0.39, 0.095, 0.115], [0.22, 0.42, 0.075, 0.09], [0.3, 0.52, 0.05, 0.06]], 14, 3), W1],
       [sph(0.075), W1, 0, 0.57, 0.33, 0, 0, 0, 0.95, 0.95, 1.1], [loft([[0.36, 0.555, 0.042, 0.04], [0.47, 0.54, 0.028, 0.026], [0.485, 0.54, 0.012, 0.012]], 10, 2), '#e8dccb'], [sph(0.016), '#1a1716', 0, 0.555, 0.488],
       [sph(0.05), '#b9a48c', 0.072, 0.565, 0.31, 0.2, 0, 0.25, 0.32, 1.15, 0.75], [sph(0.05), '#b9a48c', -0.072, 0.565, 0.31, 0.2, 0, -0.25, 0.32, 1.15, 0.75], [sph(0.011), '#14110f', 0.036, 0.59, 0.392], [sph(0.011), '#14110f', -0.036, 0.59, 0.392],
       [new T.TorusGeometry(0.062, 0.011, 5, 14), '#c0342c', 0, 0.49, 0.262, 0.9], [new T.TubeGeometry(new T.CatmullRomCurve3([[0, 0.44, -0.25], [0, 0.53, -0.34], [0, 0.64, -0.35], [0, 0.7, -0.29]].map((q) => new T.Vector3(...q))), 12, 0.019, 6), W1],
-    ]), 10, mat, false);
-    const pawM = pool(fuse([rod([0, 0.02, 0], [0, -0.16, 0.02], 0.028, W1), rod([0, -0.15, 0.02], [0, -0.35, -0.005], 0.019, W1), [sph(0.028), '#e8dccb', 0, -0.355, 0.012, 0, 0, 0, 1, 0.65, 1.4]]), 40, mat, false);
+    ]), 10, mat);
+    const pawM = pool(fuse([rod([0, 0.02, 0], [0, -0.16, 0.02], 0.028, W1), rod([0, -0.15, 0.02], [0, -0.35, -0.005], 0.019, W1), [sph(0.028), '#e8dccb', 0, -0.355, 0.012, 0, 0, 0, 1, 0.65, 1.4]]), 40, mat);
     // עגלת תינוק: הידית בגובה הידיים של ההורה (הראשית בין הרגליים שלו)
     const pramM = pool(fuse([
       [loft([[0.5, 0.62, 0.17, 0.05], [0.56, 0.6, 0.2, 0.13], [1.04, 0.56, 0.2, 0.13], [1.14, 0.6, 0.15, 0.06]], 14, 2), '#2b2f36'], [loft([[0.62, 0.7, 0.16, 0.04], [0.9, 0.68, 0.17, 0.045], [1.05, 0.66, 0.13, 0.03]], 12, 2), W1],
       [new T.SphereGeometry(0.235, 16, 8, 0, Math.PI * 2, 0, H), W1, 0, 0.68, 0.68, -0.55, 0, 0, 0.9, 1.05, 0.95], [sph(0.062), '#dcb08e', 0, 0.755, 0.7],
       ...[-1, 1].flatMap((s) => [rod([s * 0.2, 0.96, 0.36], [s * 0.2, 0.52, 0.72], 0.012, CHR), rod([s * 0.2, 0.52, 0.72], [s * 0.2, 0.13, 1.1], 0.012, CHR), rod([s * 0.2, 0.52, 0.8], [s * 0.21, 0.15, 0.56], 0.012, CHR), [cyl(0.15, 0.04, 16), DK, s * 0.24, 0.15, 0.55, 0, 0, H], [cyl(0.09, 0.045, 10), CHR, s * 0.24, 0.15, 0.55, 0, 0, H], [cyl(0.1, 0.04, 14), DK, s * 0.23, 0.1, 1.12, 0, 0, H], [cyl(0.055, 0.045, 8), CHR, s * 0.23, 0.1, 1.12, 0, 0, H]]),
       rod([-0.21, 0.965, 0.35], [0.21, 0.965, 0.35], 0.019, DK), [box(0.36, 0.13, 0.36), '#3a3f47', 0, 0.3, 0.82],
-    ]), 10, mat, true);
-    const rodM = pool(fuse([[cyl(1, 1, 5), W1]]), 70, mat, false);
-    const ballM = pool(fuse([[new T.IcosahedronGeometry(0.115, 2), W1], ...[[0, 1, 0], [0, -1, 0], [0.89, 0.45, 0], [-0.89, -0.45, 0], [0.28, 0.45, 0.85], [-0.28, -0.45, -0.85], [-0.72, 0.45, 0.53], [0.72, -0.45, -0.53]].map((v) => [sph(0.035), '#20242c', v[0] * 0.085, v[1] * 0.085, v[2] * 0.085])]), 2, mat, false);
+    ]), 10, mat);
+    const rodM = pool(fuse([[cyl(1, 1, 5), W1]]), 70, mat);
+    const ballM = pool(fuse([[new T.IcosahedronGeometry(0.115, 2), W1], ...[[0, 1, 0], [0, -1, 0], [0.89, 0.45, 0], [-0.89, -0.45, 0], [0.28, 0.45, 0.85], [-0.28, -0.45, -0.85], [-0.72, 0.45, 0.53], [0.72, -0.45, -0.53]].map((v) => [sph(0.035), '#20242c', v[0] * 0.085, v[1] * 0.085, v[2] * 0.085])]), 2, mat);
     // בגדים על החבל: הראשית בנקודת התלייה. דו־צדדיים, עם קימור קל
     const cloth = (P, F) => {
       const pos = [], nor = [], c = [], n = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3();
@@ -103,11 +104,11 @@
       return g;
     };
     const shirtM = pool(cloth([[-0.2, 0, 0], [0.2, 0, 0], [0.4, -0.2, 0.02], [0.31, -0.29, 0.02], [0.215, -0.2, 0.03], [0.22, -0.64, 0.05], [-0.22, -0.64, 0.02], [-0.215, -0.2, 0.03], [-0.31, -0.29, 0.02], [-0.4, -0.2, 0.02], [0, -0.03, 0.05], [0, -0.64, 0.08]],
-      [[0, 7, 10], [7, 6, 11], [7, 11, 10], [10, 11, 4], [11, 5, 4], [10, 4, 1], [1, 4, 2], [4, 3, 2], [0, 9, 7], [9, 8, 7]]), 40, matW, false);
-    const towelM = pool(cloth([[-0.25, 0, 0], [0, 0, 0.02], [0.25, 0, 0], [-0.25, -0.4, 0.04], [0, -0.4, 0], [0.25, -0.4, 0.04], [-0.245, -0.78, 0.02], [0, -0.78, 0.06], [0.245, -0.78, 0.02]], [[0, 3, 4], [0, 4, 1], [1, 4, 5], [1, 5, 2], [3, 6, 7], [3, 7, 4], [4, 7, 8], [4, 8, 5]]), 40, matW, false);
+      [[0, 7, 10], [7, 6, 11], [7, 11, 10], [10, 11, 4], [11, 5, 4], [10, 4, 1], [1, 4, 2], [4, 3, 2], [0, 9, 7], [9, 8, 7]]), 40, matW);
+    const towelM = pool(cloth([[-0.25, 0, 0], [0, 0, 0.02], [0.25, 0, 0], [-0.25, -0.4, 0.04], [0, -0.4, 0], [0.25, -0.4, 0.04], [-0.245, -0.78, 0.02], [0, -0.78, 0.06], [0.245, -0.78, 0.02]], [[0, 3, 4], [0, 4, 1], [1, 4, 5], [1, 5, 2], [3, 6, 7], [3, 7, 4], [4, 7, 8], [4, 8, 5]]), 40, matW);
     // עלה: ארבעה משולשים סביב קפל אמצעי
     const NLEAF = isTouch ? 26 : 74;
-    const leafM = pool(cloth([[0, 0, -0.075], [0.034, 0.012, -0.01], [0, 0, 0.075], [-0.034, 0.012, -0.01], [0, -0.003, 0]], [[0, 4, 1], [1, 4, 2], [2, 4, 3], [3, 4, 0]]), NLEAF, matW, false);
+    const leafM = pool(cloth([[0, 0, -0.075], [0.034, 0.012, -0.01], [0, 0, 0.075], [-0.034, 0.012, -0.01], [0, -0.003, 0]], [[0, 4, 1], [1, 4, 2], [2, 4, 3], [3, 4, 0]]), NLEAF, matW);
 
     // ================= עזרים =================
     let scale = 1, first = true, lastX = 1e9, lastZ = 1e9, lookT = 0;
@@ -232,12 +233,13 @@
         head(p, Math.sin(o.t * 0.5 + i * 2) * 0.35, dt, o, c.kick ? 0 : -0.05);
         if (!vis(c.x, c.z, o)) continue;
         mtx(mb, c.x, 0.01, c.z, 0, c.h, roll, 1);
+        shade(c.kick ? kickM : cycleM, D);
         if (c.kick) { put(kickM, mb, r.tint); continue; }
         put(cycleM, mb, r.tint);
         put(wheelM, ml.multiplyMatrices(mb, mtx(mm, 0, 0.34, 0.54, r.wh, 0, 0, 1)));
         put(wheelM, ml.multiplyMatrices(mb, mtx(mm, 0, 0.34, -0.54, r.wh, 0, 0, 1)));
         // הקרסול בשיידר: z=cos, y=-sin — אותה זווית כאן
-        put(crankM, ml.multiplyMatrices(mb, mtx(mm, 0, 0.3, -0.05, r.ph * 6.2832, 0, 0, 1)));
+        if (vis(c.x, c.z, o, 32)) put(crankM, ml.multiplyMatrices(mb, mtx(mm, 0, 0.3, -0.05, r.ph * 6.2832, 0, 0, 1)));
       }
     }
     // מה שמאחורי המצלמה או רחוק לא נשלח לציור
@@ -254,6 +256,7 @@
         if (!p.prop || !p.on) { if (p.dog) p.dog = null; continue; }
         const s = Math.sin(p.h), k = Math.cos(p.h), show = vis(p.x, p.z, o, 90);
         if (p.prop === 'stroller') {
+          if (show) shade(pramM, Math.hypot(p.x - o.x, p.z - o.z));
           if (show) put(pramM, mtx(mb, p.x, 0.03, p.z, 0, p.h, 0, 1), PRAM[p.id % 6]);
           continue;
         }
@@ -276,8 +279,10 @@
         const run = G.clamp(g.v * 0.6, 0, 1), sn = g.v < 0.15 ? 0.1 * Math.max(0, Math.sin(o.t * 0.9 + g.sd)) : 0;
         mtx(mb, g.x, 0.035 + Math.abs(Math.sin(g.ph)) * 0.02 * run, g.z, sn, g.h, 0, g.s);
         put(dogM, mb, g.c);
-        for (let j = 0; j < 4; j++) put(pawM, ml.multiplyMatrices(mb, mtx(mm, j & 1 ? 0.055 : -0.055, 0.365, j < 2 ? 0.16 : -0.2, Math.sin(g.ph + (j === 0 || j === 3 ? 0 : Math.PI)) * 0.55 * run, 0, 0, 1)), g.c);
+        const close = vis(g.x, g.z, o, 48);
+        if (close) for (let j = 0; j < 4; j++) put(pawM, ml.multiplyMatrices(mb, mtx(mm, j & 1 ? 0.055 : -0.055, 0.365, j < 2 ? 0.16 : -0.2, Math.sin(g.ph + (j === 0 || j === 3 ? 0 : Math.PI)) * 0.55 * run, 0, 0, 1)), g.c);
         // הרצועה מהיד הימנית לקולר
+        if (!vis(g.x, g.z, o, 32)) continue;
         const gs = Math.sin(g.h), gk = Math.cos(g.h);
         line(p.x - k * 0.24 * p.scale + s * 0.08, 0.86 * p.scale, p.z + s * 0.24 * p.scale + k * 0.08, g.x + gs * 0.25 * g.s, 0.52 * g.s, g.z + gk * 0.25 * g.s, 0.006, 0x8c2f39);
       }
@@ -668,7 +673,7 @@
         c.getWorldDirection(dir);
         fx = dir.x;
         fz = dir.z;
-        for (const im of pools) im.count = 0;
+        for (const im of pools) { im.count = 0; im.castShadow = false; }
         const jump = Math.hypot(o.x - lastX, o.z - lastZ) > 40;
         if (jump) first = true;
         lookT -= dt;
@@ -686,6 +691,7 @@
         updateStops(dt, o);
         updatePlay(dt, o);
         updateBalconies(dt, o);
+        wheelM.castShadow = cycleM.castShadow;
         first = false;
         lastX = o.x;
         lastZ = o.z;

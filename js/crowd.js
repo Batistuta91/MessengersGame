@@ -655,13 +655,34 @@
           }),
         });
     }
+    // W.pathsNear מוצא מדרכה לפי האמצע שלה בלבד, וברחוב ארוך האמצע רחוק — הרחוב הראשי נשאר ריק. כאן לפי כל נקודה לאורכה
+    const pgrid = new Map();
+    for (const p of W.paths) {
+      let last = '';
+      for (let i = 0; i < p.pts.length; i++) {
+        const a = p.pts[i], b = p.pts[Math.min(i + 1, p.pts.length - 1)], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 60) || 1;
+        for (let j = 0; j < n; j++) {
+          const k = Math.floor((a[0] + ((b[0] - a[0]) * j) / n) / 100) + ',' + Math.floor((a[1] + ((b[1] - a[1]) * j) / n) / 100);
+          if (k === last) continue;
+          last = k;
+          const s = pgrid.get(k);
+          if (s) s.add(p);
+          else pgrid.set(k, new Set([p]));
+        }
+      }
+    }
+    const pathsHere = (x, z) => {
+      const out = new Set(), cx = Math.floor(x / 100), cz = Math.floor(z / 100);
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const p of pgrid.get(cx + i + ',' + (cz + j)) || []) out.add(p);
+      return [...out];
+    };
     // נקודות אפשריות סביב השחקן (מתעדכן כשהוא מתרחק)
     let near = [], benches = [], nx0 = 1e9, nz0 = 1e9;
     function survey(px, pz) {
       nx0 = px;
       nz0 = pz;
       near = [];
-      for (const p of W.pathsNear(px, pz).concat(shortP.filter((e) => Math.abs(e.pts[0][0] - px) < 200 && Math.abs(e.pts[0][1] - pz) < 200))) {
+      for (const p of pathsHere(px, pz).concat(shortP.filter((e) => Math.abs(e.pts[0][0] - px) < 200 && Math.abs(e.pts[0][1] - pz) < 200))) {
         const q = cumOf(p);
         if (!q.smp) {
           q.smp = [];
@@ -737,7 +758,7 @@
       }
       // מעדיפים מדרכות קרובות: שם רואים את האנשים
       let c = pick(near);
-      for (let k = 0; k < 3 && c; k++) {
+      for (let k = 0; k < 4 && c; k++) {
         const e = pick(near);
         if (ok(e.x, e.z) && (!ok(c.x, c.z) || Math.hypot(e.x - lastX, e.z - lastZ) < Math.hypot(c.x - lastX, c.z - lastZ))) c = e;
       }
