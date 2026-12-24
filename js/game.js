@@ -11,7 +11,7 @@
 
   // ================= רנדרר וסצנה =================
   const canvas = $('game');
-  const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const renderer = G.makeRenderer(canvas);
   // כרטיס המסך איבד את ההקשר (בדרך כלל חוסר זיכרון) — מודיעים במקום מסך שחור
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
@@ -46,7 +46,7 @@
 
   // ================= עיבוד תמונה: קווי מתאר, גלואו, תיקון צבע וּויניֶט =================
   const post = (function () {
-    const ok = renderer.capabilities.isWebGL2 || renderer.extensions.has('WEBGL_depth_texture');
+    const ok = false; // WIP: עיבוד התמונה עובר ל-TSL
     if (!ok) return null;
     const depthTex = new T.DepthTexture(1, 1);
     depthTex.type = T.UnsignedIntType;
@@ -373,7 +373,7 @@
     if (W.setQuality) W.setQuality(q);
     if (CROWD) CROWD.setScale(q.crowd);
     resize();
-  }, G.gpuStartLevel(renderer.getContext()));
+  }, G.gpuStartLevel(null));
   const fpsBox = document.createElement('div');
   fpsBox.id = 'fps';
   document.body.appendChild(fpsBox);
@@ -388,6 +388,7 @@
     fpsN = fpsT = fpsMax = 0;
   }
   function renderFrame() {
+    if (!renderer.ready) return;
     frameNo++;
     sortN = frameNo;
     renderer.shadowMap.autoUpdate = false;
