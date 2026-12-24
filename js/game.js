@@ -485,13 +485,29 @@
   fpsBox.id = 'fps';
   document.body.appendChild(fpsBox);
   let fpsN = 0, fpsT = 0, fpsMax = 0;
+  // ?fps=1 בכתובת מציג את המד בלי לשנות את ההגדרה השמורה. שורה שנייה: סיכום הדקה האחרונה של משחק ממש
+  const fpsUrl = /[?&]fps=1/.test(location.search), fpsLog = [];
+  let fpsSum = 0;
+  function fpsSummary() {
+    if (fpsSum < 5000) return 'אוסף נתונים…';
+    const a = fpsLog.slice().sort((x, y) => y - x), k = Math.max(1, Math.round(a.length / 100));
+    let w = 0;
+    for (let i = 0; i < k; i++) w += a[i];
+    return 'ממוצע ' + Math.round((a.length * 1000) / fpsSum) + ' · 1% האיטיות ' + Math.round((k * 1000) / w) + ' · קפיצות ' + a.filter((x) => x > 100).length + ' · ' + Math.round(fpsSum / 1000) + ' שנ׳ · ' + (renderer.isGPU ? 'WebGPU' : 'WebGL');
+  }
   function showFps(ms) {
+    const on = fpsUrl || S.settings.fps;
+    if (on && mode === 'play' && ms < 2000) {
+      fpsLog.push(ms);
+      fpsSum += ms;
+      while (fpsSum > 60000) fpsSum -= fpsLog.shift();
+    }
     fpsN++;
     fpsT += ms;
     fpsMax = Math.max(fpsMax, ms);
     if (fpsT < 500) return;
-    if (S.settings.fps) fpsBox.textContent = Math.round((fpsN * 1000) / fpsT) + ' FPS · הכי איטית ' + Math.round(fpsMax) + 'ms · איכות ' + Q.name + ' · ' + canvas.width + '×' + canvas.height;
-    fpsBox.style.display = S.settings.fps ? 'block' : 'none';
+    if (on) fpsBox.textContent = Math.round((fpsN * 1000) / fpsT) + ' FPS · הכי איטית ' + Math.round(fpsMax) + 'ms · איכות ' + Q.name + ' · ' + canvas.width + '×' + canvas.height + '\n' + fpsSummary();
+    fpsBox.style.display = on ? 'block' : 'none';
     fpsN = fpsT = fpsMax = 0;
   }
   function renderFrame() {
