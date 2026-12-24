@@ -1460,14 +1460,22 @@
       steer = c.steer;
       brake = !!c.brake;
     }
+    // הרגל והידיים לא מגיבות ברגע אחד: הגז נבנה, וההגה מסתובב — לאט יותר במהירות גבוהה
+    const press = throttle, quick = G.clamp(Math.abs(v.v) / P.max, 0, 1);
+    if (!v.auto) {
+      v.gasS = G.moveToward(v.gasS || 0, throttle, (Math.abs(throttle) < Math.abs(v.gasS || 0) || throttle * (v.gasS || 0) < 0 ? 12 : 4.5) * dt);
+      if (throttle > 0.05) throttle = Math.max(0.06, v.gasS);
+      const back = Math.abs(steer) < Math.abs(v.steerS || 0) || steer * (v.steerS || 0) < 0;
+      steer = v.steerS = G.moveToward(v.steerS || 0, steer, (back ? 8.5 : 6.5 - 2.5 * quick) * (P.hide ? 1 : 1.2) * dt);
+    }
     const mods = M ? M.driveMods(v) : { max: 1, grip: 1 };
-    const MAX = P.max * mods.max, REV = v.type === 'bike' ? -3 : -7, ACC = P.acc;
+    const MAX = P.max * mods.max, REV = v.type === 'bike' ? -3 : -7, ACC = P.acc * (1.22 - 0.72 * quick * quick); // דחיפה חזקה בהתחלה, שנחלשת לקראת המהירות המרבית
     if (brake) v.v = G.moveToward(v.v, 0, 34 * dt);
     else if (throttle > 0.05) v.v += (v.v < 0 ? 26 : ACC) * throttle * dt;
     else if (throttle < -0.05) v.v += (v.v > 0.3 ? -28 : -8) * -throttle * dt;
     else v.v = G.moveToward(v.v, 0, (v.type === 'bike' ? 2.5 : 5) * dt);
     if (v.v > MAX) v.v = G.moveToward(v.v, MAX, 30 * dt);
-    else v.v = G.clamp(v.v, REV, MAX * (throttle > 0 ? Math.max(0.4, throttle) : 1));
+    else v.v = G.clamp(v.v, REV, MAX * (press > 0 ? Math.max(0.4, press) : 1));
     let sf = G.clamp(Math.abs(v.v) / 4, 0, 1) * (1 - 0.4 * G.clamp(Math.abs(v.v) / Math.max(21, P.max), 0, 1)) * mods.grip * P.grip;
     // תקועים מול קיר ולוחצים גז/רוורס: מאפשרים להסתובב לאט כדי לצאת
     let dir = Math.sign(v.v);
@@ -1521,6 +1529,7 @@
           buzz(Math.round(40 + Math.min(1, Math.abs(v.v) / 20) * 80));
           bumpCd = 0.6;
           if (TR) TR.bumped(v);
+          G.FEEL.kick(v, 0.25, Math.sign(v.v) * 0.05 * Math.min(20, Math.abs(v.v)), (Math.random() - 0.5) * 0.7);
         }
         // לכל היותר שתי האטות בתמונה, בלי קשר למספר הצעדים
         if (slowed++ < 2) v.v *= 0.5;
@@ -1540,7 +1549,9 @@
     if (Math.abs(throttle) > 0.1) freeTrapped(v, dt, dyn);
     // מכונית נוטה מעט החוצה מהפנייה; קטנוע ואופניים נשכבים לתוך הפנייה, חזק יותר במהירות
     const turn = steer * sf * Math.sign(v.v), fast = G.clamp(Math.abs(v.v) / P.max, 0, 1);
-    v.lean = G.lerp(v.lean, turn * (P.hide ? 0.06 : -0.16 - 0.24 * fast), 1 - Math.exp(-6 * dt));
+    // הזווית לפי המהירות וחדות הפנייה, כמו רוכב אמיתי שמאזן את הכוח הצדדי
+    const need = Math.atan((Math.abs(v.v) * Math.abs(turn) * 2.2) / 9.8) * 0.62;
+    v.lean = P.hide ? 0 : G.lerp(v.lean, -Math.sign(turn) * Math.min(0.52, need), 1 - Math.exp(-5.5 * dt));
     v.turn = G.lerp(v.turn || 0, turn, 1 - Math.exp(-4 * dt));
     // הכידון (קטנוע ואופניים) מסתובב עם ההיגוי
     if (v.m.bar) v.m.bar.rotation.y = G.lerp(v.m.bar.rotation.y, steer * (0.45 - 0.33 * fast), 1 - Math.exp(-10 * dt));
@@ -1574,6 +1585,8 @@
     S.inVan = v === van;
     S.ride = v.id;
     player.p.group.visible = !v.P.hide;
+    G.FEEL.kick(v, -0.32, 0, v.P.hide ? 0.22 : 0);
+    v.gasS = v.steerS = 0;
     tp.yaw = v.h;
     A.door(v.type);
     if (v.type === 'breslev') {
@@ -1623,6 +1636,7 @@
         v.v = 0;
         v.lean = 0;
         v.turn = 0;
+        G.FEEL.kick(v, 0.28, 0, v.P.hide ? -0.2 : 0);
         if (v.m.bar) v.m.bar.rotation.y = 0;
         player.x = x;
         player.z = z;
@@ -3881,7 +3895,7 @@
   let camShot = null;
   // תחושת מהירות: שדה הראייה נפתח עם המהירות, והמצלמה נוטה מעט לתוך הפנייה
   const FOV0 = 62;
-  let camRoll = 0;
+  let camRoll = 0, camPull = 0;
   function setFov(f) {
     if (Math.abs(camP.fov - f) < 0.02) return;
     camP.fov = f;
@@ -3891,10 +3905,11 @@
     const ride = drv && mode === 'play' && !drv.auto;
     const spd = ride ? G.clamp(Math.abs(drv.v) / 30, 0, 1) : 0;
     setFov(G.lerp(camP.fov, (isFirst() ? 70 : FOV0) + 15 * Math.pow(spd, 1.4), 1 - Math.exp(-3 * dt)));
-    camRoll = G.lerp(camRoll, ride ? (drv.turn || 0) * spd * (drv.P.hide ? 0.035 : isFirst() ? 0.2 : 0.09) : 0, 1 - Math.exp(-5 * dt));
+    camRoll = G.lerp(camRoll, ride ? (drv.turn || 0) * spd * (drv.P.hide ? 0.035 : isFirst() ? 0.3 : 0.12) : 0, 1 - Math.exp(-5 * dt));
     if (Math.abs(camRoll) > 1e-4) camP.rotateZ(camRoll);
     // רעידת דרך עדינה, רק במהירות גבוהה
-    if (spd > 0.5) camP.position.y += Math.sin(clock * 31) * Math.sin(clock * 17.3) * 0.014 * (spd - 0.5) * 2;
+    // (מהקפיצים האמיתיים: js/feel.js)
+    if (ride && !isFirst()) camP.position.y += G.FEEL.get(drv).y * 0.35;
   }
   let headAmp = 0, airWas = false, landT = 0, bobRoll = 0;
   // גוף ראשון: העיניים של הרוכב (או של ההולך); ברכב סגור — מצלמה בחזית
@@ -3924,7 +3939,10 @@
       x = player.x + Math.sin(tp.yaw) * 0.12 + Math.cos(tp.yaw) * side;
       z = player.z + Math.cos(tp.yaw) * 0.12 - Math.sin(tp.yaw) * side;
     }
-    const pitch = G.clamp(tp.pitch - (drv ? 0.02 : 0.2), -0.9, 1.1);
+    // העיניים זזות עם הרכב: צוללות בבלימה ורועדות עם הכביש
+    const fs = drv ? G.FEEL.get(drv) : null;
+    if (fs) y += fs.y * 0.85;
+    const pitch = G.clamp(tp.pitch - (drv ? 0.02 : 0.2) + (fs ? fs.p * 0.55 : 0), -0.9, 1.1);
     camP.position.set(x, y, z);
     camP.lookAt(x + Math.sin(tp.yaw) * Math.cos(pitch), y - Math.sin(pitch), z + Math.cos(tp.yaw) * Math.cos(pitch));
     if (!drv) camP.rotateZ(bobRoll);
@@ -3985,9 +4003,13 @@
       // camLook: המצלמה פונה לנקודה מעניינת (למשל מעגל הריקודים)
       const yawT = drv.camLook && tp.lookT <= 0 ? Math.atan2(drv.camLook.x - drv.x, drv.camLook.z - drv.z) : drv.h + back + tp.vanOff;
       tp.yaw = G.lerpAngle(tp.yaw, yawT, 1 - Math.exp(-(tp.lookT > 0 ? 12 : drv.camLook ? 2 : 3.5) * dt));
-      dist = drv.P.cam + Math.abs(drv.v) * 0.08 + (drv.camLook ? 5 : 0);
-      height = drv.P.camH + (drv.camLook ? 5.5 : 0);
-      tpTarget.set(drv.x, height, drv.z);
+      // המצלמה ״על קפיץ״: נשארת מעט מאחור בהאצה ומתקרבת בבלימה, ויורדת אל הכביש במהירות
+      camPull = G.lerp(camPull, G.clamp(G.FEEL.get(drv).a * 0.055, -0.9, 0.75), 1 - Math.exp(-3.2 * dt));
+      dist = drv.P.cam + Math.abs(drv.v) * 0.05 + camPull * (drv.P.cam / 7) + (drv.camLook ? 5 : 0);
+      height = drv.P.camH * (1 - 0.1 * G.clamp(Math.abs(drv.v) / 22, 0, 1)) + (drv.camLook ? 5.5 : 0);
+      // מסתכלים מעט אל תוך הפנייה
+      const side = (drv.turn || 0) * G.clamp(Math.abs(drv.v) / 16, 0, 1) * 0.55;
+      tpTarget.set(drv.x + Math.cos(drv.h) * side, height, drv.z - Math.sin(drv.h) * side);
     } else {
       dist = tp.dist;
       height = 1.6;
@@ -4067,7 +4089,10 @@
   function poseRider(dt) {
     const p = player.p, on = !!(drv && !drv.P.hide);
     p.riding = on;
-    if (!on) return;
+    if (!on) {
+      p.group.rotation.x = 0;
+      return;
+    }
     const real = RC && RC.group.visible, rd = drv.m.ride, bike = drv.type === 'bike';
     // דיווש לפי יחס העברה אמיתי, ורק כשנותנים כוח; בגלישה הרגליים נחות
     if (bike) {
@@ -4079,10 +4104,12 @@
       }
     }
     p.group.rotation.y = drv.h;
+    p.group.rotation.order = 'YXZ';
     p.group.rotation.z = drv.lean;
+    p.group.rotation.x = drv.m.body.rotation.x;
     if (real && rd) {
       // הדמות באותה מערכת צירים של הכלי: נשכבת יחד איתו
-      p.group.position.set(drv.x, 0, drv.z);
+      p.group.position.set(drv.x, drv.m.body.position.y, drv.z);
       const R = rideSt, bar = drv.m.bar, a = bar.rotation.y, c = Math.cos(a), q = Math.sin(a), g = rd.grip;
       R.seat = rd.hip;
       R.bend = rd.bend + 0.12 * G.clamp(Math.abs(drv.v) / drv.P.max, 0, 1);
@@ -4171,7 +4198,14 @@
     for (const v of vehicles) {
       v.m.group.position.set(v.x, 0, v.z);
       v.m.group.rotation.y = v.h;
-      v.m.body.rotation.z = v.lean;
+      G.FEEL.step(v, dt, W, v === drv);
+      const f = v.feel, B = v.m.body;
+      B.rotation.z = v.lean + (f ? f.r : 0);
+      B.rotation.x = f ? f.p : 0;
+      B.position.y = f ? f.y + (v.P.hide ? 0 : Math.abs(f.p) * 0.3) : 0;
+      if (v.m.steerW) for (const w of v.m.steerW) w.rotation.y = v === drv ? (v.steer || 0) * (0.5 - 0.32 * G.clamp(Math.abs(v.v) / v.P.max, 0, 1)) : 0;
+      if (v.m.tailMat) v.m.tailMat.color.setHex(v === drv && v.brkIn ? 0xff3a2a : lastNight > 0.3 ? 0xb51d17 : 0x7d1411);
+      if (v.m.animate && Math.hypot(v.x - player.x, v.z - player.z) < 90) v.m.animate(dt, v.v);
     }
     poseRider(dt);
     const ph3 = player.p.look3;

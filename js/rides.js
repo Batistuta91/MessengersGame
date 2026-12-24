@@ -46,6 +46,7 @@
     m.castShadow = m.receiveShadow = true;
     return m;
   };
+  G.RIDE_KIT = { fuse, rod, mesh, box, cyl, sph, shiny };
   const CH = '#c9ced3', DK = '#1b1c1f', RB = '#121314';
 
   // ידי הרוכב — מוצגות רק במצלמת גוף ראשון (אז הדמות עצמה מוסתרת)
