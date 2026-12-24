@@ -74,6 +74,10 @@
   // עוצרים רק אם כבר עבדנו יותר מכמה אלפיות שנייה ברצף
   let sliceT = 0;
   const breathe = async (force) => { if (force || performance.now() - sliceT > 6) { await pause(); sliceT = performance.now(); } };
+  // מחכים לתמונה הבאה (או 60 אלפיות שנייה, כשהלשונית ברקע)
+  const nextFrame = () => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => { clearTimeout(t); setTimeout(r, 0); }); });
+  // מפתח מספרי אחד לנקודה (17 סיביות לציר) — מהיר בהרבה ממחרוזת
+  const pkey = (p, i, k) => ((Math.round(p.getX(i) * k) + 65536) * 131072 + Math.round(p.getY(i) * k) + 65536) * 131072 + Math.round(p.getZ(i) * k) + 65536;
   async function b64(s) {
     const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0, u = new Uint8Array((s.length / 4) * 3 - pad), N = 262144;
     for (let i = 0, o = 0; i < s.length; i += N) {
@@ -218,7 +222,7 @@
     const p = geo.attributes.position, ix = geo.index.array, id = new Map(), up = [], rep = new Int32Array(p.count);
     const find = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
     for (let i = 0; i < p.count; i++) {
-      const k = Math.round(p.getX(i) * 2e4) + ',' + Math.round(p.getY(i) * 2e4) + ',' + Math.round(p.getZ(i) * 2e4);
+      const k = pkey(p, i, 2e4);
       if (!id.has(k)) { id.set(k, up.length); up.push(up.length); }
       rep[i] = id.get(k);
     }
@@ -233,9 +237,9 @@
   function smoothNormals(geo) {
     geo.computeVertexNormals();
     const p = geo.attributes.position, n = geo.attributes.normal, m = new Map();
-    const key = (i) => Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4);
-    for (let i = 0; i < p.count; i++) { const k = key(i), a = m.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); m.set(k, a); }
-    for (let i = 0; i < p.count; i++) { const a = m.get(key(i)), l = Math.hypot(a[0], a[1], a[2]) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
+    const at = new Array(p.count);
+    for (let i = 0; i < p.count; i++) { const k = pkey(p, i, 1e4); let a = m.get(k); if (!a) m.set(k, (a = [0, 0, 0])); a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); at[i] = a; }
+    for (let i = 0; i < p.count; i++) { const a = at[i], l = Math.hypot(a[0], a[1], a[2]) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
   }
   async function prepare(g) {
     await breathe(true);
@@ -697,12 +701,13 @@
     return b;
   }
   // חזית חולצה לבנה: בדגם הוסרה העניבה ונשאר פתח בחזה. משטח מקומר עם פס כפתורים, מוצמד לעצמות של דש החליפה
-  function shirtFront(m, suit) {
+  async function shirtFront(m, suit) {
     const p = suit.attributes.position, si = suit.attributes.skinIndex, sw = suit.attributes.skinWeight, nk = m.RP[IX.neck_01 * 3 + 1], y1 = nk + 0.022, y0 = nk - 0.31, NX = 12, NY = 18, P = [], C = [], SI = [], SW = [], I = [];
     const F = [];
     for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0.02 && Math.abs(p.getX(i)) < 0.14 && p.getY(i) < y1 + 0.05 && p.getY(i) > y0 - 0.05) F.push(i);
     const front = (x, y) => { let z = -1; for (const i of F) if (Math.abs(p.getX(i) - x) < 0.014 && Math.abs(p.getY(i) - y) < 0.016) z = Math.max(z, p.getZ(i)); return z; };
     for (let r = 0; r <= NY; r++) {
+      await breathe();
       const t = r / NY, y = y0 + (y1 - y0) * t, w = 0.012 + 0.053 * sm(0, 0.85, t);
       let zl = -1;
       for (const x of [w, -w, w + 0.012, -w - 0.012]) zl = Math.max(zl, front(x, y));
@@ -811,7 +816,7 @@
     }
     await breathe(true);
     const suit = m.parts.find((p) => /elegantsuit01/.test(p.name) && p.kind === 'cloth');
-    if (opts.shirtFront && suit) add(once(m, 'shirt', () => shirtFront(m, suit.geo)), mat('cloth', U, { color: 0xffffff, vc: true, side: T.DoubleSide }));
+    if (opts.shirtFront && suit) add(await once(m, 'shirt', () => shirtFront(m, suit.geo)), mat('cloth', U, { color: 0xffffff, vc: true, side: T.DoubleSide }));
     await breathe(true);
     // ---------- חלקים שצמודים לעצם אחת ----------
     const hooks = [];
@@ -1245,7 +1250,7 @@
       if (t.userData_up) continue;
       t.userData_up = true;
       G.renderer.initTexture(t);
-      await breathe(true);
+      await nextFrame();
     }
     return rc;
   }

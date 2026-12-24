@@ -215,7 +215,7 @@
       const k = Object.keys(o).filter((n) => o[n]).join();
       return variants[k] || (variants[k] = rtUni(new T.ShaderMaterial(Object.assign({}, post0, { defines: k ? Object.fromEntries(k.split(',').map((n) => [n, '1'])) : {} }))));
     };
-    const pick = () => { const p = camera.isPerspectiveCamera; return variant({ PERSP: p, FX: fx, AOMAP: aoOn, WET: p && mat.uniforms.wet.value > 0.02, EDGE: !p || !G.SMOOTH, AOFULL: !isTouch && (!p || Q.scale > 0.8) }); };
+    const pick = (c) => variant({ PERSP: c.p, FX: c.fx, AOMAP: c.ao, WET: c.p && c.wet, EDGE: !c.p || !G.SMOOTH, AOFULL: !isTouch && (!c.p || c.full) });
     const quad = new T.Mesh(new T.PlaneGeometry(2, 2));
     quad.frustumCulled = false;
     const pscene = new T.Scene();
@@ -225,7 +225,7 @@
     const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
     const pass = (uniforms, fs) => rtUni(new T.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false }));
     const small = (type) => new T.WebGLRenderTarget(1, 1, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, type: type || T.UnsignedByteType });
-    let fx = 0, F = null;
+    let F = null;
     const U0 = post0.uniforms;
     function makeFx() {
       const f = { a: small(HDR), b: small(HDR), r: small(), full: small(), ao: small(), ao2: small() };
@@ -260,15 +260,21 @@
         ' float mn = min(l, min(min(a, b), min(c, e))), mx = max(l, max(max(a, b), max(c, e))); vec3 o = m; if (mx - mn > max(0.035, mx * 0.1)) { vec2 d = vec2(-((a + b) - (c + e)), (a + c) - (b + e)); float r = max((a + b + c + e) * 0.03125, 0.0078); d = clamp(d / (min(abs(d.x), abs(d.y)) + r), -8.0, 8.0) * px;' +
         ' vec3 A = 0.5 * (texture2D(t, vUv + d * (1.0 / 3.0 - 0.5)).rgb + texture2D(t, vUv + d * (2.0 / 3.0 - 0.5)).rgb), B = A * 0.5 + 0.25 * (texture2D(t, vUv - d * 0.5).rgb + texture2D(t, vUv + d * 0.5).rgb); float lb = L(B); o = lb < mn || lb > mx ? A : B; }' +
         ' o += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; gl_FragColor = vec4(o, 1.0); }');
+      U0.tBloom.value = f.a.texture;
+      U0.tRays.value = f.r.texture;
+      U0.tAO.value = f.ao2.texture;
+      f.blur.uniforms.t.value = f.rays.uniforms.t.value = f.a.texture;
+      f.aoB.uniforms.t.value = f.ao.texture;
       return f;
     }
-    let W0 = 1, H0 = 1, aoOn = 0;
+    let W0 = 1, H0 = 1;
     function sizeFx() {
       if (!F) return;
       const w = Math.max(1, W0 >> 2), h = Math.max(1, H0 >> 2);
       F.a.setSize(w, h);
       F.b.setSize(w, h);
       F.r.setSize(w, h);
+      const aoOn = cur && cur.ao;
       F.ao.setSize(aoOn ? Math.ceil(W0 / 2) : 1, aoOn ? Math.ceil(H0 / 2) : 1);
       F.ao2.setSize(F.ao.width, F.ao.height);
       F.full.setSize(W0, H0);
@@ -281,14 +287,67 @@
       renderer.setRenderTarget(target);
       renderer.render(pscene, pcam);
     };
+    // ---------- הכנה מראש ----------
+    // שיידר של עיבוד תמונה שנבנה ברגע הצורך עוצר את כרטיס המסך לשליש שנייה (שינוי איכות, שמש, גשם, מעבר מצלמה).
+    // לכן בונים אותו ברקע, ועד שהוא מוכן ממשיכים עם הצירוף הקודם. warm מחזיר true כשאפשר להשתמש
+    let warms = 0;
+    const warm = (m, target) => {
+      const k = target ? 't' + target.texture.type : 'c', st = m.userData.warm || (m.userData.warm = {});
+      if (st[k] === undefined) {
+        if (warms) return false; // אחד לכל תמונה
+        warms++;
+        st[k] = 1;
+        const L = (renderer.warming = []);
+        run(m, target);
+        renderer.warming = null;
+        if (!L.length) st[k] = 2;
+        else Promise.all(L).then(() => { st[k] = 2; }, () => { st[k] = 2; });
+      }
+      return st[k] === 2;
+    };
+    const fxPass = () => [[F.bright, F.a], [F.blur, F.b], [F.aa, null]], aoPass = () => [[F.aoP, F.ao], [F.aoB, F.ao2]];
+    const need = (c) => [[pick(c), c.fx ? F.full : null]].concat(c.fx ? fxPass() : [], c.ao ? aoPass() : []);
+    const ready = (c) => need(c).every((q) => warm(q[0], q[1]));
+    const conf = (q, p, wet) => { const f = q.fx && !isTouch && G.SMOOTH ? 1 : 0; return { p, fx: f, ao: f && q.ao ? 1 : 0, wet: !!(wet && f && p), full: q.scale > 0.8 }; };
+    const keyOf = (c) => [c.p, c.fx, c.ao, c.wet, c.full].join();
+    let cur = null, curK = '', prep = null;
+    const setCur = (c) => {
+      const ao = cur && cur.ao;
+      cur = c;
+      curK = keyOf(c);
+      if (c.ao !== ao) sizeFx();
+    };
     const sunP = new T.Vector3();
     return {
       mat,
+      // מכינים ברקע, אחד לכל קריאה, את מה שהמשחק עוד יצטרך. all=false: רק מה שנחוץ לרגע שבו לוחצים ״שחקו״
+      // (נקרא לפני הציור עצמו, שמצייר מעל הכול)
+      get waiting() { return !prep || (prep.length > 0 && prep[0][1]); },
+      prepare(all) {
+        warms = 0;
+        if (!cur) return;
+        if (!prep) {
+          const P = G.PERF_LEVELS, at = P.indexOf(Q), near = P.slice().sort((a, b) => Math.abs(P.indexOf(a) - at) - Math.abs(P.indexOf(b) - at));
+          const L = [conf(Q, true, false), 'rays'];
+          for (const q of near) L.push(conf(q, true, false));
+          for (const q of near) L.push(conf(q, false, false));
+          if (G.STREET) for (const q of near) if (q.wet) L.push(conf(q, true, true));
+          prep = L.map((c, i) => [c, i < 2]);
+        }
+        while (prep.length && (all || prep[0][1])) {
+          const c = prep[0][0];
+          if (c !== 'rays' && c.fx && !F) F = makeFx();
+          const L = c === 'rays' ? (F ? [[F.rays, F.r]] : []) : need(c);
+          for (const q of L) {
+            warm(q[0], q[1]);
+            if (warms) return;
+          }
+          prep.shift();
+        }
+      },
       // on: שלבי הזוהר וההחלקה (רק במראה החלק)
       setFx(on, q) {
-        fx = on && G.SMOOTH ? 1 : 0;
-        aoOn = fx && q.ao ? 1 : 0;
-        if (fx && !F) F = makeFx();
+        if (on && G.SMOOTH && !F) F = makeFx();
         sizeFx();
       },
       setSize(w, h) {
@@ -300,9 +359,12 @@
       },
       render() {
         const U = mat.uniforms;
+        const wetV = Q.wet && G.STREET ? G.STREET.U.uWet.value : 0, want = conf(Q, !!camera.isPerspectiveCamera, wetV > 0.02);
+        if (!cur || !renderer.isGPU || (keyOf(want) !== curK && ready(want))) setCur(want);
+        const fx = cur.fx, aoOn = cur.ao;
         U.fxOn.value = fx;
         U.aoOn.value = aoOn;
-        U.wet.value = fx && Q.wet && G.STREET ? G.STREET.U.uWet.value : 0;
+        U.wet.value = fx ? wetV : 0;
         if (camera.isPerspectiveCamera) U.pj.value.set(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect, Math.tan((camera.fov * Math.PI) / 360));
         else U.pj.value.set((camera.right - camera.left) / 2, (camera.top - camera.bottom) / 2);
         U.camM4.value.copy(camera.matrixWorld);
@@ -312,7 +374,7 @@
         renderer.setRenderTarget(rt);
         renderer.render(scene, camera);
         if (!fx) {
-          quad.material = pick();
+          quad.material = pick(cur);
           quad.material.sync();
           renderer.setRenderTarget(null);
           renderer.render(pscene, pcam);
@@ -333,6 +395,7 @@
           sunP.copy(sv).multiplyScalar(500).add(camP.position).project(camP);
           if (sunP.z < 1 && Math.abs(sunP.x) < 1.7 && Math.abs(sunP.y) < 1.7) k = (0.1 + 0.42 * Math.pow(1 - G.clamp(sv.y, 0, 1), 2)) * (1 - SKY.over() / 0.3) * (1 - G.clamp((Math.max(Math.abs(sunP.x), Math.abs(sunP.y)) - 1) / 0.7, 0, 1));
         }
+        if (k > 0.01 && renderer.isGPU && !warm(F.rays, F.r)) k = 0;
         if (k > 0.01) {
           F.rays.uniforms.t.value = F.a.texture;
           F.rays.uniforms.s.value.set(sunP.x * 0.5 + 0.5, sunP.y * 0.5 + 0.5);
@@ -349,7 +412,7 @@
         }
         U.tBloom.value = F.a.texture;
         U.tRays.value = F.r.texture;
-        run(pick(), F.full);
+        run(pick(cur), F.full);
         run(F.aa, null);
       },
     };
@@ -398,7 +461,8 @@
       z = sortV.distanceTo(camera.position) - s.radius * 0.7;
     }
     o.userData.sN = sortN;
-    return (o.userData.sZ = z);
+    // מספר שלם (פחות משני סנטימטרים): מיון אלפי זוגות בלי הקצאות זיכרון
+    return (o.userData.sZ = (z * 64) | 0);
   };
   renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || depthOf(a) - depthOf(b) || a.id - b.id);
   // ---------- רמת איכות ----------
@@ -409,7 +473,7 @@
     if (W.setQuality) W.setQuality(q);
     if (CROWD) CROWD.setScale(q.crowd);
     resize();
-  }, G.gpuStartLevel(document.createElement('canvas').getContext('webgl')));
+  }, G.gpuStartLevel(document.createElement('canvas').getContext('webgl'), isTouch));
   const fpsBox = document.createElement('div');
   fpsBox.id = 'fps';
   document.body.appendChild(fpsBox);
@@ -423,6 +487,8 @@
     fpsBox.style.display = S.settings.fps ? 'block' : 'none';
     fpsN = fpsT = fpsMax = 0;
   }
+  let jumpC = null, jumpN = 0;
+  const jumpP = new T.Vector3();
   function renderFrame() {
     if (!renderer.ready) return;
     // תמונה חדשה: המנוע מעדכן אורות וצללים פעם אחת בכל תמונה
@@ -430,6 +496,15 @@
     frameNo++;
     sortN = frameNo;
     if (frameNo % Q.shadowEvery === 0 || frameNo < 5) sun.shadow.needsUpdate = true;
+    // קפיצה של המצלמה (תחילת משחק, מעבר מקום): הכול מופיע מיד. בתנועה רגילה עצמים חדשים נוצרים בתקציב קטן
+    const cp = camera.position;
+    if (camera !== jumpC || cp.distanceToSquared(jumpP) > 900) jumpN = 3;
+    jumpC = camera;
+    jumpP.copy(cp);
+    renderer.makeLimit = jumpN-- > 0 || mode === 'title' ? Infinity : 6;
+    renderer.makeSpent = 0;
+    if (post && S.settings.shadows && frameNo > 2) post.prepare(renderer.buildLimit < 1e9 && (mode === 'title' ? frameNo % 4 === 0 : renderer.isGPU && frameNo % 20 === 0));
+    G.updateScene(scene);
     if (S.settings.shadows) renderMirrors();
     if (post && S.settings.shadows) post.render();
     else renderer.render(scene, camera);
@@ -2638,7 +2713,7 @@
   // הכפתור נפתח כשכרטיס המסך סיים להכין את מה שנראה (ולכל היותר אחרי 25 שניות)
   let bootMax = 1, bootPct = 0;
   const bootT = performance.now(), bootReady = () => {
-    if ((!renderer.ready || frameNo < 3 || renderer.pending > 0) && performance.now() - bootT < 25000) {
+    if ((!renderer.ready || frameNo < 3 || renderer.pending > 0 || (post && S.settings.shadows && post.waiting)) && performance.now() - bootT < 25000) {
       // כמה מהשיידרים כבר מוכנים — האחוז רק עולה
       const left = renderer.pending || 0;
       bootMax = Math.max(bootMax, left);
@@ -2647,6 +2722,8 @@
       return setTimeout(bootReady, 120);
     }
     renderer.buildLimit = 7; // אלפיות שנייה לפריים (js/engine.js)
+    // המפה הקטנה מצוירת כבר במסך הפתיחה, ולא בלחיצה על ״שחקו״
+    if (mode === 'title') drawMinimap();
     $('btn-play').disabled = false;
     $('btn-play').textContent = saved ? 'המשך מהשמירה' : 'שחקו';
   };
@@ -2766,20 +2843,15 @@
   const MPX = W.drawMap ? (BIGMAP ? 1.2 : Math.min(1.2, 4096 / (2 * MEXT))) : 3;
   let mmCx = 0, mmCz = 0;
   let MVIEW = 52;
-  let mmStatic = null, mmScale = 1;
+  let mmStatic = null, mmJob = null, mmScale = 1;
   function buildMinimapStatic() {
     if (W.drawMap) {
       const c = document.createElement('canvas');
       c.width = c.height = Math.round(2 * (BIGMAP ? RG : MEXT) * MPX);
-      const g2 = c.getContext('2d');
-      if (BIGMAP) {
-        mmCx = drv ? drv.x : player.x;
-        mmCz = drv ? drv.z : player.z;
-        g2.translate(-(mmCx - RG + MEXT) * MPX, -(mmCz - RG + MEXT) * MPX);
-      }
-      W.drawMap(g2, MPX, MEXT, BIGMAP ? { x1: mmCx - RG - 20, z1: mmCz - RG - 20, x2: mmCx + RG + 20, z2: mmCz + RG + 20 } : null);
-      mmStatic = c;
+      const g2 = c.getContext('2d'), cx = drv ? drv.x : player.x, cz = drv ? drv.z : player.z;
+      if (BIGMAP) g2.translate(-(cx - RG + MEXT) * MPX, -(cz - RG + MEXT) * MPX);
       W.mapDirty = false;
+      mmJob = { c, cx, cz, it: W.mapSteps(g2, MPX, MEXT, BIGMAP ? { x1: cx - RG - 20, z1: cz - RG - 20, x2: cx + RG + 20, z2: cz + RG + 20 } : null) };
       return;
     }
     const c = document.createElement('canvas');
@@ -2835,7 +2907,21 @@
     }
   }
   function drawMinimap() {
-    if (!mmStatic || W.mapDirty || (BIGMAP && Math.hypot((drv ? drv.x : player.x) - mmCx, (drv ? drv.z : player.z) - mmCz) > 380)) buildMinimapStatic();
+    const mx = drv ? drv.x : player.x, mz = drv ? drv.z : player.z, off = BIGMAP && mmStatic ? Math.hypot(mx - mmCx, mz - mmCz) : 0, now = !mmStatic || off > 520;
+    if (now && mmJob && Math.hypot(mx - mmJob.cx, mz - mmJob.cz) > 200) mmJob = null;
+    if (!mmJob && (!mmStatic || W.mapDirty || off > 330)) buildMinimapStatic();
+    if (mmJob) {
+      // המפה החדשה מצוירת בצד, כשתי אלפיות שנייה בכל פעם; מיד — רק כשאין מה להציג
+      const t = performance.now();
+      let end = false;
+      while (!end && (now || performance.now() - t < 2)) end = mmJob.it.next().done;
+      if (end) {
+        mmStatic = mmJob.c;
+        mmCx = mmJob.cx;
+        mmCz = mmJob.cz;
+        mmJob = null;
+      }
+    }
     const C = MM / 2, R = C - 2;
     if (W.city) MVIEW = G.lerp(MVIEW, drv ? (drv.type === 'bike' ? 110 : 170) : 95, 0.08);
     mmScale = R / MVIEW;

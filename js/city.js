@@ -1259,6 +1259,23 @@
       im.userData.bs = s;
       im.frustumCulled = true;
     }
+    // כדור שמקיף אריח שלם: אריח מאחורי המצלמה (או מחוץ למפת הצל) נפסל בבדיקה אחת במקום לבדוק כל עצם (js/engine.js)
+    function cullGroup(g) {
+      const s = new T.Sphere(), b = new T.Sphere(), U = g.userData;
+      s.makeEmpty();
+      U.cull = null;
+      for (const o of g.children) {
+        if (!o.isMesh || !o.frustumCulled || o.children.length) return;
+        if (o.userData.bs) b.copy(o.userData.bs);
+        else {
+          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          b.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+        }
+        s.union(b);
+      }
+      U.cull = s;
+      U.cullN = g.children.length;
+    }
     // אוסף מופעים (עצים, פנסים...) לאריח אחד
     function inst(grp, geo, mat, n, fill, cast) {
       if (!n) return null;
@@ -2655,6 +2672,9 @@
       shopMesh(t, o.sign, m.signs, true);
       const g = shopMesh(t, o.ground, m.ground, true);
       if (g) g.renderOrder = 4.5; // מעל האספלט
+      if (!t.grp) return;
+      t.grp.updateMatrixWorld(true);
+      cullGroup(t.grp);
     }
 
     // ================= מרפסות, כניסות ומספרי בתים =================
@@ -2859,6 +2879,8 @@
         }
         t.far.visible = !t.grp;
         scene.add(t.far);
+        t.far.updateMatrixWorld(true);
+        cullGroup(t.far);
         return;
       }
       const mk = () => ({ p: [], n: [], u: [], c: [] });
@@ -2881,6 +2903,8 @@
       }
       t.far.visible = !t.grp;
       scene.add(t.far);
+      t.far.updateMatrixWorld(true);
+      cullGroup(t.far);
     }
     function dropFar(t) {
       scene.remove(t.far);
@@ -2915,6 +2939,8 @@
         o.matrixAutoUpdate = false;
       });
       scene.add(t.grp);
+      t.grp.updateMatrixWorld(true);
+      cullGroup(t.grp);
       if (t.far) t.far.visible = false;
       for (const m of t.bmeshes) W.buildings.push(m);
     }
@@ -3019,7 +3045,12 @@
 
     // ================= מפה ושמות מקומות =================
     // box (לא חובה): מציירים רק מה שבתוך התחום — למפה אזורית בעיר גדולה
+    // mapSteps מצייר בפרוסות (כל next() = עד 60 רחובות או בניינים), כדי שעדכון המפה בנהיגה לא יעצור את המשחק
     W.drawMap = function (g, S, E, box) {
+      for (const _ of W.mapSteps(g, S, E, box));
+    };
+    W.mapSteps = function* (g, S, E, box) {
+      let n = 0;
       const inBox = (x1, z1, x2, z2) => !box || !(x2 < box.x1 || x1 > box.x2 || z2 < box.z1 || z1 > box.z2);
       const polyIn = (p) => {
         if (!box) return true;
@@ -3051,6 +3082,7 @@
       };
       for (const a of areaPolys) {
         const st = AREA_STYLE[a.k];
+        if (++n % 60 === 0) yield n;
         if (st && polyIn(a.p)) poly(a.p, st[0]);
       }
       g.lineCap = 'round';
@@ -3058,6 +3090,7 @@
       for (const pass of ['walk', 'road']) {
         for (const r of roads) {
           if (pass === 'walk' && r.cls === 'path') continue;
+          if (++n % 60 === 0) yield n;
           if (!roadIn(r)) continue;
           g.strokeStyle = pass === 'walk' ? '#c9c1b2' : r.cls === 'major' ? '#f2f2f2' : r.cls === 'path' ? '#d8cdb5' : '#e2e2e2';
           g.lineWidth = (pass === 'walk' ? r.w + 5 : r.w) * S;
@@ -3067,7 +3100,10 @@
           g.stroke();
         }
       }
-      for (const b of B) if (inBox(b.minx, b.minz, b.maxx, b.maxz)) poly(b.p, b.office ? '#9fb1c2' : '#c9b99d', 'rgba(60,50,40,0.5)');
+      for (const b of B) {
+        if (++n % 240 === 0) yield n;
+        if (inBox(b.minx, b.minz, b.maxx, b.maxz)) poly(b.p, b.office ? '#9fb1c2' : '#c9b99d', 'rgba(60,50,40,0.5)');
+      }
       poly(chB.p, '#3b6fd8', '#ffd23f');
     };
     // סוג השטח בנקודה (פארק, מגרש משחקים, בית ספר...) — לקולות העיר
