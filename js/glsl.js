@@ -179,7 +179,15 @@
   }
   // טקסטורה שצוירה על ידי המשחק (RenderTarget): השורה הראשונה היא העליונה
   const isRT = (t) => t && (t.isRenderTargetTexture || t.isDepthTexture);
+  // רעש חלק: דגימה אחת מטקסטורת מספרים אקראיים, במקום ארבעה חישובי סינוס לכל שכבה
+  const NZ = 256, nz = new Uint8Array(NZ * NZ);
+  { let q = 12345; for (let i = 0; i < nz.length; i++) nz[i] = (q = (q * 1103515245 + 12345) & 0x7fffffff) >> 16; }
+  const nzTex = new T.DataTexture(nz, NZ, NZ, T.RedFormat);
+  nzTex.wrapS = nzTex.wrapT = T.RepeatWrapping;
+  nzTex.magFilter = nzTex.minFilter = T.LinearFilter;
+  nzTex.needsUpdate = true;
   const FN = {
+    vn: (p) => { const q = p.toVar(), i = q.floor().toVar(), f = q.sub(i).toVar(); return N.texture(nzTex, i.add(f.mul(f).mul(N.float(3).sub(f.mul(2)))).add(0.5).div(NZ)).level(0).x; },
     texture2D: (t, uv) => N.texture(t, isRT(t.value) || t.holder && t.holder.rt ? N.vec2(uv.x, uv.y.oneMinus()) : uv),
     texture2DGradEXT: (t, uv, dx, dy) => N.texture(t, uv).grad(dx, dy),
     inverseTransformDirection: invDir,
@@ -517,6 +525,7 @@
       this.fog = false;
       for (const k in rest) if (k in this) this[k] = rest[k];
       this.uniforms = uniforms || {};
+      const defs = this.defines || (this.defines = (p && p.defines) || {});
       this._vs = vertexShader;
       this._fs = fragmentShader;
       const me = this;
@@ -533,7 +542,7 @@
       const go = (src, extra, out, type) => N.Fn(() => {
         const v = N[type](0).toVar();
         extra[out] = () => v;
-        try { runner(X(progOf(src, {}), extra)).main(); } catch (e) { report(e, 'ShaderMaterial', src); }
+        try { runner(X(progOf(src, defs), extra)).main(); } catch (e) { report(e, 'ShaderMaterial', src); }
         return v;
       })();
       this.vertexNode = go(vertexShader, { position: () => N.positionGeometry, normal: () => N.normalGeometry, uv: () => N.attribute('uv', 'vec2') }, 'gl_Position', 'vec4');

@@ -57,7 +57,7 @@
     // צבע מעל 1 בחצי מהזיכרון: 11 סיביות לערוץ, בלי אלפא
     const slim = HDR === T.HalfFloatType && !/[?&]gl=1/.test(location.search) && !!navigator.gpu;
     const rt = new T.WebGLRenderTarget(1, 1, { minFilter: flt, magFilter: flt, depthTexture: depthTex, depthBuffer: true, type: slim ? T.UnsignedInt101111Type : HDR, format: slim ? T.RGBFormat : T.RGBAFormat });
-    const mat = new T.ShaderMaterial({
+    const post0 = {
       uniforms: {
         tColor: { value: rt.texture }, tDepth: { value: depthTex }, res: { value: new T.Vector2(1, 1) },
         cnear: { value: 1 }, cfar: { value: 100 }, persp: { value: 0 }, night: { value: 0 }, uSmooth: { value: G.SMOOTH ? 1 : 0 },
@@ -78,7 +78,7 @@
           return persp > 0.5 ? (cnear * cfar) / (cfar - d * (cfar - cnear)) : cnear + d * (cfar - cnear);
         }
         float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
+        #ifdef WET
         // כביש רטוב: העיר שטוחה, אז כל פיקסל בגובה הקרקע משקף את מה שכבר צויר על המסך
         vec3 wetRoad(vec3 c, float z){
           vec3 v = vec3((vUv * 2.0 - 1.0) * pj * z, -z), w = (camM4 * vec4(v, 1.0)).xyz;
@@ -106,10 +106,12 @@
           float gr = smoothstep(1.02, 1.25, c.g / (max(c.r, c.b) + 0.004));
           return mix(c, hit, ok * fr * wet * (1.0 - 0.9 * gr) * (1.0 - smoothstep(55.0, 90.0, z)));
         }
+        #endif
         void main(){
           vec2 px = 1.0 / res;
           vec3 c = texture2D(tColor, vUv).rgb;
           // מראה חלק, מבט מלמעלה: טשטוש ״מיניאטורה״ בחלק העליון והתחתון של המסך
+          #ifndef PERSP
           if (uSmooth > 0.5 && persp < 0.5) {
             float tb = smoothstep(0.2, 0.5, abs(vUv.y - 0.5)) * 3.5;
             if (tb > 0.05) {
@@ -121,7 +123,10 @@
               c = acc / 13.0;
             }
           }
-          float zc = Z(vUv), zn = Z(vUv + vec2(0.0, px.y)), zs = Z(vUv - vec2(0.0, px.y)), ze = Z(vUv + vec2(px.x, 0.0)), zw = Z(vUv - vec2(px.x, 0.0));
+          #endif
+          float zc = Z(vUv);
+          #ifdef EDGE
+          float zn = Z(vUv + vec2(0.0, px.y)), zs = Z(vUv - vec2(0.0, px.y)), ze = Z(vUv + vec2(px.x, 0.0)), zw = Z(vUv - vec2(px.x, 0.0));
           float edge;
           if (persp > 0.5) {
             // בפרספקטיבה 1/z לינארי על משטחים — קו מתאר רק בשפת עצם קרוב
@@ -132,11 +137,15 @@
             edge = smoothstep(0.25, 0.9, zn + zs + ze + zw - 4.0 * zc);
           }
           c *= 1.0 - mix(0.5, 0.12, uSmooth) * edge;
-          if (wet > 0.02 && persp > 0.5) c = wetRoad(c, zc);
+          #endif
+          #ifdef WET
+          c = wetRoad(c, zc);
+          #endif
           // צל רך בפינות (AO): הפיקסל ״עמוק״ יותר מהממוצע של שני שכנים נגדיים = פינה/מגע עם הקרקע.
           // ממוצע הרמוני בפרספקטיבה (1/z לינארי על משטח) — משטח שטוח לא מוחשך
           float ao = 0.0;
-          if (aoOn > 0.5) {
+          #ifdef AOMAP
+          {
             // הגדלה לפי עומק: לוקחים רק דגימות מאותו משטח — בלי הילות בשפות
             vec2 h = res * 0.5, f = vUv * h - 0.5, i0 = floor(f), k = f - i0; float ws = 1e-4;
             for (int i = 0; i < 4; i++) {
@@ -145,12 +154,16 @@
               ao += texture2D(tAO, uv).r * w; ws += w;
             }
             ao = 1.0 - ao / ws;
-          } else {
+          }
+          #else
+          {
           float rad = persp > 0.5 ? clamp(48.0 / zc, 2.0, 11.0) : 7.0;
           for (int i = 0; i < 4; i++) {
             float a = float(i) * 0.785398 + 0.3;
             for (int k = 1; k <= 2; k++) {
-              if (k == 2 && aoQ < 0.5) break;
+              #ifndef AOFULL
+              if (k == 2) break;
+              #endif
               // היסט בפיקסלים שלמים — שתי הדגימות סימטריות בדיוק, אחרת גם משטח שטוח מוחשך
               vec2 o = floor(vec2(cos(a), sin(a)) * rad * float(k) * 0.6 + 0.5) * px;
               float za = Z(vUv + o), zb = Z(vUv - o);
@@ -159,21 +172,28 @@
               ao += smoothstep(0.08, 0.5, d) * (1.0 - smoothstep(0.7, 1.4, d));
             }
           }
-          ao /= aoQ > 0.5 ? 8.0 : 4.0;
+          #ifdef AOFULL
+          ao /= 8.0;
+          #else
+          ao /= 4.0;
+          #endif
           ao *= 0.42;
           if (persp > 0.5) ao *= 1.0 - smoothstep(50.0, 110.0, zc);
           }
+          #endif
           // הצל פוגע באור הסביבה, כמעט לא במשטח שהשמש מאירה ישירות
           c *= 1.0 - ao * mix(1.0, 0.55, smoothstep(0.35, 0.95, dot(c, vec3(0.299, 0.587, 0.114))));
           vec3 b = vec3(0.0);
-          if (fxOn > 0.5) {
+          #ifdef FX
             c += texture2D(tBloom, vUv).rgb * (0.10 + 0.42 * night);
             c += rayC * texture2D(tRays, vUv).r;
-          } else for (int i = 0; i < 8; i++) {
+          #else
+          for (int i = 0; i < 8; i++) {
             float a = float(i) * 0.7853981;
             vec3 s = texture2D(tColor, vUv + vec2(cos(a), sin(a)) * px * 2.5).rgb;
             b += max(s - vec3(0.72), vec3(0.0));
           }
+          #endif
           c += b * (0.05 + 0.16 * night);
           // תיקון צבע: חשיפה ואיזון לפי השעה, כתף רכה לאורות, ומעט ניגודיות — בלי לשנות את הלבן
           c *= grade.x * warm;
@@ -187,10 +207,16 @@
           gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
         }`,
       depthTest: false, depthWrite: false,
-    });
+    };
     const rtUni = (m) => { for (const k in m.uniforms) if (/^(t[A-Z]?\w*|d)$/.test(k) && k !== 'th') m.uniforms[k].rt = true; return m; };
-    rtUni(mat);
-    const quad = new T.Mesh(new T.PlaneGeometry(2, 2), mat);
+    // גרסה נפרדת לכל צירוף של אפקטים: כרטיס המסך מריץ רק את מה שבאמת דולק
+    const variants = {}, mat = post0;
+    const variant = (o) => {
+      const k = Object.keys(o).filter((n) => o[n]).join();
+      return variants[k] || (variants[k] = rtUni(new T.ShaderMaterial(Object.assign({}, post0, { defines: k ? Object.fromEntries(k.split(',').map((n) => [n, '1'])) : {} }))));
+    };
+    const pick = () => { const p = camera.isPerspectiveCamera; return variant({ PERSP: p, FX: fx, AOMAP: aoOn, WET: p && mat.uniforms.wet.value > 0.02, EDGE: !p || !G.SMOOTH, AOFULL: !isTouch && (!p || Q.scale > 0.8) }); };
+    const quad = new T.Mesh(new T.PlaneGeometry(2, 2));
     quad.frustumCulled = false;
     const pscene = new T.Scene();
     pscene.add(quad);
@@ -200,7 +226,7 @@
     const pass = (uniforms, fs) => rtUni(new T.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false }));
     const small = (type) => new T.WebGLRenderTarget(1, 1, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, type: type || T.UnsignedByteType });
     let fx = 0, F = null;
-    const U0 = mat.uniforms;
+    const U0 = post0.uniforms;
     function makeFx() {
       const f = { a: small(HDR), b: small(HDR), r: small(), full: small(), ao: small(), ao2: small() };
       // צל סביבה: מיקום ונורמל משוחזרים מהעומק, 10 דגימות בספירלה; סיבוב קבוע של 4×4 שהטשטוש מבטל בדיוק
@@ -280,14 +306,14 @@
         if (camera.isPerspectiveCamera) U.pj.value.set(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect, Math.tan((camera.fov * Math.PI) / 360));
         else U.pj.value.set((camera.right - camera.left) / 2, (camera.top - camera.bottom) / 2);
         U.camM4.value.copy(camera.matrixWorld);
-        if (!fx) quad.material = mat;
         mat.uniforms.cnear.value = camera.near;
         mat.uniforms.cfar.value = camera.far;
         mat.uniforms.persp.value = camera.isPerspectiveCamera ? 1 : 0;
         renderer.setRenderTarget(rt);
         renderer.render(scene, camera);
         if (!fx) {
-          mat.sync();
+          quad.material = pick();
+          quad.material.sync();
           renderer.setRenderTarget(null);
           renderer.render(pscene, pcam);
           return;
@@ -323,7 +349,7 @@
         }
         U.tBloom.value = F.a.texture;
         U.tRays.value = F.r.texture;
-        run(mat, F.full);
+        run(pick(), F.full);
         run(F.aa, null);
       },
     };
