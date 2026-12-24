@@ -540,6 +540,8 @@
           c.t = rnd() * (line.length && k < 15 ? Math.max(1, e.stops[0].t - 12) : e.len);
           c.v = e.speed * 0.6;
           place(c, true);
+          // שני אוטובוסים צמודים נתקעים זה בזה בכיכרות
+          if (c.bus && k < 30 && cars.some((o) => o !== c && o.bus && o.e && Math.hypot(o.x - c.x, o.z - c.z) < 130)) continue;
           // לא מציבים רכב על רכב אחר
           if (cars.some((o) => o !== c && o.e && Math.hypot(o.x - c.x, o.z - c.z) < (o.len + c.len) / 2 + 3)) continue;
           c.nx = nextEdge(c);
@@ -567,7 +569,7 @@
       // אוטובוס: בלי פניות חדות, ומעדיף רחובות ראשיים
       if (c.bus) {
         const wide = opts.filter((o) => Math.abs(bend(e, o)) < 1.9), main = wide.filter((o) => o.speed > 9 || o.ring), st = main.filter((o) => o.stops);
-        if (st.length && !e.ring && rnd() < 0.6) return st[0];
+        if (st.length && !e.ring && rnd() < 0.35) return st[0];
         if (main.length) opts = main;
         else if (wide.length) opts = wide;
       }
