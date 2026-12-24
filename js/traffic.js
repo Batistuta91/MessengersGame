@@ -287,8 +287,10 @@
         const im = new T.InstancedMesh(geo, G.VEH.trafficMat ? G.VEH.trafficMat() : G.VEH.instMat(), list.length);
         im.castShadow = true;
         im.frustumCulled = false;
+        im.userData.cars = list;
         list.forEach((c, n) => {
           c.im = im;
+          c.sg = 0;
           c.idx = n;
           c.sig = sig;
           im.setColorAt(n, col.set(c.tint));
@@ -917,14 +919,29 @@
         q4.setFromAxisAngle(UP, c.h);
         p3.set(c.x, 0, c.z);
         m4.compose(p3, q4, s3);
-        c.im.setMatrixAt(c.idx, m4);
+        if (!c.sig) c.im.setMatrixAt(c.idx, m4);
         if (c.sig) {
           c.roll = (c.roll + step / c.info.wr) % (Math.PI * 2);
           const l2 = c.e.len - c.t, b2 = c.nx ? bend(c.e, c.nx) : 0, b1 = c.pe && c.t < c.turnD ? bend(c.pe, c.e) : 0, b = Math.abs(b1) > 0.6 ? b1 : l2 < 28 && Math.abs(b2) > 0.6 ? b2 : c.ghost > 0 ? c.side : 0;
-          c.sig.setXYZW(c.idx, c.brk, b ? Math.sign(b) : 0, c.roll, c.steer);
+          c.sg = b ? Math.sign(b) : 0;
         }
         if (pools.visible) setLights(c, on);
         if (c.v > 2 && Math.hypot(c.x - px, c.z - pz) < 45) nearby++;
+      }
+      // רק רכבים שיכולים להופיע בתמונה (או להטיל בה צל) נשלחים לכרטיס המסך
+      for (const im of IMS) {
+        const list = im.userData.cars;
+        if (!list || !list[0].sig) continue;
+        let k = 0;
+        for (const c of list) {
+          const rx = c.x - px, rz = c.z - pz, D = Math.hypot(rx, rz);
+          if (D > 270 || (D > 70 && ctx.vx !== undefined && rx * ctx.vx + rz * ctx.vz < D * 0.4)) continue;
+          im.setMatrixAt(k, m4.compose(p3.set(c.x, 0, c.z), q4.setFromAxisAngle(UP, c.h), s3));
+          im.setColorAt(k, col.set(c.tint));
+          c.sig.setXYZW(k++, c.brk, c.sg, c.roll, c.steer);
+        }
+        im.count = k;
+        im.instanceColor.needsUpdate = true;
       }
       for (const im of IMS) im.instanceMatrix.needsUpdate = true;
       for (const s of SIGS) s.needsUpdate = true;

@@ -758,7 +758,7 @@
       o.bindMode = 'detached';
       o.bind(sk, new T.Matrix4());
       o.matrixAutoUpdate = false;
-      o.castShadow = !!shadow;
+      o.castShadow = !!shadow && !/^rc(hair|eye)/.test(mt.customProgramCacheKey());
       o.receiveShadow = true;
       root.add(o);
       meshes.push(o);

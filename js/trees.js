@@ -247,7 +247,34 @@
   const geo = (k) => cache[k] || (cache[k] = SPEC[k] ? SPEC[k]() : bush(k.slice(4)));
 
   let mat = null;
+  // גרסה דלילה: שליש מכרטיסי העלים, גדולים יותר, ובלי ענפים — לצל ולעצים רחוקים
+  const liteC = {};
+  function lite(k) {
+    if (liteC[k]) return liteC[k];
+    const g = geo(k), A = g.attributes, pal = /^palm/.test(k), out = {}, take = [];
+    let q = 0;
+    const n = A.position.count, trunk = pal ? 4 * 8 * 6 : 3 * 7 * 6;
+    for (let i = 0; i < n; ) {
+      if (A.aPaint.getX(i) < 0.5) { if (i < trunk) take.push([i, 0]); i += 1; continue; }
+      if (pal || q % 3 === 0) for (let j = 0; j < 6; j++) take.push([i + j, pal ? 0 : i]);
+      q++;
+      i += 6;
+    }
+    for (const a in A) out[a] = [];
+    for (const [i, base] of take) {
+      for (const a in A) for (let c = 0; c < A[a].itemSize; c++) out[a].push(A[a].getComponent(i, c));
+      if (base) for (let c = 0; c < 3; c++) {
+        const m = (A.position.getComponent(base, c) + A.position.getComponent(base + 2, c)) / 2, L = out.position.length - 3 + c;
+        out.position[L] = m + (out.position[L] - m) * 1.5;
+      }
+    }
+    const r = new T.BufferGeometry();
+    for (const a in A) r.setAttribute(a, new T.Float32BufferAttribute(out[a], A[a].itemSize));
+    r.computeBoundingSphere();
+    return (liteC[k] = r);
+  }
   G.NAT = {
+    lite,
     wind,
     trees: ['ficusA', 'ficusB', 'carob', 'olive', 'ficusA', 'sigalon', 'ficusB', 'bougain', 'carob'],
     palms: ['palmA', 'palmB'],

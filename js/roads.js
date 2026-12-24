@@ -45,7 +45,7 @@
     '  float gu = smoothstep(vHW - 0.75, vHW, abs(ac));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.28), gu * (0.22 + 0.4 * vn(P * 1.3)));\n  tone *= 1.0 - 0.16 * gu;\n}\n' +
     // סדקים דקים, באזורים ישנים בלבד
     'float ck = abs(vn(P * 0.75 + vn(P * 2.3) * 0.7) - 0.5); float cm = smoothstep(0.6, 0.72, vn(P * 0.07 + 31.0)) * (1.0 - smoothstep(9.0, 24.0, wDist));\n' +
-    'tone *= 1.0 - 0.38 * cm * (1.0 - smoothstep(0.002, 0.009, ck));\n' +
+    'tone *= 1.0 - 0.24 * cm * (1.0 - smoothstep(0.002, 0.009, ck));\n' +
     'diffuseColor.rgb *= tone;\n' +
     'float pn = vn(P * 0.16) * 0.6 + vn(P * 0.47) * 0.3 + vn(P * 1.7) * 0.1;\nfloat pud = smoothstep(0.60, 0.67, pn);\n' +
     'diffuseColor.rgb *= mix(1.0, mix(0.55, 0.36, pud), uWet);', WETTAIL));

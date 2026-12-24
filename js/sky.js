@@ -240,10 +240,13 @@
       l.shadow.camera.far = RANGE;
       l.userData.size = 0;
     };
+    // שכבות: 0 הכול, 1 צל של עצים, 2 מה שמטיל צל גם במפה הרחוקה (בניינים ועצים)
     setup(sun, touch ? 1024 : 2048);
+    sun.shadow.camera.layers.mask = 3;
     sun.shadow.radius = 1;
     if (!touch) {
       setup(far, 2048);
+      far.shadow.camera.layers.mask = 4;
       far.castShadow = true;
       far.shadow.autoUpdate = false;
       far.shadow.needsUpdate = true;

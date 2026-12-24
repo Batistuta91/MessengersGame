@@ -332,6 +332,7 @@
     const GS = Math.max(2400, (W.HALF + 600) * 2);
     groundTex.repeat.set(GS / 6, GS / 6);
     const ground = new T.Mesh(new T.PlaneGeometry(GS, GS, 80, 80), ST ? ST.ground(lam(0xffffff, { map: groundTex })) : lam(0xffffff, { map: groundTex }));
+    ground.material.syncPipe = true; // הקרקע לא נעלמת לרגע בזמן הכנת שיידר (js/engine.js)
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.02;
     ground.receiveShadow = true;
@@ -1299,6 +1300,7 @@
       }
       for (const [m, cast] of tileShell(t)) {
         m.castShadow = cast;
+        m.layers.mask = 5; // מטיל צל גם במפה הרחוקה (js/sky.js)
         m.receiveShadow = true;
         m.userData = { wall: m.material, roof: m.material, mats: [], fade: 1, tr: false, hit: false, own: true };
         t.grp.add(m);
@@ -1347,6 +1349,7 @@
         if (!bf.p.length) continue;
         const m = meshOf(bf, mat);
         m.castShadow = cast;
+        m.layers.mask = 5; // מטיל צל גם במפה הרחוקה (js/sky.js)
         m.receiveShadow = true;
         m.userData = { wall: mat, roof: mat, mats: [], fade: 1, tr: false, hit: false, own: true };
         t.grp.add(m);
@@ -2407,7 +2410,14 @@
               const s = L[i][2] * scaleK;
               setM(im, i, L[i][0], 0, L[i][1], rot[i], s, s, s);
               im.setColorAt(i, col.setRGB(tint[i][0], tint[i][1], tint[i][2]));
-            }, true);
+            }, false);
+            // אותם מופעים בדגם דליל: מטיל את הצל (שכבות 1, 2), ומרחוק גם מצויר במקום הדגם המלא (setTreeLod)
+            const full = t.grp.children[t.grp.children.length - 1], lt = inst(t.grp, N.lite(k), N.mat(), L.length, () => {}, true);
+            lt.instanceMatrix = full.instanceMatrix;
+            lt.instanceColor = full.instanceColor;
+            cullSphere(lt, N.lite(k));
+            lt.layers.mask = 6;
+            (t.lod || (t.lod = [])).push([full, lt]);
           }
         };
         if (tr.length) plant(tr, N.trees, 1);
@@ -2604,6 +2614,7 @@
       const o = SX.start(), m = SX.materials();
       for (const f of t.late) f(o);
       t.late = null;
+      if (!t.grp) t.lod = t.thin = null;
       if (t.fx) SX.props(o, t.fx);
       shopMesh(t, o.near, dMat, true, true);
       shopMesh(t, o.sign, m.signs, true);
@@ -2764,7 +2775,7 @@
           setM(im, i, L[i][0], L[i][4] || 0, L[i][1], L[i][2], L[i][3], L[i][3], L[i][3]);
           // חומר משותף עם העצים: r149 דורש צבע מופע בכל האוספים שלו
           im.setColorAt(i, col.setRGB(1, 1, 1));
-        }, true));
+        }, false));
       }
       const rg = BL && SX && BL.railGeo();
       if (rg) {
@@ -2884,6 +2895,7 @@
       }
       t.grp = null;
       t.late = null;
+      if (!t.grp) t.lod = t.thin = null;
       t.bmeshes = null;
       if (t.far) t.far.visible = true;
     }
@@ -2898,7 +2910,14 @@
         else if (t.far && d > W.R_FAR + 130) dropFar(t);
         if (!t.grp && d < R_BUILD) cand.push([d, t]);
         else if (t.grp && d > R_DROP) dropTile(t);
-        else if (t.grp) for (const m of t.small) m.visible = d < SMALL_R;
+        else if (t.grp) {
+          for (const m of t.small) m.visible = d < SMALL_R;
+          const thin = d > 150;
+          if (t.lod && t.thin !== thin) {
+            t.thin = thin;
+            for (const [a, b] of t.lod) (a.visible = !thin), (b.layers.mask = thin ? 7 : 6);
+          }
+        }
       }
       cand.sort((a, b) => a[0] - b[0]);
       for (const c of cand) {
