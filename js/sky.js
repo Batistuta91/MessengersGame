@@ -3,7 +3,7 @@
 // js/game.js מחבר את הכול; נטען לפני שנבנה חומר כלשהו (משנה כמה קטעי שיידר משותפים של three).
 (function () {
   'use strict';
-  const G = window.G, T = THREE, C = T.ShaderChunk;
+  const G = window.G, T = THREE, N = T.TSL;
   const S = (G.SKY = {});
 
   // ================= ערכים משותפים לכל החומרים =================
@@ -12,84 +12,63 @@
   // skSunV: כיוון השמש לשמיים ולערפל; skHorS: צבע האופק בצד השמש; skBnc: אור חם שחוזר מקירות מוארים
   // skP: [עוצמת ערפל בקרבה, רטיבות, לילה, חוזק צד השמש]
   const U = (S.U = { skSunV: f3(), skHorS: f3(), skBnc: f3(), skP: f4() });
-  for (const k in T.ShaderLib) {
-    const u = T.ShaderLib[k].uniforms;
-    if (u && (u.fogColor || u.hemisphereLights)) Object.assign(u, U);
-  }
   const put = (u, c, k) => { u.value[0] = c.r * k; u.value[1] = c.g * k; u.value[2] = c.b * k; };
 
+  const sh = (k) => G.GLSL.uniNode(U[k], k === 'skP' ? 'vec4' : 'vec3');
+  const sunH = () => N.normalize(N.vec2(sh('skSunV').x, sh('skSunV').z).add(1e-5));
+
   // ---------- ערפל: נקי מקרוב, ונצבע לפי הכיוון לשמש כמו השמיים שמאחוריו ----------
-  C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogP;\n#endif';
-  C.fog_vertex = '#ifdef USE_FOG\n vFogP = mvPosition.xyz;\n#endif';
-  C.fog_pars_fragment = `#ifdef USE_FOG
-  uniform vec3 fogColor; varying vec3 vFogP; uniform vec3 skSunV, skHorS; uniform vec4 skP;
-  #ifdef FOG_EXP2
-    uniform float fogDensity;
-  #else
-    uniform float fogNear; uniform float fogFar;
-  #endif
-#endif`;
-  C.fog_fragment = `#ifdef USE_FOG
-{ float fd = isOrthographic ? -vFogP.z : length(vFogP);
-  #ifdef FOG_EXP2
-    float fx2 = fogDensity * fd, fogFactor = 1.0 - exp(-(isOrthographic ? fx2 * fx2 : fx2 * fx2 * mix(fx2 * 0.512, 1.0, skP.x)));
-  #else
-    float fogFactor = smoothstep(fogNear, fogFar, fd);
-  #endif
-  vec3 fogC = fogColor;
-  if (!isOrthographic) { vec3 fw = (vec4(vFogP, 0.0) * viewMatrix).xyz; float fs = dot(normalize(fw.xz + 1e-5), normalize(skSunV.xz + 1e-5)); fogC = mix(fogColor, skHorS, pow(0.5 + 0.5 * fs, 3.0) * skP.w); }
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogC, fogFactor); }
-#endif`;
+  S.fog = (scene) => {
+    const col = N.reference('color', 'color', scene.fog).setGroup(N.renderGroup), den = N.reference('density', 'float', scene.fog).setGroup(N.renderGroup);
+    return N.Fn(() => {
+      const P = N.positionView, o = G.GLSL.isOrtho(), fd = N.select(o, P.z.negate(), P.length()), x = den.mul(fd).toVar(), x2 = x.mul(x);
+      const f = N.float(1).sub(N.exp(N.select(o, x2, x2.mul(N.mix(x.mul(0.512), 1, sh('skP').x))).negate()));
+      const w = N.vec4(P, 0).mul(N.cameraViewMatrix).xyz, s = N.dot(N.normalize(w.xz.add(1e-5)), sunH());
+      const c = N.select(o, N.vec3(col), N.mix(N.vec3(col), sh('skHorS'), N.pow(s.mul(0.5).add(0.5).max(0), 3).mul(sh('skP').w)));
+      return N.vec4(N.mix(N.output.xyz, c, f), N.output.w);
+    })();
+  };
 
   // ---------- אור סביבה: שמיים מלמעלה, החזר מהקרקע, והחזר חם מהקירות המוארים שממול ----------
-  C.lights_pars_begin = ('uniform vec3 skBnc;\n#ifndef USE_FOG\nuniform vec3 skSunV;\nuniform vec4 skP;\n#endif\n' + C.lights_pars_begin)
-    .replace(/float dotNL = dot\( normal, hemiLight\.direction \);[\s\S]*?return irradiance;/, `float dotNL = dot(normal, hemiLight.direction);
-		vec3 irradiance = mix(hemiLight.groundColor, hemiLight.skyColor, 0.5 * dotNL + 0.5);
-		float skA = dot(normal, (viewMatrix * vec4(normalize(skSunV.xz + 1e-5), 0.0, 0.0).xzyw).xyz), skW = 1.0 - abs(dotNL);
-		irradiance *= 1.0 + 0.14 * skA * skW;
-		irradiance += skBnc * (max(-skA, 0.0) * skW + 0.35 * max(-dotNL, 0.0));
-		return irradiance;`)
-    // פנס רחוב: אור שיורד מהגוף כלפי מטה (כמעט בלי אור כלפי מעלה), דעיכה רכה בלי שריפה מקרוב
-    .replace(/light\.color \*= getDistanceAttenuation\( lightDistance, pointLight\.distance, pointLight\.decay \);/, `float pd = lightDistance, pw = saturate(1.0 - pd * pd / (pointLight.distance * pointLight.distance));
-		float pc = dot(light.direction, viewMatrix[1].xyz);
-		light.color *= pw * pw / (1.0 + pd * pd * 0.026) * mix(0.05, 1.0, smoothstep(-0.12, 0.62, pc));`)
-    // פנס הרכב: כביש בזווית שטוחה עדיין נראה מואר
-    .replace(/light\.color \*= getDistanceAttenuation\( lightDistance, spotLight\.distance, spotLight\.decay \);/, `light.color *= getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay );
-			float snl = dot(geometry.normal, light.direction);
-			light.color *= snl > 0.0 ? (0.42 + 0.58 * snl) / max(snl, 0.05) * smoothstep(0.0, 0.04, snl) : 0.0;`);
+  T.HemisphereLightNode.prototype.setup = function (b) {
+    const n = N.normalWorld, up = n.y, h = sunH(), a = N.dot(n, N.vec3(h.x, 0, h.y)).toVar(), w = N.float(1).sub(up.abs()).toVar();
+    const irr = N.mix(this.groundColorNode, this.colorNode, up.mul(0.5).add(0.5)).mul(a.mul(w).mul(0.14).add(1));
+    b.context.irradiance.addAssign(irr.add(sh('skBnc').mul(Math.PI).mul(a.negate().max(0).mul(w).add(up.negate().max(0).mul(0.35)))));
+  };
+  // פנס רחוב: אור שיורד מהגוף כלפי מטה, דעיכה רכה. פנס כבוי או רחוק לא מחושב כלל
+  T.PointLightNode.prototype.setup = function (b) {
+    const c = this.colorNode, L = this.getLightVector(b).toVar(), d = L.length().toVar(), R = this.cutoffDistanceNode;
+    N.If(c.x.greaterThan(0).and(d.lessThan(R)), () => {
+      const dir = L.div(d).toVar(), pw = N.saturate(N.float(1).sub(d.mul(d).div(R.mul(R)))), pc = N.dot(dir, N.cameraViewMatrix.element(1).xyz);
+      b.lightsNode.setupDirectLight(b, this, { lightDirection: dir, lightColor: c.mul(pw.mul(pw)).div(d.mul(d).mul(0.026).add(1)).mul(N.mix(0.05, 1, N.smoothstep(-0.12, 0.62, pc))) });
+    });
+  };
+  // פנס הרכב: כביש בזווית שטוחה עדיין נראה מואר
+  const spot = T.SpotLightNode.prototype;
+  spot.setup = function (b) {
+    N.If(this.colorNode.x.greaterThan(0), () => {
+      const q = this.setupDirect(b), nl = N.dot(N.normalView, q.lightDirection).toVar();
+      b.lightsNode.setupDirectLight(b, this, { lightDirection: q.lightDirection, lightColor: q.lightColor.mul(N.select(nl.greaterThan(0), nl.mul(0.58).add(0.42).div(nl.max(0.05)).mul(N.smoothstep(0, 0.04, nl)), 0)) });
+    });
+  };
 
-  // ---------- שתי מפות צל לאור אחד: האור השני רק נושא את המפה הרחוקה (shadowRadius שלו = מתג) ----------
-  // פנס כבוי או רחוק לא מחושב כלל: ביום זה חוסך תשעה חישובי אור בכל פיקסל
-  C.lights_fragment_begin = C.lights_fragment_begin
-    .replace(/(pointLight = pointLights\[ i \];)([\s\S]*?RE_Direct\( directLight, geometry, material, reflectedLight \);)/, (m, x, y) => x + '\n\t\tif ( pointLight.color.r > 0.0 && ( pointLight.distance <= 0.0 || distance( pointLight.position, geometry.position ) < pointLight.distance ) ) {' + y + '\n\t\t}')
-    .replace(/(spotLight = spotLights\[ i \];)([\s\S]*?RE_Direct\( directLight, geometry, material, reflectedLight \);)/, (m, x, y) => x + '\n\t\tif ( spotLight.color.r > 0.0 ) {' + y + '\n\t\t}');
-  C.lights_fragment_begin = C.lights_fragment_begin.replace(/for \( int i = 0; i < NUM_DIR_LIGHTS; i \+\+ \) \{[\s\S]*?\n\t\}/, `for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
-		#if UNROLLED_LOOP_INDEX == 0
-		directionalLight = directionalLights[ i ];
-		getDirectionalLightInfo( directionalLight, geometry, directLight );
-		#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-		if (receiveShadow && dot(geometry.normal, directLight.direction) > 0.0) directLight.color *= skShadow();
-		#endif
-		RE_Direct( directLight, geometry, material, reflectedLight );
-		#endif
-	}`);
-  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(/#endif\s*$/, `
-	#if NUM_DIR_LIGHT_SHADOWS > 0
-	float skShadow() {
-		vec3 c0 = vDirectionalShadowCoord[0].xyz;
-		float e = max(abs(c0.x - 0.5), abs(c0.y - 0.5)) * 2.0, w = smoothstep(0.84, 0.97, e), s0 = 1.0, s1 = 1.0;
-		if (w < 1.0) s0 = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowBias, 1.0, vDirectionalShadowCoord[0]);
-		#if NUM_DIR_LIGHT_SHADOWS > 1
-		if (w > 0.0 && directionalLightShadows[1].shadowRadius > 0.5) {
-			vec3 c1 = vDirectionalShadowCoord[1].xyz;
-			s1 = getShadow(directionalShadowMap[1], directionalLightShadows[1].shadowMapSize, directionalLightShadows[1].shadowBias, 1.0, vDirectionalShadowCoord[1]);
-			s1 = mix(s1, 1.0, smoothstep(0.88, 0.99, max(abs(c1.x - 0.5), abs(c1.y - 0.5)) * 2.0));
-		}
-		#endif
-		return mix(s0, s1, w);
-	}
-	#endif
-#endif`);
+  // ---------- שתי מפות צל לאור אחד: קרובה חדה ורחוקה גדולה ----------
+  // ארבע דגימות עם השוואה בחומרה: קצה רך בלי גרגירים
+  const soft = N.Fn(({ depthTexture, shadowCoord, shadow }) => {
+    const px = N.vec2(1).div(N.reference('mapSize', 'vec2', shadow).setGroup(N.renderGroup)), t = (x, y) => N.texture(depthTexture, shadowCoord.xy.add(N.vec2(x, y).mul(px))).level(0).compare(shadowCoord.z);
+    return t(-0.6, -0.6).add(t(0.6, -0.6)).add(t(-0.6, 0.6)).add(t(0.6, 0.6)).mul(0.25);
+  });
+  S.shadowNode = (sun, far, on) => {
+    sun.shadow.filterNode = soft;
+    const n0 = N.shadow(sun), at = (l) => N.lightShadowMatrix(l).mul(N.vec4(N.positionWorld, 1)).xyz, edge = (c) => N.max(c.x.sub(0.5).abs(), c.y.sub(0.5).abs()).mul(2);
+    if (!far) return n0;
+    far.shadow.filterNode = soft;
+    const n1 = N.shadow(far);
+    return N.Fn(() => {
+      const w = N.smoothstep(0.84, 0.97, edge(at(sun))).toVar(), s0 = n0.toVar(), s1 = N.mix(n1, 1, N.smoothstep(0.88, 0.99, edge(at(far)))).toVar();
+      return N.mix(s0, N.mix(1, s1, on), w);
+    })();
+  };
 
   // ================= טבלת האור לפי שעה =================
   // top/hor/horS: שמיים למעלה, אופק, אופק בצד השמש. sun: צבע ועוצמה. hs/hg/hi: אור סביבה — שמיים, קרקע, עוצמה.
@@ -269,8 +248,10 @@
       far.shadow.autoUpdate = false;
       far.shadow.needsUpdate = true;
       far.shadow.radius = 1;
-      scene.add(far, far.target);
     }
+    sun.shadow.autoUpdate = false;
+    const farOn = N.uniform(0);
+    sun.shadow.shadowNode = S.shadowNode(sun, touch ? null : far, farOn);
     const R = new T.Vector3(), Up = new T.Vector3(), Y = new T.Vector3(0, 1, 0), c = new T.Vector3();
     function place(l, x, z, size, dir) {
       const cam = l.shadow.camera, px = l.shadow.mapSize.x, texel = size / px;
@@ -305,7 +286,7 @@
         const on = o.csm > 0 && !o.iso && !touch, size = o.iso ? 110 : on ? 52 : 112, k = on ? 17 : o.iso ? 0 : 30;
         place(sun, o.x + o.fx * k, o.z + o.fz * k, size, E.litV);
         if (touch) return;
-        far.shadow.radius = on ? 1 : 0;
+        farOn.value = on ? 1 : 0;
         if (on && n++ % o.csm === 0) {
           place(far, o.x + o.fx * 75, o.z + o.fz * 75, 250, E.litV);
           far.shadow.needsUpdate = true;

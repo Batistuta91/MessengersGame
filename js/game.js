@@ -21,7 +21,7 @@
   G.renderer = renderer; // js/realchar.js מעלה מרקמים לכרטיס המסך בהדרגה
   if (G.SMOOTH) document.body.classList.add('smooth');
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
   scene.background = new T.Color(0x8ecae6);
   scene.fog = new T.FogExp2(0x8ecae6, 0.0012);
@@ -39,6 +39,7 @@
   // השמש ושתי מפות הצל שלה: js/sky.js
   const SKY = G.SKY, sunRig = SKY.makeSun(scene, isTouch), sun = sunRig.sun;
   scene.add(hemi);
+  scene.fogNode = SKY.fog(scene);
 
   // העיר האמיתית (הוד השרון מ-OpenStreetMap) אם הנתונים נטענו; אחרת העיר הישנה
   const W = window.CITY_DATA ? G.buildCity(scene, window.CITY_DATA) : G.buildWorld(scene);
@@ -46,12 +47,12 @@
 
   // ================= עיבוד תמונה: קווי מתאר, גלואו, תיקון צבע וּויניֶט =================
   const post = (function () {
-    const ok = false; // WIP: עיבוד התמונה עובר ל-TSL
+    const ok = true;
     if (!ok) return null;
     const depthTex = new T.DepthTexture(1, 1);
     depthTex.type = T.UnsignedIntType;
     // טווח רחב: קירות בשמש ומנורות לא נחתכים בלבן לפני תיקון הצבע
-    const HDR = G.SMOOTH && !isTouch && renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType;
+    const HDR = G.SMOOTH && !isTouch ? T.HalfFloatType : T.UnsignedByteType;
     const flt = G.SMOOTH ? T.LinearFilter : T.NearestFilter;
     const rt = new T.WebGLRenderTarget(1, 1, { minFilter: flt, magFilter: flt, depthTexture: depthTex, depthBuffer: true, type: HDR });
     const mat = new T.ShaderMaterial({
@@ -185,6 +186,8 @@
         }`,
       depthTest: false, depthWrite: false,
     });
+    const rtUni = (m) => { for (const k in m.uniforms) if (/^(t[A-Z]?\w*|d)$/.test(k) && k !== 'th') m.uniforms[k].rt = true; return m; };
+    rtUni(mat);
     const quad = new T.Mesh(new T.PlaneGeometry(2, 2), mat);
     quad.frustumCulled = false;
     const pscene = new T.Scene();
@@ -192,7 +195,7 @@
     const pcam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     // ---------- שלבים נוספים במראה החלק: זוהר, קרני שמש והחלקת קצוות ----------
     const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-    const pass = (uniforms, fs) => new T.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false });
+    const pass = (uniforms, fs) => rtUni(new T.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false }));
     const small = (type) => new T.WebGLRenderTarget(1, 1, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, type: type || T.UnsignedByteType });
     let fx = 0, F = null;
     const U0 = mat.uniforms;
@@ -246,6 +249,7 @@
     }
     const run = (m, target) => {
       quad.material = m;
+      m.sync();
       renderer.setRenderTarget(target);
       renderer.render(pscene, pcam);
     };
@@ -281,6 +285,7 @@
         renderer.setRenderTarget(rt);
         renderer.render(scene, camera);
         if (!fx) {
+          mat.sync();
           renderer.setRenderTarget(null);
           renderer.render(pscene, pcam);
           return;
@@ -332,16 +337,17 @@
     u.on.value = on && mirRT ? 1 : 0;
     if (!on || (mirRT && frameNo % 2)) return;
     if (!mirRT) mirRT = new T.WebGLRenderTarget(512, 256, { minFilter: T.LinearFilter, magFilter: T.LinearFilter });
-    const fx = Math.sin(drv.h), fz = Math.cos(drv.h), g = drv.m.group, au = renderer.shadowMap.needsUpdate;
+    const fx = Math.sin(drv.h), fz = Math.cos(drv.h), g = drv.m.group, au = sun.shadow.needsUpdate, af = sunRig.far.shadow.needsUpdate;
     camM.position.set(drv.x - fx * 0.5, 1.5, drv.z - fz * 0.5);
     camM.lookAt(drv.x - fx * 20, 1.0, drv.z - fz * 20);
     // הכלי עצמו לא מופיע במראה, והצללים מהתמונה הקודמת מספיקים
     g.visible = false;
-    renderer.shadowMap.needsUpdate = false;
+    sun.shadow.needsUpdate = sunRig.far.shadow.needsUpdate = false;
     renderer.setRenderTarget(mirRT);
     renderer.render(scene, camM);
     renderer.setRenderTarget(null);
-    renderer.shadowMap.needsUpdate = au;
+    sun.shadow.needsUpdate = au;
+    sunRig.far.shadow.needsUpdate = af;
     g.visible = true;
     u.map.value = mirRT.texture;
     u.on.value = 1;
@@ -373,7 +379,7 @@
     if (W.setQuality) W.setQuality(q);
     if (CROWD) CROWD.setScale(q.crowd);
     resize();
-  }, G.gpuStartLevel(null));
+  }, G.gpuStartLevel(document.createElement('canvas').getContext('webgl')));
   const fpsBox = document.createElement('div');
   fpsBox.id = 'fps';
   document.body.appendChild(fpsBox);
@@ -391,8 +397,7 @@
     if (!renderer.ready) return;
     frameNo++;
     sortN = frameNo;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = frameNo % Q.shadowEvery === 0 || frameNo < 5;
+    if (frameNo % Q.shadowEvery === 0 || frameNo < 5) sun.shadow.needsUpdate = true;
     if (S.settings.shadows) renderMirrors();
     if (post && S.settings.shadows) post.render();
     else renderer.render(scene, camera);

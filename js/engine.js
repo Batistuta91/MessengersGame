@@ -25,17 +25,6 @@
       this.frustumCulled = false;
     }
   };
-  // שיידר ישן שעוד לא הועבר: לא מצויר (ולא מפיל את המשחק)
-  T.ShaderMaterial = class LegacyShaderMaterial extends T.MeshBasicNodeMaterial {
-    constructor(p) {
-      const { uniforms, vertexShader, fragmentShader, ...rest } = p || {};
-      super();
-      for (const k in rest) if (k in this) this[k] = rest[k];
-      this.uniforms = uniforms || {};
-      this.legacy = true;
-      this.visible = false;
-    }
-  };
   if (!T.ShaderChunk) T.ShaderChunk = new Proxy({}, { get: (o, k) => (k in o ? o[k] : ''), set: (o, k, v) => ((o[k] = v), true) });
   if (!T.ShaderLib) T.ShaderLib = {};
   G.makeRenderer = function (canvas) {

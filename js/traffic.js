@@ -281,6 +281,7 @@
           geo.boundingSphere = src.boundingSphere;
           sig = new T.InstancedBufferAttribute(new Float32Array(list.length * 4), 4);
           sig.setUsage(T.DynamicDrawUsage);
+          if (G.GLSL) G.GLSL.pack(geo, ['aPaint', 'aKind', 'aWh']);
           geo.setAttribute('aSig', sig);
           SIGS.push(sig);
         }
