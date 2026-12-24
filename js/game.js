@@ -18,6 +18,7 @@
     window.dispatchEvent(new ErrorEvent('error', { message: 'WebGL context lost (graphics memory) - reload the page (F5)' }));
   });
   renderer.setPixelRatio(1);
+  G.renderer = renderer; // js/realchar.js מעלה מרקמים לכרטיס המסך בהדרגה
   if (G.SMOOTH) document.body.classList.add('smooth');
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -510,24 +511,26 @@
     p: G.makePerson({ shirt: 0xffffff, jacket: 0x1a1a1a, pants: 0x1a1a1a, skin: 0xf1c9a0, hat: 'fedora', beard: 0x3a2a1a, tzitzit: true }),
   };
   scene.add(player.p.group);
-  // דמות מציאותית לשחקן (MakeHuman) — נטענת ברקע; עד אז ואם כובתה בתפריט — הדמות הקלאסית
+  player.p.group.rotation.order = 'YXZ'; // כמו כלי הרכב: סיבוב, ואז נטייה הצידה
+  // דמות מציאותית לשחקן (MakeHuman) — נטענת ברקע; עד אז גוף הקהל המעוגל (js/crowd.js), ואם כובתה בתפריט — הדמות הקלאסית
   let RC = null, rcLoading = false;
-  const oldParts = [player.p.legL, player.p.legR, player.p.torso, player.p.armL, player.p.armR, player.p.head];
   const ASSET_V = (/[?&]v=([^&]+)/.exec((document.querySelector('script[src*="js/game.js"]') || {}).src || '') || [])[1] || '1';
   const rcWalkers = []; // עוברות אורח עם דמות מציאותית
+  const realOnSet = () => S.settings.realChar !== false;
   function applyRealChar() {
-    const on = S.settings.realChar !== false && !!RC;
-    for (const o of oldParts) o.visible = !on;
+    const on = realOnSet();
     if (RC) RC.group.visible = on;
-    const onN = S.settings.realChar !== false;
+    player.p.real = on && RC ? 'near' : null;
     for (const n of npcs.concat(rcWalkers)) {
-      if (!n.rc) continue;
-      n.rc.group.visible = onN;
-      for (const part of [n.p.legL, n.p.legR, n.p.torso, n.p.armL, n.p.armR, n.p.head]) part.visible = !onN;
+      if (n.rc) n.rc.group.visible = on && n.p.real === 'near';
+      if (!on || !n.rc) n.p.real = null;
+      // בלי קהל (עיר בלי מדרכות) אין גוף חלופי — נשארים החלקים הקלאסיים
+      if (!CROWD) for (const o of n.p.parts) o.visible = !(n.rc && n.rc.group.visible);
     }
+    if (!CROWD) for (const o of player.p.parts) o.visible = !(on && RC);
   }
   function loadRealChar() {
-    if (RC || rcLoading || !G.loadRealChar || S.settings.realChar === false) return;
+    if (RC || rcLoading || !G.loadRealChar || !realOnSet()) return;
     rcLoading = true;
     G.loadRealChar(
       ASSET_V,
@@ -608,50 +611,76 @@
     ev_yaakov: 'dati', ev_haim: 'worker', ev_david: 'secular1', ev_zaken: 'moshe', ev_levi: 'secular2',
   };
   function realOpts(L) {
-    const o = { hair: L.hair, beard: L.beard, noBeard: L.beard === undefined, kippah: L.kippah, kippahPlain: L.kippahPlain, kippahSize: L.kippahSize, kippahY: L.kippahY, tichel: L.tichel, shoes: L.shoes, glasses: L.glasses, suitGlow: L.suitGlow, scale: L.scale, tzitzit: L.tzitzit, cap: L.cap, headphones: L.headphones, apron: L.apron, backpack: L.backpack, phone: L.phone };
-    if (L.hat) Object.assign(o, { hat: 'homburg', tzitzit: true, hair: L.hair !== undefined ? L.hair : 0x3a2a1a });
-    // עור: יחס לגוון הבהיר של הדגם, כדי שגם דמות כהה תישאר כהה
-    if (L.skin !== undefined) {
-      const c = new T.Color(L.skin), m = Math.max(c.r, c.g, c.b);
-      if (m < 0.88) o.skin = c.multiplyScalar(1 / Math.max(0.5, m * 1.05 + 0.1)).getHex();
-    }
+    const o = { hair: L.hair, beard: L.beard, noBeard: L.beard === undefined, kippah: L.kippah, kippahPlain: L.kippahPlain, kippahSize: L.kippahSize, kippahY: L.kippahY, tichel: L.tichel, shoes: L.shoes, glasses: L.glasses, suitGlow: L.suitGlow, scale: L.scale, tzitzit: L.tzitzit, cap: L.cap, headphones: L.headphones, apron: L.apron, backpack: L.backpack, phone: L.phone, skin: L.skin, top: L.shirt, bottom: L.pants };
+    // חליפה כחולה: המרקם של הבד כמעט שחור, לכן הגוון ניתן ככפל בהיר
+    if (L.suitGlow !== undefined) o.suitTone = 0xa9bcff;
+    if (L.hat) Object.assign(o, { hat: 'homburg', tzitzit: true, hair: L.hair !== undefined ? L.hair : L.beard !== undefined ? L.beard : 0x3a2a1a });
     return o;
   }
   let animDt = 0, rcBusy = false;
-  // נטען רק כשמתקרבים, דמות אחת בכל פעם: בלי תקיעה בטעינה ובלי זיכרון מיותר בטלפון
-  function attachRealNPC(n) {
-    if (S.settings.realChar === false || !G.loadNPCChar || n.rc || n.rcLoading || rcBusy) return;
-    const key = REAL_NPC[n.id];
-    if (!key) return;
-    n.rcLoading = rcBusy = true;
-    const opts = realOpts(n.def.look);
+  // נטען רק כשמתקרבים, דמות אחת בכל פעם, הקרובה והחשובה ביותר קודם (דמויות משימה לפני עוברי אורח)
+  let rcWant = null, rcWantD = 1e9;
+  const wantRC = (o, d) => { if (d < rcWantD && !o.rc && !o.rcLoading) { rcWantD = d; rcWant = o; } };
+  function loadNextRC() {
+    const o = rcWant;
+    rcWant = null;
+    rcWantD = 1e9;
+    // השליח עצמו קודם לכולם
+    if (!o || rcBusy || !RC || !realOnSet() || !G.loadNPCChar) return;
+    const L = o.def ? o.def.look : o.look, key = o.def ? REAL_NPC[o.id] : o.rcKey, opts = realOpts(L), woman = /^w_|^maya$/.test(key);
     if (key === 'moshe' || key === 'zalman') opts.shirtFront = true;
+    if (!o.def) {
+      if (woman) opts.scale = 1.02;
+      // גווני עור טבעיים ועדינים לעוברי האורח
+      else opts.skin = [undefined, 0xe6bf9c, 0xd3a27c][walkers.indexOf(o) % 3];
+    }
+    o.rcLoading = rcBusy = true;
     G.loadNPCChar(ASSET_V, key, opts, (rc) => {
       rcBusy = false;
-      n.rc = rc;
-      n.p.group.add(rc.group);
-      applyRealChar();
+      o.rcLoading = false;
+      o.rc = rc;
+      rc.group.visible = false;
+      o.p.group.add(rc.group);
     }, () => {
       // נכשל (רשת חלשה): מנסים שוב בעוד חצי דקה
       rcBusy = false;
-      setTimeout(() => (n.rcLoading = false), 30000);
+      setTimeout(() => (o.rcLoading = false), 30000);
     });
   }
-  function attachRealWalker(w) {
-    if (S.settings.realChar === false || !G.loadNPCChar || w.rc || w.rcLoading || rcBusy) return;
-    w.rcLoading = rcBusy = true;
-    const woman = /^w_|^maya$/.test(w.rcKey);
-    // ערכי העור הקלאסיים של עוברי האורח יוצאים כתומים על הדגם המציאותי: גוונים טבעיים עדינים
-    const natural = { skin: [undefined, 0xf2dcc8, 0xe8c8ac][walkers.indexOf(w) % 3] };
-    G.loadNPCChar(ASSET_V, w.rcKey, Object.assign(realOpts(w.look), woman ? { top: w.look.shirt, bottom: w.look.pants, scale: 1.02 } : natural), (rc) => {
-      rcBusy = false;
-      w.rc = rc;
-      w.p.group.add(rc.group);
-      applyRealChar();
-    }, () => {
-      rcBusy = false;
-      setTimeout(() => (w.rcLoading = false), 30000);
-    });
+  const RC_SHOW = isTouch ? 30 : 48, lookP = { x: 0, y: 1.7, z: 0 }, camFwd = new T.Vector3();
+  let rcFrame = 0, rcSeq = 0;
+  // תצוגה ועדכון של דמות מציאותית לפי מרחק: קרוב — כל תמונה, רחוק או מאחורי המצלמה — לעיתים רחוקות, רחוק מאוד — גוף הקהל
+  function stepRC(o, d, bonus, st) {
+    if (!realOnSet() || !(o.def ? REAL_NPC[o.id] : o.rcKey)) return;
+    if (!o.rc) {
+      if (d < 85) wantRC(o, d - bonus);
+      return;
+    }
+    if (d > 240) {
+      // רחוק מאוד: משחררים זיכרון; הקובץ כבר מפוענח, כך שחזרה מהירה
+      o.p.group.remove(o.rc.group);
+      o.rc.dispose();
+      o.rc = o.p.real = null;
+      return;
+    }
+    const near = d < (o.p.real === 'near' ? RC_SHOW + 4 : RC_SHOW);
+    o.p.real = near ? 'near' : null;
+    o.rc.group.visible = near;
+    if (!CROWD) for (const q of o.p.parts) q.visible = !near;
+    if (!near) return;
+    if (o.rcId === undefined) o.rcId = rcSeq++;
+    o.rcDt = (o.rcDt || 0) + animDt;
+    const g = o.p.group.position, c = camera.position, dx = g.x - c.x, dz = g.z - c.z, back = camera === camP && d > 6 && dx * camFwd.x + dz * camFwd.z < -1;
+    if ((rcFrame + o.rcId) % (back ? 12 : d < 14 ? 1 : d < 26 ? 2 : 3)) return;
+    o.rc.update(Math.min(0.2, o.rcDt), st);
+    o.rcDt = 0;
+  }
+  // מי מדבר עכשיו בדיאלוג: לפי הקול אם הוא פועל, אחרת לפי הטקסט שנכתב
+  function speakerNow() {
+    if (!dlg) return null;
+    const V = G.voice;
+    if (V && V.speaking) return V.who === 'player' ? 'player' : V.who === 'narr' ? null : 'npc';
+    return dlg.typing && dlg.cur && dlg.cur.s !== 'narr' ? 'npc' : null;
   }
   function addNPC(d) {
     const p = G.makePerson(d.look);
@@ -661,6 +690,7 @@
     icon.visible = false;
     p.group.add(icon);
     const n = { id: d.id, def: d, x: d.x, z: d.z, rot: d.rot || 0, rotT: d.rot || 0, phase: 0, s: 0, p, icon, iconKind: null, hidden: false, ctrl: null };
+    p.woman = REAL_NPC[d.id] === 'maya';
     npcs.push(n);
     npcById[d.id] = n;
     return n;
@@ -730,6 +760,7 @@
     else look.hair = HAIRS[(wr() * HAIRS.length) | 0];
     const p = G.makePerson(look);
     p.look0 = look;
+    p.woman = !!woman;
     scene.add(p.group);
     const icon = G.makeIcon('hey');
     icon.position.y = 2.8;
@@ -2837,8 +2868,11 @@
     p.torso.rotation.y = 0;
     p.group.position.y = -0.44;
   }
+  const nst = { talk: false, look: null };
   function updateNPCs(dt, t) {
-    const m = S.mission;
+    const m = S.mission, who = speakerNow();
+    rcFrame++;
+    camera.getWorldDirection(camFwd);
     for (const n of npcs) {
       n.p.group.visible = !n.hidden;
       if (n.hidden) continue;
@@ -2870,16 +2904,18 @@
       n.p.group.position.set(n.x, bob, n.z);
       n.p.group.rotation.y = n.rot;
       if (n.sit) sitPose(n.p);
-      // דמות מציאותית: נטענת ומתעדכנת רק ליד השחקן (או הרכב שבו הוא נוהג)
-      const nearCam = Math.hypot(n.x - (drv ? drv.x : player.x), n.z - (drv ? drv.z : player.z));
-      if (!n.rc && nearCam < 140) attachRealNPC(n);
-      if (n.rc && n.rc.group.visible) {
-        n.p.group.position.y = n.sit ? 0.57 - n.rc.hipSit : 0;
-        if (nearCam < 90) {
-          n.p.group.updateMatrixWorld(true);
-          n.rc.update(animDt, { moving, spd: n.id === 'ido' ? 4 : n.walkSpeed ? n.walkSpeed / 1.6 : 2.6, sit: !!n.sit, talk: !!(dlg && dlg.npc === n), t, bop: n.id === 'roi' && !S.flags.roiAttention, phoneUp: n.id === 'daniel' && !n.ctrl && m.targets.daniel !== 'accepted' && !(m.targets.daniel === 'later' && m.elapsed >= m.laterAt) });
-        }
-      }
+      const nearCam = Math.hypot(n.x - (drv ? drv.x : player.x), n.z - (drv ? drv.z : player.z)), mine = !!(dlg && dlg.npc === n);
+      n.p.talking = mine && who === 'npc';
+      if (n.p.real === 'near') n.p.group.position.y = 0;
+      // בשיחה או כשמתקרבים: המבט על השליח
+      nst.moving = moving;
+      nst.sit = !!n.sit;
+      nst.talk = n.p.talking;
+      nst.listen = mine && who === 'player';
+      nst.look = mine || (nearCam < 7 && !drv) ? player.p.look3 : null;
+      nst.bop = n.id === 'roi' && !S.flags.roiAttention;
+      nst.phoneUp = n.id === 'daniel' && !n.ctrl && !mine && m.targets.daniel !== 'accepted' && !(m.targets.daniel === 'later' && m.elapsed >= m.laterAt);
+      stepRC(n, nearCam, 40, nst);
       const k = iconFor(n);
       if (k !== n.iconKind) {
         n.iconKind = k;
@@ -2917,21 +2953,12 @@
       }
     }
   }
-  // עוברי האורח הקלאסיים מקבלים את הגוף המעוגל של הקהל, עד שנטענת להם דמות מציאותית (ובתפריט ״קלאסיות״ — כמו שהיו)
-  function crowdLook(w, dt) {
-    const p = w.p, on = S.settings.realChar !== false && !(w.rc && w.rc.group.visible);
-    if (w.crowdOn !== on) {
-      w.crowdOn = on;
-      if (on || !(w.rc && w.rc.group.visible)) for (const part of [p.legL, p.legR, p.torso, p.armL, p.armR, p.head]) part.visible = !on;
-    }
-    CROWD.standIn(w, dt, !on);
-  }
   function updateCrowd(dt) {
     if (!CROWD) return;
-    for (const w of walkers) crowdLook(w, dt);
     const h = drv ? drv.h : player.rot, g = drv && drv.v < 0 ? -1 : 1;
     CROWD.update(dt, { cam: camera, x: drv ? drv.x : player.x, z: drv ? drv.z : player.z, driving: !!drv, speed: drv ? Math.abs(drv.v) : 0, fx: Math.sin(h) * g, fz: Math.cos(h) * g, hour: mode === 'title' ? 18.9 : S.time, rain: (M && M.rain) || 0 });
   }
+  const wst = { talk: false, look: null, sit: false };
   function updateWalkers(dt) {
     if (W.HALF > 1000) relocateWalkers(dt);
     for (const w of walkers) {
@@ -2959,14 +2986,11 @@
         w.p.group.rotation.y = w.rot;
         if (w.rcKey) {
           const nearCam = Math.hypot(w.x - (drv ? drv.x : player.x), w.z - (drv ? drv.z : player.z));
-          if (!w.rc && nearCam < 120) attachRealWalker(w);
-          if (w.rc && w.rc.group.visible) {
-            w.p.group.position.y = 0;
-            if (nearCam < 90) {
-              w.p.group.updateMatrixWorld(true);
-              w.rc.update(animDt, { moving, spd: w.speed, sit: false, talk: false, t: clock });
-            }
-          }
+          if (w.p.real === 'near') w.p.group.position.y = 0;
+          wst.moving = moving;
+          wst.look = !drv && (w.wait > 0 || nearCam < 4) ? player.p.look3 : null;
+          wst.talk = w.wait > 0 && w.iconT > 0.4;
+          stepRC(w, nearCam, 0, wst);
         }
         if (w.iconT > 0) {
           w.iconT -= dt;
@@ -3764,6 +3788,7 @@
     // רעידת דרך עדינה, רק במהירות גבוהה
     if (spd > 0.5) camP.position.y += Math.sin(clock * 31) * Math.sin(clock * 17.3) * 0.014 * (spd - 0.5) * 2;
   }
+  let headAmp = 0, airWas = false, landT = 0, bobRoll = 0;
   // גוף ראשון: העיניים של הרוכב (או של ההולך); ברכב סגור — מצלמה בחזית
   function followFirst(dt) {
     let x, y, z;
@@ -3772,29 +3797,64 @@
       if (tp.lookT <= 0) tp.vanOff = G.lerp(tp.vanOff, 0, 1 - Math.exp(-3 * dt));
       tp.yaw = drv.h + G.clamp(tp.vanOff, -2, 2);
       const fx = Math.sin(drv.h), fz = Math.cos(drv.h), P = drv.P;
-      y = P.hide ? P.camH * 0.72 : P.seat + 0.74;
-      const f = P.hide ? P.len / 2 + 0.05 : -0.2, sl = P.hide ? 0 : -Math.sin(drv.lean) * y * 0.75;
+      const real = !P.hide && RC && RC.group.visible && drv.m.ride;
+      // העיניים של הרוכב, לפי גובה המושב והטיית הגו
+      y = P.hide ? P.camH * 0.72 : real ? drv.m.ride.eye[0] : P.seat + 0.74;
+      const f = P.hide ? P.len / 2 + 0.05 : real ? drv.m.ride.eye[1] + 0.32 * G.clamp(tp.pitch - 0.25, 0, 0.8) : -0.2, sl = P.hide ? 0 : -Math.sin(drv.lean) * y * 0.75;
       x = drv.x + fx * f + fz * sl;
       z = drv.z + fz * f - fx * sl;
     } else {
-      y = (player.sit ? 1.2 : 1.66) + player.jy + (player.moving ? Math.sin(player.phase * 1.15) * 0.025 : 0);
-      x = player.x + Math.sin(player.rot) * 0.16;
-      z = player.z + Math.cos(player.rot) * 0.16;
+      // נדנוד טבעי: שתי ירידות בכל מחזור צעדים והעברת משקל מצד לצד, לפי הצעד האמיתי; שקיעה קלה בנחיתה מקפיצה
+      const g = (RC && RC.group.visible ? RC.gait() : player.phase / (Math.PI * 2)) * Math.PI * 2, run = G.clamp((player.spd - 3) / 6, 0, 1);
+      headAmp = G.lerp(headAmp, player.moving && player.jy <= 0 ? 1 : 0, 1 - Math.exp(-8 * dt));
+      if (airWas && player.jy <= 0) landT = 1;
+      airWas = player.jy > 0;
+      landT = Math.max(0, landT - dt * 4);
+      const side = Math.sin(g) * (0.014 + 0.006 * run) * headAmp;
+      bobRoll = Math.sin(g) * 0.0035 * headAmp;
+      y = (player.sit ? 1.2 : 1.67) + player.jy - Math.cos(2 * g) * (0.014 + 0.016 * run) * headAmp - Math.sin(landT * Math.PI) * 0.07;
+      x = player.x + Math.sin(tp.yaw) * 0.12 + Math.cos(tp.yaw) * side;
+      z = player.z + Math.cos(tp.yaw) * 0.12 - Math.sin(tp.yaw) * side;
     }
     const pitch = G.clamp(tp.pitch - (drv ? 0.02 : 0.2), -0.9, 1.1);
     camP.position.set(x, y, z);
     camP.lookAt(x + Math.sin(tp.yaw) * Math.cos(pitch), y - Math.sin(pitch), z + Math.cos(tp.yaw) * Math.cos(pitch));
+    if (!drv) camP.rotateZ(bobRoll);
     rideFeel(dt);
     camTarget.set(drv ? drv.x : player.x, 0, drv ? drv.z : player.z);
   }
-  // בגוף ראשון הדמות מוסתרת, ועל הכידון מופיעות הידיים
+  // גוף ראשון: על קטנוע ואופניים רואים את הגוף האמיתי (בלי הראש) עם הידיים על הכידון; ברגל — רק הצל שלו.
+  // בלי דמות מציאותית: הזרועות הפשוטות שעל הכידון
   let fpOn = false;
   function fpBody() {
-    const on = isFirst() && isThird();
+    const on = isFirst() && isThird() && camMix < 0.5;
     if (!on && !fpOn) return;
     fpOn = on;
-    player.p.group.visible = !on && !(drv && drv.P.hide);
-    for (const v of vehicles) if (v.m.arms) v.m.arms.visible = on && v === drv;
+    const real = RC && RC.group.visible, ride = !!(drv && !drv.P.hide);
+    if (RC) RC.firstPerson(!on ? null : ride ? 'head' : 'all');
+    player.p.group.visible = !(drv && drv.P.hide) && (!on || !!real);
+    for (const v of vehicles) if (v.m.arms) v.m.arms.visible = on && v === drv && !real;
+  }
+  // מעבר רך בין מצלמות (גוף ראשון ושלישי, עלייה לרכב וירידה ממנו): מהמקום הקודם אל החדש תוך חצי שנייה
+  let camMix = 0, camKey = null;
+  const mixP = new T.Vector3(), mixQ = new T.Quaternion(), lastP = new T.Vector3(), lastQ = new T.Quaternion();
+  function blendCam(dt) {
+    const key = camShot ? 'shot' : (isFirst() ? 'f' : 't') + (drv ? drv.id : '');
+    if (key !== camKey) {
+      // רק מעבר קרוב; קפיצה למקום אחר או צילום קבוע — חיתוך ישיר
+      camMix = camKey && camKey !== 'shot' && key !== 'shot' && lastP.distanceTo(camP.position) < 14 ? 1 : 0;
+      camKey = key;
+      mixP.copy(lastP);
+      mixQ.copy(lastQ);
+    }
+    if (camMix > 0) {
+      camMix = Math.max(0, camMix - dt / 0.45);
+      const k = camMix * camMix * (3 - 2 * camMix);
+      camP.position.lerp(mixP, k);
+      camP.quaternion.slerp(mixQ, k);
+    }
+    lastP.copy(camP.position);
+    lastQ.copy(camP.quaternion);
   }
   function followThird(dt) {
     if (camShot) {
@@ -3893,21 +3953,71 @@
     }
   }
 
-  // רוכב על קטנוע או אופניים: יושב, ידיים על הכידון, מדווש באופניים
-  let pedal = 0;
-  function poseRider() {
-    if (!drv || drv.P.hide) return;
-    const p = player.p;
-    // הרוכב נשכב יחד עם הכלי: המושב זז הצידה סביב נקודת המגע עם הכביש
-    const seatY = drv.P.seat - (RC && RC.group.visible ? RC.hipDrive - 0.06 : 0.88), sl = -Math.sin(drv.lean) * seatY;
-    p.group.position.set(drv.x + Math.cos(drv.h) * sl, Math.cos(drv.lean) * seatY, drv.z - Math.sin(drv.h) * sl);
+  // רוכב על קטנוע או אופניים: יושב על המושב, ידיים על הידיות גם כשהכידון מסתובב, ורגליים על הרצפה או הדוושות
+  let pedal = 0, pedalV = 0;
+  const rideSt = { seat: [0, 0, 0], foot: [[0, 0, 0, 0], [0, 0, 0, 0]], grip: [[0, 0, 0], [0, 0, 0]], lean: 0, steer: 0, bend: 0.1, knee: 0.1, down: 0 };
+  function poseRider(dt) {
+    const p = player.p, on = !!(drv && !drv.P.hide);
+    p.riding = on;
+    if (!on) return;
+    const real = RC && RC.group.visible, rd = drv.m.ride, bike = drv.type === 'bike';
+    // דיווש לפי יחס העברה אמיתי, ורק כשנותנים כוח; בגלישה הרגליים נחות
+    if (bike) {
+      pedalV = G.lerp(pedalV, drv.v > 0.3 && (drv.thr === undefined || drv.thr > 0.05 || drv.v < 2) ? drv.v / (0.33 * 3) : 0, 1 - Math.exp(-5 * dt));
+      pedal += pedalV * dt;
+      if (drv.m.crank) {
+        drv.m.crank.rotation.x = pedal;
+        for (const q of drv.m.pedals) q.rotation.x = -pedal;
+      }
+    }
     p.group.rotation.y = drv.h;
     p.group.rotation.z = drv.lean;
-    if (drv.type === 'bike') {
-      pedal += Math.abs(drv.v) * 0.016 * 1.5;
-      p.legL.rotation.x = -1.0 + Math.sin(pedal) * 0.5;
-      p.legR.rotation.x = -1.0 - Math.sin(pedal) * 0.5;
-    } else p.legL.rotation.x = p.legR.rotation.x = -1.35;
+    if (real && rd) {
+      // הדמות באותה מערכת צירים של הכלי: נשכבת יחד איתו
+      p.group.position.set(drv.x, 0, drv.z);
+      const R = rideSt, bar = drv.m.bar, a = bar.rotation.y, c = Math.cos(a), q = Math.sin(a), g = rd.grip;
+      R.seat = rd.hip;
+      R.bend = rd.bend + 0.12 * G.clamp(Math.abs(drv.v) / drv.P.max, 0, 1);
+      R.knee = rd.knee;
+      R.lean = drv.lean;
+      R.steer = a;
+      // עומדים: רגל שמאל יורדת לקרקע
+      R.down = G.lerp(R.down, Math.abs(drv.v) < 0.4 && !drv.auto ? 1 : 0, 1 - Math.exp(-6 * dt));
+      for (let i = 0; i < 2; i++) {
+        const sx = i ? -g[0] : g[0], F = R.foot[i], H = R.grip[i], sg = i ? -1 : 1;
+        H[0] = bar.position.x + sx * c + g[2] * q;
+        H[1] = bar.position.y + g[1];
+        H[2] = bar.position.z - sx * q + g[2] * c;
+        if (bike) {
+          const t = pedal + (i ? Math.PI : 0);
+          F[0] = sg * 0.135;
+          F[1] = 0.32 - Math.cos(t) * 0.155 + 0.012;
+          F[2] = -0.05 - Math.sin(t) * 0.155;
+          F[3] = 0.16 - 0.20 * Math.cos(t) + 0.12 * Math.sin(t);
+        } else {
+          F[0] = sg * rd.floor[0];
+          F[1] = rd.floor[1];
+          F[2] = rd.floor[2];
+          F[3] = 0;
+        }
+        if (!i && R.down > 0.01) {
+          const k = R.down * R.down * (3 - 2 * R.down);
+          F[0] = G.lerp(F[0], 0.27, k);
+          F[1] = G.lerp(F[1], 0.02, k) + Math.sin(k * Math.PI) * 0.06;
+          F[2] = G.lerp(F[2], bike ? -0.02 : 0.06, k);
+          F[3] = G.lerp(F[3], bike ? 0.5 : 0.22, k);
+        }
+      }
+      return;
+    }
+    // הדמות הקלאסית או גוף הקהל: המושב זז הצידה סביב נקודת המגע עם הכביש
+    const seatY = realOnSet() && CROWD ? drv.P.seat - 0.49 : drv.P.seat - 0.88, sl = -Math.sin(drv.lean) * seatY;
+    p.group.position.set(drv.x + Math.cos(drv.h) * sl - Math.sin(drv.h) * 0.2, Math.cos(drv.lean) * seatY, drv.z - Math.sin(drv.h) * sl - Math.cos(drv.h) * 0.2);
+    p.legL.rotation.x = p.legR.rotation.x = -1.35;
+    if (bike) {
+      p.legL.rotation.x = -1.0 - Math.sin(pedal) * 0.4;
+      p.legR.rotation.x = -1.0 + Math.sin(pedal) * 0.4;
+    }
     p.armL.rotation.x = p.armR.rotation.x = -1.1;
     p.armL.rotation.z = 0.12;
     p.armR.rotation.z = -0.12;
@@ -3928,6 +4038,8 @@
     last = now;
     tick(dt);
   }
+  const pst = {};
+  player.p.look3 = { x: 0, y: 1.7, z: 0 };
   function tick(dt) {
     clock += dt;
     if (mode === 'play') updatePlay(dt, clock);
@@ -3944,18 +4056,34 @@
     player.p.group.position.set(player.x, pb + player.jy, player.z);
     player.p.group.rotation.y = player.rot;
     if (player.sit) sitPose(player.p);
-    const realOn = RC && RC.group.visible;
-    if (realOn) {
-      // הדמות המציאותית: בלי קפיצת ההליכה של הדמות הקלאסית; בישיבה — האגן בגובה הספסל
-      player.p.group.position.y = player.sit ? 0.57 - RC.hipSit : player.jy;
-      RC.update(dt, { moving: player.moving && mode === 'play', spd: player.spd, jy: player.jy, sit: !!player.sit, ride: !!(drv && !drv.P.hide), talk: mode === 'dialog' && !drv });
-    }
     for (const v of vehicles) {
       v.m.group.position.set(v.x, 0, v.z);
       v.m.group.rotation.y = v.h;
       v.m.body.rotation.z = v.lean;
     }
-    poseRider();
+    poseRider(dt);
+    const ph3 = player.p.look3;
+    ph3.x = player.x;
+    ph3.y = player.sit ? 1.25 : 1.72 + player.jy;
+    ph3.z = player.z;
+    if (RC && RC.group.visible) {
+      const riding = !!(drv && !drv.P.hide), who = speakerNow();
+      if (!riding) player.p.group.position.y = player.jy;
+      // המבט: אל מי שמדברים איתו, אחרת לכיוון שאליו מסתכלת המצלמה
+      const ly = dlg ? null : G.wrapAngle(tp.yaw - (drv ? drv.h : player.rot));
+      if (dlg && !dlg.npc.phone) lookP.x = dlg.npc.x, lookP.y = 1.68, lookP.z = dlg.npc.z;
+      else lookP.x = player.x + Math.sin(tp.yaw) * 8, lookP.y = 1.72 - Math.max(0, tp.pitch - 0.25) * 4, lookP.z = player.z + Math.cos(tp.yaw) * 8;
+      pst.moving = player.moving && mode === 'play';
+      pst.jy = player.jy;
+      pst.sit = !!player.sit;
+      pst.ride = riding ? rideSt : null;
+      pst.talk = who === 'player' && !drv;
+      pst.listen = who === 'npc';
+      pst.look = dlg || (isThird() && ly !== null && Math.abs(ly) < 1.7) ? lookP : null;
+      if (player.p.group.visible) RC.update(dt, pst);
+    }
+    if (CROWD) CROWD.draw(mode === 'play' || mode === 'title' ? dt : 0, !realOnSet());
+    loadNextRC();
     // רוח בעצים (חזקה יותר בגשם), ציפורים ביום, אבק מהגלגלים
     const rainNow = (M && M.rain) || 0;
     windT += dt * (1 + rainNow * 1.5);
@@ -3990,6 +4118,7 @@
     if (isThird()) {
       camera = camP;
       followThird(dt);
+      blendCam(dt);
       updateCam();
     } else {
       camera = camO;
