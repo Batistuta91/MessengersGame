@@ -3,7 +3,7 @@
   'use strict';
   const G = (window.G = window.G || {});
   const A = (G.Audio = {});
-  let ctx = null, master, sfx, music, engO, engG;
+  let ctx = null, master, sfx, music;
   let enabled = true, station = 0, nextT = 0, idx = 0, bassT = 0, beat = 0;
 
   // [חצאי טונים מעל הבסיס, פעמות]; null = הפסקה
@@ -59,7 +59,7 @@
   }
 
   function scheduler() {
-    if (!ctx || !station) return;
+    if (!A.live() || !station) return;
     const st = STATIONS[station], spb = 60 / st.bpm, horizon = ctx.currentTime + 0.25;
     while (nextT < horizon) {
       const [s, b] = st.notes[idx];
@@ -85,32 +85,53 @@
     ctx = new AC();
     master = ctx.createGain();
     master.gain.value = enabled ? 0.8 : 0;
-    master.connect(ctx.destination);
+    // לימיטר עדין: כמה צלילים חזקים יחד לא נחתכים. trim מבטל את ההגברה שהדחסן מוסיף מעצמו
+    const lim = ctx.createDynamicsCompressor(), trim = ctx.createGain();
+    lim.threshold.value = -12;
+    lim.knee.value = 8;
+    lim.ratio.value = 12;
+    lim.attack.value = 0.004;
+    lim.release.value = 0.18;
+    trim.gain.value = 0.5;
+    master.connect(lim);
+    lim.connect(trim);
+    trim.connect(ctx.destination);
     sfx = ctx.createGain();
     sfx.connect(master);
     music = ctx.createGain();
     music.gain.value = 0;
     music.connect(master);
-    engO = ctx.createOscillator();
-    engO.type = 'sawtooth';
-    engO.frequency.value = 45;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 320;
-    engG = ctx.createGain();
-    engG.gain.value = 0;
-    engO.connect(f);
-    f.connect(engG);
-    engG.connect(sfx);
-    engO.start();
     setInterval(scheduler, 60);
     if (station) A.setStation(station);
   };
 
   A.setEnabled = function (on) {
     enabled = on;
-    if (master) master.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.05);
+    power();
   };
+  // מושתק או לשונית מוסתרת: יורדים לשקט ואז משהים את כל עיבוד הקול. A.live — האם מותר לנגן עכשיו
+  A.live = () => !!ctx && enabled && !document.hidden;
+  A.context = () => ctx;
+  A.sfxOut = () => sfx;
+  let offT = null;
+  function power() {
+    if (!ctx) return;
+    clearTimeout(offT);
+    const on = A.live();
+    if (on) ctx.resume();
+    master.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.05);
+    if (!on) offT = setTimeout(() => ctx.suspend(), 300);
+  }
+  // אם ההפעלה הראשונה לא נחשבה לדפדפן כפעולה של המשתמש — מנסים שוב בלחיצה הבאה
+  for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => A.live() && ctx.state !== 'running' && ctx.resume());
+  document.addEventListener('visibilitychange', () => {
+    power();
+    // בלשונית מוסתרת אין פריימים, ולכן אין מי שיעמעם את השירים — עוצרים אותם כאן
+    if (document.hidden) {
+      if (songEl) songEl.pause();
+      if (bresEl) bresEl.pause();
+    } else if (kolOn && songEl) songEl.play().catch(() => {});
+  });
 
   A.setStation = function (i) {
     // תחנה 9 = ״קול חב״ד״ (שירים מקבצים); 1–3 = ניגונים מסונתזים; 0 = כבוי
@@ -206,7 +227,8 @@
     bresVol += (bresTarget - bresVol) * Math.min(1, dt * 3);
     bresEl.volume = enabled ? Math.max(0, Math.min(1, bresVol * 0.9 * duckV)) : 0;
     if (bresTarget <= 0 && bresVol < 0.01 && !bresEl.paused) bresEl.pause();
-  }  // הנמכת השירים (דיבור / שיחת טלפון): 1 רגיל, 0 שקט
+  }
+  // הנמכת השירים (דיבור / שיחת טלפון): 1 רגיל, 0 שקט
   let duck = 1, duckV = 1;
   A.setDuck = (d) => (duck = d);
   A.kolTick = function (dt) {
@@ -218,13 +240,14 @@
     if (kolVol <= 0 && !kolOn && !songEl.paused) songEl.pause();
   };
 
-  // מנוע: גובה הצליל לפי סוג הרכב (טנק נמוך, קטנוע גבוה ומזמזם)
-  A.setEngine = function (on, sp, pitch) {
-    if (!ctx) return;
-    const p = pitch || 1;
-    engG.gain.setTargetAtTime(on ? (0.03 + sp * 0.04) * (p > 2 ? 0.7 : 1) : 0, ctx.currentTime, 0.1);
-    engO.frequency.setTargetAtTime((42 + sp * 75) * p, ctx.currentTime, 0.1);
-  };
+  // המנוע, האווירה, הגשם והצעדים מנוגנים ב-js/soundscape.js (A.scene נקבע ב-js/game.js).
+  // השמות נשארו כדי שקוד קיים ימשיך לעבוד
+  A.scene = null;
+  A.setEngine = A.ambience = A.setRain = () => {};
+  A.step = (run) => A.scene && A.scene.step(run);
+  // איפה השחקן (פארק, גן משחקים, חנויות, כביש ראשי) — מתעדכן מהמשחק
+  A.scapeNow = { park: 0, crowd: 0, kids: 0, road: 0 };
+  A.scape = (s) => Object.assign(A.scapeNow, s);
 
   // ---------- רעש לבן משותף ----------
   let noiseBuf = null;
@@ -251,19 +274,16 @@
     s.start(t, Math.random() * 0.5);
     s.stop(t + dur + 0.05);
   }
-  A.step = function (run) {
-    if (!ctx) return;
-    noise(ctx.currentTime, run ? 0.07 : 0.06, 900 + Math.random() * 400, 1.2, run ? 0.07 : 0.05);
-  };
   A.crash = function (k) {
-    if (!ctx) return;
+    if (!A.live()) return;
     const t = ctx.currentTime;
     noise(t, 0.35, 500, 0.7, 0.25 * k + 0.05);
     noise(t + 0.02, 0.5, 2600, 0.8, 0.12 * k);
     blip(70, t, 0.25, 'sawtooth', 0.15 * k, sfx);
+    if (A.scene) A.scene.thump(k);
   };
   A.door = function (type) {
-    if (!ctx) return;
+    if (!A.live()) return;
     const t = ctx.currentTime;
     if (type === 'bike') return seq([1400], 0.05, 'triangle', 0.04);
     if (type === 'scooter') return noise(t, 0.12, 300, 1, 0.08);
@@ -271,7 +291,7 @@
     blip(110, t + 0.02, 0.12, 'square', 0.08, sfx);
   };
   A.bell = function () {
-    if (!ctx) return;
+    if (!A.live()) return;
     const t = ctx.currentTime;
     for (const k of [0, 0.16]) {
       blip(2350, t + k, 0.45, 'sine', 0.08, sfx);
@@ -279,181 +299,22 @@
     }
   };
   A.beep = function () {
-    if (!ctx) return;
+    if (!A.live()) return;
     seq([880, 880], 0.14, 'square', 0.06, 0.1);
   };
   A.cheer = function () {
-    if (!ctx) return;
+    if (!A.live()) return;
     const t = ctx.currentTime;
     for (let i = 0; i < 14; i++) noise(t + i * 0.12, 0.9, 600 + Math.random() * 900, 0.6, 0.05);
     seq([523, 659, 784, 1047, 784, 1047, 1319], 0.15, 'triangle', 0.08, 0.3);
   };
   A.splash = function () {
-    if (!ctx) return;
+    if (!A.live()) return;
     noise(ctx.currentTime, 0.6, 1800, 0.5, 0.12);
   };
 
-  // ---------- קולות המקום: המשחק מעדכן איפה השחקן (פארק, שוק, גן משחקים, כביש ראשי) ----------
-  const scape = { park: 0, crowd: 0, kids: 0, road: 0 };
-  A.scape = function (s) {
-    Object.assign(scape, s);
-  };
-  // רעש בלולאה (משתמש ברעש הלבן המשותף)
-  function noiseSrc() {
-    if (!noiseBuf) {
-      const len = ctx.sampleRate * 1;
-      noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = noiseBuf;
-    src.loop = true;
-    // כל מקור מתחיל במקום אחר בלולאה — שלא יישמעו זהים
-    src.start(0, Math.random());
-    return src;
-  }
-  // המולת אנשים: כמה ״קולות״ של רעש מסונן, עם עוצמה שקופצת בקצב של הברות ופורמנטים שזזים
-  let babble = null, rustle = null, scT = 0, hornT = 6;
-  function makeScape() {
-    babble = { g: ctx.createGain(), v: [] };
-    babble.g.gain.value = 0;
-    babble.g.connect(sfx);
-    for (let i = 0; i < 5; i++) {
-      const f = ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.Q.value = 5;
-      f.frequency.value = 600;
-      const vg = ctx.createGain();
-      vg.gain.value = 0.5;
-      const lfo = ctx.createOscillator(), depth = ctx.createGain();
-      lfo.frequency.value = 2.5 + Math.random() * 3.5;
-      depth.gain.value = 0.5;
-      lfo.connect(depth);
-      depth.connect(vg.gain);
-      lfo.start();
-      noiseSrc().connect(f);
-      f.connect(vg);
-      vg.connect(babble.g);
-      babble.v.push({ f, lfo });
-    }
-    // רשרוש עלים ברוח
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 2600;
-    rustle = ctx.createGain();
-    rustle.gain.value = 0;
-    noiseSrc().connect(hp);
-    hp.connect(rustle);
-    rustle.connect(sfx);
-  }
-  function updateScape(dt, night) {
-    if (!babble) makeScape();
-    const t = ctx.currentTime;
-    // בלילה הרחוב שקט יותר
-    const quiet = 1 - night * 0.7;
-    const people = Math.max(scape.crowd, scape.kids * 0.85) * quiet;
-    babble.g.gain.setTargetAtTime(people * 0.05, t, 0.6);
-    scT -= dt;
-    if (scT <= 0) {
-      scT = 0.18;
-      // ילדים: פורמנטים גבוהים יותר
-      const k = scape.kids > scape.crowd ? 1 : 0;
-      for (const v of babble.v) {
-        v.f.frequency.setTargetAtTime((k ? 750 : 380) + Math.random() * (k ? 1000 : 650), t, 0.05);
-        v.lfo.frequency.setTargetAtTime(2.5 + Math.random() * 4, t, 0.2);
-      }
-      // משבי רוח בעלים
-      rustle.gain.setTargetAtTime(scape.park * (0.006 + Math.random() * 0.012), t, 0.5);
-    }
-    // צופר רחוק ליד כביש ראשי
-    hornT -= dt;
-    if (hornT <= 0) {
-      hornT = 7 + Math.random() * 14;
-      if (scape.road > 0.5 && night < 0.7) {
-        const f0 = 330 + Math.random() * 120;
-        blip(f0, t, 0.22, 'square', 0.008, sfx);
-        if (Math.random() < 0.5) blip(f0, t + 0.3, 0.14, 'square', 0.006, sfx);
-      }
-    }
-  }
-
-  // ---------- אווירה: ציפורים ביום, צרצרים בלילה, תנועה ברקע ----------
-  let ambT = 0, trafG = null, trafO = null;
-  A.ambience = function (dt, night, city, traffic) {
-    if (!ctx || !enabled) return;
-    if (city) updateScape(dt, night);
-    ambT -= dt;
-    if (ambT <= 0) {
-      // בפארק — הרבה יותר ציפורים
-      ambT = night > 0.5 ? 0.35 + Math.random() * 0.3 : (1.2 + Math.random() * 3) * (1 - scape.park * 0.7);
-      const t = ctx.currentTime;
-      if (night > 0.5) {
-        // צרצר
-        for (let k = 0; k < 3; k++) blip(4200 + Math.random() * 200, t + k * 0.05, 0.03, 'sine', 0.012, sfx);
-      } else if (city) {
-        // ציוץ ציפור
-        const base = 2200 + Math.random() * 1600, n = 2 + ((Math.random() * 4) | 0);
-        for (let k = 0; k < n; k++) {
-          const o = ctx.createOscillator(), a = ctx.createGain(), s = t + k * 0.11;
-          o.type = 'sine';
-          o.frequency.setValueAtTime(base, s);
-          o.frequency.exponentialRampToValueAtTime(base * (1.3 + Math.random() * 0.4), s + 0.07);
-          a.gain.setValueAtTime(0, s);
-          a.gain.linearRampToValueAtTime(0.018, s + 0.01);
-          a.gain.exponentialRampToValueAtTime(0.0005, s + 0.09);
-          o.connect(a);
-          a.connect(sfx);
-          o.start(s);
-          o.stop(s + 0.1);
-        }
-      }
-    }
-    // זמזום תנועה: כמה רכבים קרובים יש
-    if (!trafG) {
-      trafO = ctx.createOscillator();
-      trafO.type = 'sawtooth';
-      trafO.frequency.value = 58;
-      const f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = 220;
-      trafG = ctx.createGain();
-      trafG.gain.value = 0;
-      trafO.connect(f);
-      f.connect(trafG);
-      trafG.connect(sfx);
-      trafO.start();
-    }
-    trafG.gain.setTargetAtTime(Math.min(0.05, (traffic || 0) * 0.05), ctx.currentTime, 0.3);
-    trafO.frequency.setTargetAtTime(50 + (traffic || 0) * 30, ctx.currentTime, 0.3);
-  };
-
-  // גשם: רעש לבן מסונן בלולאה
-  let rainG = null;
-  A.setRain = function (v) {
-    if (!ctx) return;
-    if (!rainG) {
-      const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const f = ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 1400;
-      f.Q.value = 0.6;
-      rainG = ctx.createGain();
-      rainG.gain.value = 0;
-      src.connect(f);
-      f.connect(rainG);
-      rainG.connect(sfx);
-      src.start();
-    }
-    rainG.gain.setTargetAtTime(v * 0.14, ctx.currentTime, 0.4);
-  };
-
   A.horn = function () {
-    if (!ctx) return;
+    if (!A.live()) return;
     const t = ctx.currentTime;
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
@@ -476,7 +337,7 @@
   };
 
   function seq(freqs, step, type, g, dur) {
-    if (!ctx) return;
+    if (!A.live()) return;
     const t = ctx.currentTime;
     freqs.forEach((f, i) => blip(f, t + i * step, dur || step * 1.6, type, g, sfx));
   }
