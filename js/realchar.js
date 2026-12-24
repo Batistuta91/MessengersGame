@@ -469,6 +469,8 @@
       group,
       hipSit: hip.sit * SCALE,
       hipDrive: hip.drive * SCALE,
+      // איפה אנחנו במחזור ההליכה (0..1) — לתזמון קול הצעדים
+      gait: () => (cur ? (cur.time / cur.getClip().duration) % 1 : 0),
       // st: { moving, spd, jy, sit, ride, talk }
       update(dt, st) {
         if (st.ride) play('Driving_Loop');

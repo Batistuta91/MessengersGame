@@ -58,7 +58,7 @@
           if (drops >= 2 && ms > before * 0.92) {
             const back = level - drops;
             drops = 0;
-            hold = 90;
+            hold = 600;
             set(back);
             return;
           }

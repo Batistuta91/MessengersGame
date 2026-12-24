@@ -1228,7 +1228,6 @@
     }
     return [(ix - iy) * SQ, (-ix - iy) * SQ];
   }
-  let stepT = 0;
   function updatePlayer(dt) {
     const k = axis();
     let ix = k.x + joy.x, iy = k.y + joy.y;
@@ -1267,12 +1266,6 @@
       player.rot = G.lerpAngle(player.rot, Math.atan2(wx, wz), 1 - Math.exp(-15 * dt));
       player.phase += dt * sp * 1.6;
       player.moving = true;
-      // צעדים
-      stepT -= dt * sp;
-      if (stepT <= 0) {
-        stepT = 2.6;
-        A.step(sprint);
-      }
     } else player.moving = false;
   }
 
@@ -1338,6 +1331,8 @@
     }
     if (isTouch) $('t-brake').classList.toggle('rev', v.v < -0.5);
     v.steer = steer;
+    v.thr = throttle;
+    v.brkIn = brake ? 2 : throttle < -0.05 && v.v > 0.3 ? 1 : 0; // לקול הבלימה: 2 = בלם יד, 1 = בלם רגיל
     const fx = Math.sin(v.h), fz = Math.cos(v.h);
     // הנסיעה מחולקת לצעדים קצרים מרוחב הרכב: גם ב־20 תמונות לשנייה לא עוברים דרך קירות
     const nSub = Math.max(1, Math.ceil((Math.abs(v.v) * dt) / (P.r * 0.9)));
@@ -2270,7 +2265,6 @@
     mode = 'paused';
     refreshSettingsLabels();
     show($('pause'), true);
-    A.setEngine(false, 0);
     A.setRadioVolume(0);
     if (S.radio === A.KOL) A.kol(false);
     save();
@@ -3311,6 +3305,25 @@
     A.scape({ park, kids, crowd: Math.min(1, shops / 5), road: r && r.d < 25 ? 1 : 0 });
   }
 
+  // נוף הצלילים (js/soundscape.js): מנוע, תנועה, אווירה וצעדים. אותו אובייקט בכל פריים
+  const SND = G.makeSoundscape ? (A.scene = G.makeSoundscape({ A, W, player, CROWD, isTouch })) : null;
+  const sndSt = {};
+  function updateSound(dt) {
+    if (!SND) return;
+    sndSt.mode = mode;
+    sndSt.drv = drv;
+    sndSt.cam = camera;
+    sndSt.first = isFirst();
+    sndSt.hour = S.time;
+    sndSt.night = Math.max(0, lastNight);
+    sndSt.rain = (M && M.rain) || 0;
+    sndSt.radio = !!(S.radio && drv);
+    sndSt.phone = !!call;
+    sndSt.TR = TR;
+    sndSt.rc = RC && RC.group.visible ? RC : null;
+    SND.update(dt, sndSt);
+  }
+
   let saveT = 0;
   // ================= שיחת טלפון ממשה: כשנפתחת משימה חדשה =================
   let call = null, callWait = 0;
@@ -3573,7 +3586,6 @@
     if (EV) EV.update(dt, S.mission.status === 'active' || !!M.activeQuest() || mode !== 'play');
     if (CL) CL.update(dt, t);
     updateScape(dt);
-    A.ambience(dt, Math.max(0, lastNight), !!W.city, TR ? TR.nearby / 4 : 0);
     const m = S.mission;
     if (m.status === 'active') {
       m.timeLeft -= dt;
@@ -3595,7 +3607,6 @@
     const duck = onPhone ? 0 : G.voice && G.voice.speaking ? 0.3 : 1;
     A.setRadioVolume(vol * duck);
     A.setDuck(duck);
-    A.setEngine(!!drv && drv.type !== 'bike', drv ? Math.abs(drv.v) / drv.P.max : 0, drv ? drv.P.pitch : 1);
     saveT += dt;
     if (saveT > 5) {
       saveT = 0;
@@ -3994,6 +4005,7 @@
     sky.position.copy(camP.position);
     updateEnv();
     updateFades(dt);
+    updateSound(dt);
     if (mode !== 'title') {
       updateHUD();
       mmT -= dt;
@@ -4011,7 +4023,7 @@
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
       get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CROWD, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
-      player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
+      player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 
   try {
