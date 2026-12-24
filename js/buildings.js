@@ -718,6 +718,9 @@
         if (k !== 'stack') { rail(fr, x0 + 0.03, 0, x0 + 0.03, D - 0.04, y1, 1.0, row, row === 3 ? wallC : WHITE); rail(fr, x1 - 0.03, D - 0.04, x1 - 0.03, 0, y1, 1.0, row, row === 3 ? wallC : WHITE); }
         bx(o, fr, xm, y1 + 1.02, D - 0.04, w, 0.05, 0.08, row === 3 ? mul(S.c, 0.88) : DARK, 1 | 8 | 32);
         if (k === 'box') { for (const s of [x0 + 0.06, x1 - 0.06]) bx(o, fr, s, y + 1.45, D / 2, 0.14, 2.9, D, edge, 1 | 2 | 4); bx(o, fr, xm, y + 2.95, D / 2, w, 0.16, D, edge, 31); }
+        // כביסה ואנשים במרפסת (js/streetlife.js): רק רושמים את המקום
+        const hw = Math.abs(Math.sin(b.idx * 12.9 + fl * 78.2 + i0 * 37.7) * 4375.5) % 1;
+        if (hw < 0.42 && w > 1.7 && fl < 9) b.wash.push({ x: fr.x + fr.ux * xm + fr.nx * D, z: fr.z + fr.uz * xm + fr.nz * D, y: y1, a: Math.atan2(fr.nx, fr.nz), w, h: hw / 0.42 });
         const u = r();
         if (u < 0.2) { const px = u < 0.1 ? x0 + 0.35 : x1 - 0.35; bx(o, fr, px, y1 + 0.18, D - 0.35, 0.36, 0.34, 0.36, TERRA, 1 | 2 | 4 | 8); pots.push([fr.x + fr.ux * px + fr.nx * (D - 0.35), fr.z + fr.uz * px + fr.nz * (D - 0.35), u * 60, 0.62, y1 + 0.3]); }
         else if (u < 0.27 && row !== 3) bx(o, fr, xm, y1 + 0.55, D + 0.02, Math.min(1.6, w * 0.5), 0.7, 0.04, rgb(['#d84f3f', '#f1f1ec', '#3f78b5', '#e9c23f'][(u * 1000 | 0) % 4]), 1 | 32);
@@ -777,6 +780,7 @@
 
   // פרטי בניין אחד. o = חוצץ הפרטים של האריח; pots/hedge = שיחים להוספה
   function detail(o, b, pots, hedge) {
+    b.wash = [];
     const S = style(b), r = G.rng(b.idx * 31 + 401), pent = S.vols.length && S.vols[0].pent, topY = S.H + (pent ? 1.0 : S.par);
     b.edges.forEach((e, i) => {
       const f = S.F[i];

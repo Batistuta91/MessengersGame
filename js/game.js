@@ -408,6 +408,7 @@
     if (post) post.setFx(q.fx && !isTouch, q);
     if (W.setQuality) W.setQuality(q);
     if (CROWD) CROWD.setScale(q.crowd);
+    if (LIFE) LIFE.setScale(q.crowd);
     resize();
   }, G.gpuStartLevel(document.createElement('canvas').getContext('webgl')));
   const fpsBox = document.createElement('div');
@@ -1660,6 +1661,7 @@
     }
     if (drv.hornCd > 0) return;
     drv.hornCd = 0.7;
+    if (CROWD) CROWD.honk();
     if (drv.type === 'bike') A.bell();
     else if (drv.type === 'scooter') A.beep();
     else A.horn();
@@ -2748,6 +2750,8 @@
   TR = G.makeTraffic ? G.makeTraffic({ scene, W, A, player }) : null;
   // קהל ברחוב (js/crowd.js): עשרות עוברי אורח סביב השחקן
   const CROWD = G.makeCrowd ? G.makeCrowd({ scene, W, player, vehicles, npcs, isTouch, TR: () => TR }) : null;
+  // חיי רחוב (js/streetlife.js): רוכבים, כלבים ועגלות, בתי קפה, תחנות, ילדים, כביסה ועלים ברוח
+  const LIFE = CROWD && G.makeStreetLife ? G.makeStreetLife({ scene, W, player, vehicles, npcs, isTouch, CROWD, TR: () => TR }) : null, lifeO = {};
   // משימת פסח (רק בפתח תקווה, אחרי הסיבוב עם ברסלב) — מתחברת למנהל המשימות של העיר
   const PS = G.makePesach ? G.makePesach({ scene, W, A, player, van, npcById, isTouch, get S() { return S; }, toast, addJoy, addCommunity, save, results: queueResults, say: (n) => talkTo(n), shot: (s) => { camShot = s; } }) : null;
   if (PS) M = G.combineMissions(M, PS);
@@ -4240,6 +4244,17 @@
       pst.look = dlg || (isThird() && ly !== null && Math.abs(ly) < 1.7) ? lookP : null;
       if (player.p.group.visible) RC.update(dt, pst);
     }
+    if (LIFE && (mode === 'play' || mode === 'title')) {
+      lifeO.x = drv ? drv.x : player.x;
+      lifeO.z = drv ? drv.z : player.z;
+      lifeO.v = drv ? drv.v : 0;
+      lifeO.h = drv ? drv.h : player.rot;
+      lifeO.driving = !!drv;
+      lifeO.hour = mode === 'title' ? 18.9 : S.time;
+      lifeO.rain = (M && M.rain) || 0;
+      lifeO.cam = camera;
+      LIFE.update(dt, clock, lifeO);
+    }
     if (CROWD) CROWD.draw(mode === 'play' || mode === 'title' ? dt : 0, !realOnSet());
     loadNextRC();
     // רוח בעצים (חזקה יותר בגשם), ציפורים ביום, אבק מהגלגלים
@@ -4315,7 +4330,7 @@
   if (G.debug)
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
-      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CR, CROWD, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
+      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
       player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 

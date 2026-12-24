@@ -200,7 +200,8 @@
     vec2 fw(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(v.x * c + v.y * s, v.y * c - v.x * s); }
     vec2 ry(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(v.x * c + v.y * s, v.y * c - v.x * s); }
     // רגל: מיקום הקרסול לפי שלב הצעד, ומשם זוויות הירך, הברך והקרסול (IK)
-    vec3 legA(float u, float A, float sit, float hipY) {
+    // cyc: רכיבה על אופניים — הקרסול הולך עם הדוושה
+    vec3 legA(float u, float A, float sit, float hipY, float cyc) {
       float z, p, l = 0.0, t;
       if (u < 0.6) {
         t = u / 0.6;
@@ -216,6 +217,7 @@
       float piv = p < 0.0 ? 0.125 : -0.05;
       vec2 o = fw(vec2(0.085, -piv), p);
       vec2 an = mix(vec2(z + piv + o.y, l * A + o.x), vec2(0.40, 0.085), sit);
+      an = mix(an, vec2(0.08 + 0.165 * cos(TAU * u), hipY - 0.58 - 0.165 * sin(TAU * u)), cyc);
       p *= 1.0 - sit;
       float Y = hipY - an.y, D = min(length(vec2(an.x, Y)), 0.8125);
       float bend = 3.14159 - acos(clamp((0.333125 - D * D) / 0.3311, -1.0, 1.0));
@@ -230,15 +232,15 @@
     void crowd(inout vec3 p, inout vec3 n) {
       float bit = aLook.y, m = iTop.w;
       if (bit > 0.5 ? hasB(m, bit) < 0.5 : bit < -0.5 && hasB(m, -bit) > 0.5) { p = vec3(0.0, 1.0, 0.0); return; }
-      float limb = aLimb.x, ph = iBot.w, A = iHair.w, sit = iSkin.w, sd = iAcc.w;
+      float limb = aLimb.x, ph = iBot.w, A = iHair.w, sit = min(iSkin.w, 1.0), cyc = step(1.5, iSkin.w), sd = iAcc.w;
       float dy = mix(-0.020 * A - 0.018 * A * cos(2.0 * TAU * (ph - 0.05)), -0.355, sit);
       float ry0 = p.y;
       vec3 w = aLimb.yzw;
       if (limb > 0.5 && limb < 2.5) {
-        vec3 a = legA(fract(ph + (limb > 1.5 ? 0.5 : 0.0)), A, sit, 0.90 + dy);
+        vec3 a = legA(fract(ph + (limb > 1.5 ? 0.5 : 0.0)), A, sit, 0.90 + dy, cyc);
         legSkin(p.yz, n.yz, a, w);
       } else if (limb > 4.5 && limb < 5.5) {
-        vec3 aL = legA(fract(ph), A, sit, 0.90 + dy), aR = legA(fract(ph + 0.5), A, sit, 0.90 + dy);
+        vec3 aL = legA(fract(ph), A, sit, 0.90 + dy, cyc), aR = legA(fract(ph + 0.5), A, sit, 0.90 + dy, cyc);
         // הבד לא מתקפל אחורה עם השוק: רק חלק מכיפוף הברך
         float soft = mix(0.55, 1.0, sit); aL.y *= soft; aR.y *= soft;
         float k = smoothstep(-0.09, 0.09, p.x);
@@ -275,7 +277,7 @@
         // הגו: סיבוב נגדי לרגליים, נטייה קלה קדימה ונשימה
         float up = limb < 0.5 ? smoothstep(0.95, 1.3, ry0) : 1.0, yaw = 0.09 * A * cos(TAU * ph) * up;
         if (limb < 5.5) { p.xz = ry(p.xz, yaw); n.xz = ry(n.xz, yaw); }
-        p.z += (p.y - 0.95) * up * (0.03 * A - 0.05 * sit);
+        p.z += (p.y - 0.95) * up * (0.03 * A - 0.05 * sit + 0.33 * cyc);
         if (limb < 0.5) p.z += 0.004 * sin(uTime * 1.6 + sd * 30.0) * up * step(0.0, p.z);
       }
       p.x += 0.016 * A * sin(TAU * ph) * clamp(ry0 / 0.9, 0.0, 1.0);
@@ -495,7 +497,7 @@
     const { scene, W, player, vehicles, npcs, isTouch } = api;
     if (!W.pathsNear || !W.paths || !W.paths.length || !W.nearestRoad) return null;
     const rnd = G.rng(52613), pick = (a) => a[(rnd() * a.length) | 0];
-    const MAXP = isTouch ? 20 : 84, OUT = 140, NEAR = isTouch ? 14 : 30, CAP = MAXP + 110; // + מחליפים לדמויות הקלאסיות (עוברי אורח, משימות, אירועים)
+    const MAXP = isTouch ? 20 : 84, OUT = 140, NEAR = isTouch ? 14 : 30, CAP = MAXP + 150; // + מחליפים לדמויות הקלאסיות (עוברי אורח, משימות, אירועים)
     // אוכלוסייה לפי העיר
     const mix = { pt: [0.24, 0.2, 0.18, 0.2], rh: [0.26, 0.24, 0.08, 0.22] }[W.cityId] || [0.34, 0.17, 0.08, 0.13];
     const adult = () => {
@@ -701,7 +703,8 @@
       p.phone = false;
       p.ph = rnd();
       p.v = p.amp = p.wait = p.stuck = p.cross = p.vx = p.vz = 0;
-      p.d[20] = p.d[21] = p.d[22] = p.d[23] = 0;
+      p.d[20] = p.d[21] = p.d[22] = p.d[23] = p.d[24] = p.d[25] = p.d[26] = p.d[27] = 0;
+      p.prop = null;
       p.nextStop = 15 + rnd() * 50;
     };
     const free = (x, z, r) => !W.collide(x, z, r).hit && !inBuilding(x, z);
@@ -790,6 +793,18 @@
       u.st = 'walk';
       u.bench = null;
       u.talk = pair && rnd() < 0.6;
+      // עגלת תינוק או כלב ברצועה (הציור ב־js/streetlife.js)
+      if (G.makeStreetLife && !a.kid && (!pair || fam)) {
+        const v = rnd();
+        if (v < (fam ? 0.4 : 0.045)) a.prop = 'stroller';
+        else if (!fam && v < 0.16 && !(a.d[3] & B.HAT)) a.prop = 'dog';
+        if (a.prop) {
+          a.umb = false;
+          a.d[3] &= ~(B.BAG | (a.prop === 'dog' ? 0 : B.HANDBAG));
+          a.sp = Math.min(a.sp, 1.15);
+          if (a.prop === 'stroller') { a.d[24] = a.d[25] = 0.5; a.d[26] = 0.03; a.d[27] = 1; }
+        }
+      }
       return true;
     }
     // קמים או מפסיקים לדבר וממשיכים ללכת במסלול הקרוב
@@ -851,7 +866,8 @@
     let frameN = 0, idle = 0, first = true, lastX = 0, lastZ = 0, cars = [], carsF = -99, active = 0, clock = 0, ui = 0, crowdScale = 1;
     const v3 = new T.Vector3(), camD = new T.Vector3(), peds = [], out = [];
     const nearN = [];
-    const ctx = { cam: null };
+    const ctx = { cam: null }, env = { veh: [], driving: false }, extras = []; // extras — דמויות שמנוהלות ב־js/streetlife.js ומצוירות כאן
+    let honk = 0;
     const seen = (x, z, h) => {
       v3.set(x, h || 1, z).project(ctx.cam);
       return v3.z < 1 && Math.abs(v3.x) < 1.12 && Math.abs(v3.y) < 1.25;
@@ -924,7 +940,7 @@
           p.nextStop = 25 + rnd() * 60;
           if (!p.cross && !nf && !isKeep(p.x, p.z, 8) && !onLane(p.x, p.z)) {
             p.wait = 3 + rnd() * 7;
-            p.phone = !(p.d[3] & B.BAG) && rnd() < 0.7;
+            p.phone = !p.prop && !(p.d[3] & B.BAG) && rnd() < 0.7;
           }
         }
         if (sp > 0) p.s += p.dir * sp * dt * G.clamp((1.5 - d) / 0.5, 0, 1);
@@ -1041,7 +1057,7 @@
       a[k + 12] = x; a[k + 13] = 0.03; a[k + 14] = z; a[k + 15] = 1;
       im.userData.data.array.set(d, n * DN);
       if (ui < CAP) {
-        const b = blobs.instanceMatrix.array, j = ui++ * 16, w = 0.95 * sc * (1 + 0.35 * d[15]), f = 0.22 * d[15];
+        const b = blobs.instanceMatrix.array, j = ui++ * 16, si = Math.min(1, d[15]), w = 0.95 * sc * (1 + 0.35 * si), f = 0.22 * si;
         b[j] = w; b[j + 1] = 0; b[j + 2] = 0; b[j + 3] = 0; b[j + 4] = 0; b[j + 5] = 1; b[j + 6] = 0; b[j + 7] = 0;
         b[j + 8] = 0; b[j + 9] = 0; b[j + 10] = w; b[j + 11] = 0; b[j + 12] = x + Math.sin(h) * f; b[j + 13] = 0.055; b[j + 14] = z + Math.cos(h) * f; b[j + 15] = 1;
       }
@@ -1150,6 +1166,7 @@
       if (G.STREET) uSunW.value.copy(G.STREET.U.uSunV.value);
       ctx.cam = c.cam;
       const px = c.x, pz = c.z;
+      honk -= dt;
       if (dt > 0) {
         const jump = Math.hypot(px - lastX, pz - lastZ) > 60;
         lastX = px;
@@ -1200,11 +1217,13 @@
         for (const v of vehicles) {
           if (Math.abs(v.x - px) > OUT || Math.abs(v.z - pz) > OUT) continue;
           const s = Math.sin(v.h), k = Math.cos(v.h), g = v.v < 0 ? -1 : 1;
-          for (const o of (v.P && v.P.offs) || [0]) veh.push({ x: v.x + s * o, z: v.z + k * o, r: (v.P && v.P.r) || 1, v: Math.abs(v.v || 0), fx: s * g, fz: k * g });
+          for (const o of (v.P && v.P.offs) || [0]) veh.push({ x: v.x + s * o, z: v.z + k * o, r: (v.P && v.P.r) || 1, v: Math.max(Math.abs(v.v || 0), honk > 0 && Math.abs(v.x - px) + Math.abs(v.z - pz) < 0.5 ? 8 : 0), fx: s * g, fz: k * g });
         }
         nearN.length = 0;
         for (const n of npcs) if (!n.hidden && Math.abs(n.x - px) < 60 && Math.abs(n.z - pz) < 60) nearN.push(n);
-        const env = { veh, driving: c.driving };
+        for (const a of extras) if (a.on && a.solid) nearN.push(a);
+        env.veh = veh;
+        env.driving = c.driving;
         for (const u of units) if (u.st !== 'off') step(u, dt, env);
         // הליכה: השלב מתקדם לפי המרחק שנעשה בפועל — כף הרגל לא מחליקה
         for (const p of ppl) {
@@ -1221,7 +1240,9 @@
           d[21] = umb ? 2 : p.phone ? 1 : 0;
           d[3] = p.phone ? d[3] | B.PHONE : d[3] & ~B.PHONE;
           const e = 1 - Math.exp(-3 * dt);
-          d[22] += (p.yaw - d[22]) * e;
+          // צפירה קרובה: מסובבים את הראש אל הרכב
+          if (honk > -0.8 && Math.abs(p.x - px) < 18 && Math.abs(p.z - pz) < 18) d[22] += (G.clamp(G.wrapAngle(Math.atan2(px - p.x, pz - p.z) - p.h), -1.2, 1.2) - d[22]) * Math.min(1, 7 * dt);
+          else d[22] += (p.yaw - d[22]) * e;
           d[23] += ((p.phone ? -0.42 : 0) - d[23]) * e;
         }
       }
@@ -1256,6 +1277,24 @@
           a[j + 14] = p.z - s * lx + k * lz;
         }
       }
+      for (const p of extras) {
+        if (!p.on) continue;
+        const dx = p.x - (persp ? cp.x : px), dz = p.z - (persp ? cp.z : pz), dist = Math.hypot(dx, dz);
+        if (dist > 150 || (persp && dist > 16 && dx * camD.x + dz * camD.z < -4)) continue;
+        const u0 = ui, k = write(p, p.d, p.x, p.z, p.h, p.scale, dist, NEAR);
+        if (k < 0) continue;
+        if (p.y > 1) ui = u0; // על מרפסת אין צל על הקרקע
+        const a = LASTM;
+        a[k + 13] = 0.03 + p.y;
+        if (p.roll) {
+          // נטייה בפנייה יחד עם האופניים, סביב נקודת המגע בכביש
+          const c1 = Math.cos(p.h), s1 = Math.sin(p.h), cr = Math.cos(p.roll) * p.scale, sr = Math.sin(p.roll) * p.scale;
+          a[k] = cr * c1; a[k + 1] = sr; a[k + 2] = -cr * s1;
+          a[k + 4] = -sr * c1; a[k + 5] = cr; a[k + 6] = sr * s1;
+          a[k + 12] -= Math.sin(p.roll) * p.y * c1;
+          a[k + 14] += Math.sin(p.roll) * p.y * s1;
+        }
+      }
       for (const p of G.persons) person(p, dt, classic, cp, persp, px, pz);
       IM.forEach((im, i) => {
         im.count = cnt[i];
@@ -1269,7 +1308,51 @@
       if (nu) umbs.instanceMatrix.needsUpdate = true;
     }
     return {
-      update, draw, ppl, units,
+      update, draw, ppl, units, extras, env, inBuilding,
+      // דמות נוספת: נראית כמו שאר הקהל, אבל מי שיצר אותה קובע איפה היא ומה היא עושה
+      extra(o) {
+        const p = Object.assign({ d: new Float32Array(DN), on: false, x: 0, y: 0, z: 0, h: 0, roll: 0, scale: 1, woman: false, solid: false }, o);
+        extras.push(p);
+        return p;
+      },
+      dress(p, kind) {
+        const l = makeLook(rnd, kind || adult(), p.d);
+        p.woman = l.woman;
+        p.scale = l.scale;
+        p.d.fill(0, 20, 28);
+        p.d[7] = rnd();
+        p.d[11] = p.d[15] = 0;
+        return p;
+      },
+      seen: (x, z, h) => !!ctx.cam && seen(x, z, h),
+      honk() { honk = 0.6; },
+      get honking() { return honk > -0.8; },
+      // מי שירד מהאוטובוס: מצטרף להולכי הרגל מהנקודה הזאת
+      join(x, z) {
+        const u = units.find((o) => o.m.length === 1 && (o.st === 'off' || (Math.hypot(o.m[0].x - x, o.m[0].z - z) > 60 && !seen(o.m[0].x, o.m[0].z))));
+        let best = null, bd = 14;
+        for (const c of near) {
+          const d = Math.hypot(c.x - x, c.z - z);
+          if (d < bd && !flagAt(c.q, c.s) && c.s >= ends(c.q).a && c.s <= c.q.b) { bd = d; best = c; }
+        }
+        if (!u || !best) return false;
+        const p = u.m[0], g = at(best.q, best.s);
+        dress(p, adult());
+        p.q = best.q;
+        p.s = best.s;
+        p.dir = rnd() < 0.5 ? 1 : -1;
+        p.lane = 0.5;
+        p.x = x;
+        p.z = z;
+        p.h = Math.atan2(g[0] - x, g[1] - z);
+        p.sit = 0;
+        p.sp = 1.25;
+        p.on = true;
+        u.st = 'walk';
+        u.bench = null;
+        u.talk = false;
+        return true;
+      },
       setScale(k) { crowdScale = k; },
       get active() { return active; },
       stats: () => ({ tris: IM.map((m) => m.userData.tris), counts: IM.map((m) => m.count) }),
