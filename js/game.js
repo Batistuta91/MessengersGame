@@ -54,7 +54,9 @@
     // טווח רחב: קירות בשמש ומנורות לא נחתכים בלבן לפני תיקון הצבע
     const HDR = G.SMOOTH && !isTouch ? T.HalfFloatType : T.UnsignedByteType;
     const flt = G.SMOOTH ? T.LinearFilter : T.NearestFilter;
-    const rt = new T.WebGLRenderTarget(1, 1, { minFilter: flt, magFilter: flt, depthTexture: depthTex, depthBuffer: true, type: HDR });
+    // צבע מעל 1 בחצי מהזיכרון: 11 סיביות לערוץ, בלי אלפא
+    const slim = HDR === T.HalfFloatType && !/[?&]gl=1/.test(location.search) && !!navigator.gpu;
+    const rt = new T.WebGLRenderTarget(1, 1, { minFilter: flt, magFilter: flt, depthTexture: depthTex, depthBuffer: true, type: slim ? T.UnsignedInt101111Type : HDR, format: slim ? T.RGBFormat : T.RGBAFormat });
     const mat = new T.ShaderMaterial({
       uniforms: {
         tColor: { value: rt.texture }, tDepth: { value: depthTex }, res: { value: new T.Vector2(1, 1) },

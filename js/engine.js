@@ -25,6 +25,12 @@
       this.frustumCulled = false;
     }
   };
+  // יעד בלי אלפא (rg11b10): השיידר עדיין מחזיר ארבעה ערכים, כי הערבוב השקוף קורא את האלפא
+  const got = T.NodeBuilder.prototype.getOutputType;
+  T.NodeBuilder.prototype.getOutputType = function (i) {
+    const t = got.call(this, i);
+    return t === 'vec3' ? 'vec4' : t;
+  };
   if (!T.ShaderChunk) T.ShaderChunk = new Proxy({}, { get: (o, k) => (k in o ? o[k] : ''), set: (o, k, v) => ((o[k] = v), true) });
   if (!T.ShaderLib) T.ShaderLib = {};
   G.makeRenderer = function (canvas) {
