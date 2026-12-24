@@ -117,10 +117,19 @@
     return mat;
   };
   // אדמה ודשא: גוונים גדולים שמשתנים לאורך השטח, במקום משטח אחיד
-  S.ground = (mat) => hook(mat, 'stGround',
-    '#ifdef USE_MAP\n{ float a = sin(vWPos.x * 0.043 + sin(vWPos.z * 0.031) * 2.0) * sin(vWPos.z * 0.052 + sin(vWPos.x * 0.027) * 1.7);\n' +
-    'float b = sin(vWPos.x * 0.23 + 1.3 * sin(vWPos.z * 0.19)) * sin(vWPos.z * 0.27 + sin(vWPos.x * 0.11));\n' +
-    'diffuseColor.rgb *= mix(vec3(0.55, 0.80, 0.70), vec3(0.84, 0.90, 0.86), 0.5 + 0.34 * a + 0.16 * b); }\n#endif', '');
+  S.ground = (mat) => {
+    hook(mat, 'stGround',
+      '#ifdef USE_MAP\n{ float a = sin(vWPos.x * 0.043 + sin(vWPos.z * 0.031) * 2.0) * sin(vWPos.z * 0.052 + sin(vWPos.x * 0.027) * 1.7);\n' +
+      'float b = sin(vWPos.x * 0.23 + 1.3 * sin(vWPos.z * 0.19)) * sin(vWPos.z * 0.27 + sin(vWPos.x * 0.11));\n' +
+      'diffuseColor.rgb *= mix(vec3(0.55, 0.80, 0.70), vec3(0.84, 0.90, 0.86), 0.5 + 0.34 * a + 0.16 * b);\n' +
+      // כתמים יבשים ואדמה חשופה, בגדלים שונים
+      'vec2 p = vWPos.xz; float n = vn(p * 0.055) * 0.5 + vn(p * 0.19) * 0.32 + vn(p * 0.9) * 0.18, l = dot(diffuseColor.rgb, vec3(0.33));\n' +
+      'diffuseColor.rgb *= 0.86 + 0.28 * vn(p * 0.5 + 3.0);\n' +
+      'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.42, 1.16, 0.74) * l * 1.08, 0.62 * smoothstep(0.56, 0.74, n)); }\n#endif', '');
+    const base = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh) => { base(sh); sh.fragmentShader = NOISE + sh.fragmentShader; };
+    return mat;
+  };
 
   // ---------- ריהוט רחוב (מופעים לכל אריח) ----------
   const cache = {};
