@@ -329,7 +329,7 @@
   // עמוד פלדה נטוי בגובה 29 מ׳, 13 כבלים ראשיים וארבעה נגדיים — לפי דף הפרויקט של המתכנן. הפרטים מפושטים
   const HUB = [-2121, -733], SOUTH = [-2127, -680.6], ARMS = [[HUB, [-2126, -742], [-2131, -750], [-2147, -767]], [HUB, [-2115.2, -739.8], [-2109, -745], [-2090, -758]]], PY = [-2119, -744.3], DY = 6.7;
   function deck(o, pts, w) {
-    const d = o.d, off = [], c = WHITE, fl = rgb('#b9c4c8'), n = pts.length;
+    const d = o.d, off = [], c = WHITE, fl = rgb('#a6c8c0'), n = pts.length;
     for (let i = 0; i < n; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       off.push([-(b[1] - a[1]) / L, (b[0] - a[0]) / L]);
@@ -339,14 +339,14 @@
       const h = w / 2;
       qd(d, W0, [E(i, -h, DY), E(i, h, DY), E(i + 1, h, DY), E(i + 1, -h, DY)], fl);
       qd(d, W0, [E(i, h, DY - 0.16), E(i, -h, DY - 0.16), E(i + 1, -h, DY - 0.16), E(i + 1, h, DY - 0.16)], mul(c, 0.8));
-      for (const s of [-h, h]) { qd(d, W0, [E(i, s, DY - 0.16), E(i + 1, s, DY - 0.16), E(i + 1, s, DY + 0.05), E(i, s, DY + 0.05)], c, true); rod(d, E(i, s, DY - 0.2), E(i + 1, s, DY - 0.2), 0.13, c, 8); rod(d, E(i, s * 0.98, DY + 1.12), E(i + 1, s * 0.98, DY + 1.12), 0.035, STEEL, 5); rod(d, E(i, s * 0.98, DY + 0.6), E(i + 1, s * 0.98, DY + 0.6), 0.02, STEEL, 4); }
+      for (const s of [-h, h]) { qd(d, W0, [E(i, s, DY - 0.16), E(i + 1, s, DY - 0.16), E(i + 1, s, DY + 0.05), E(i, s, DY + 0.05)], c, true); rod(d, E(i, s, DY - 0.2), E(i + 1, s, DY - 0.2), 0.13, c, 8); rod(d, E(i, s * 0.98, DY + 1.12), E(i + 1, s * 0.98, DY + 1.12), 0.035, STEEL, 5); for (const y of [0.22, 0.4, 0.58, 0.76, 0.94]) rod(d, E(i, s * 0.98, DY + y), E(i + 1, s * 0.98, DY + y), 0.016, c, 3); }
       rod(d, E(i, 0, DY - 1.0), E(i + 1, 0, DY - 1.0), 0.17, c, 8);
       // מסבך ועמודי מעקה
       const L = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), k = Math.max(1, Math.round(L / 2.6)), M = (t, s, y) => { const a = E(i, s, y), b = E(i + 1, s, y); return [a[0] + (b[0] - a[0]) * t, y, a[2] + (b[2] - a[2]) * t]; };
       for (let j = 0; j < k; j++) for (const s of [-h, h]) {
         rod(d, M(j / k, s, DY - 0.2), M((j + 0.5) / k, 0, DY - 1.0), 0.055, c, 5);
         rod(d, M((j + 0.5) / k, 0, DY - 1.0), M((j + 1) / k, s, DY - 0.2), 0.055, c, 5);
-        rod(d, M(j / k, s * 0.98, DY), M(j / k, s * 0.98, DY + 1.12), 0.03, STEEL, 4);
+        rod(d, M(j / k, s * 0.98, DY), M(j / k, s * 0.98, DY + 1.12), 0.045, c, 4);
         if (j % 2 === 0) o.bulbs.push([...M(j / k, s * 0.98, DY + 0.16), 0.2]);
       }
     }
@@ -401,55 +401,107 @@
   });
 
   // ================= פתח תקווה: בית הכנסת הגדול =================
-  // ידוע: מלבן 25×18.6 מ׳, הושלם ב־1900, כיפת נחושת מעל האפסיס במזרח (שנות ה־30) ושעון חיצוני. החלוקה והעיטור — משוערים
+  // לפי צילומים (ויקישיתוף, 2018): טיח צהוב, אומנות ופסים בצבע שמנת, גג דו־שיפועי. החזית היא הצד הצר, מול האפסיס:
+  // גמלון עם שעון עגול ושלוש דלתות ירוקות; בצד הרחוב שש חלונות בכל קומה. הדלת בצד הרחוב נוספה בשביל המשחק
   site('pt', 'great', -402, -438, 20, (o) => {
     const b = at.great, GS = o.C.W.spots.greatFrame;
     if (!b) return;
-    const c = rgb('#eadfc6'), H = 8.8, LIT = { k: ASHLAR, r: rowsOf(R.ARCH), fh: 4.4, top: 2, lit: 0.75, c, cw: 3.3 }, hw = 3.7;
-    for (const e of b.edges) {
-      const [x0, z0] = BL.ends(e), f = FR(x0, z0, e.nx, e.nz), front = GS && Math.hypot(e.mx - GS.x, e.mz - GS.z) < 0.6, m = e.L / 2;
-      if (front && e.L > 12) {
-        cells(o.w, f, 0, m - hw, 0, 0, H, LIT); cells(o.w, f, m + hw, e.L, 0, 0, H, LIT); cells(o.w, f, m - hw, m + hw, 0, 0, H, { k: ASHLAR, c, cw: 4 });
-      } else cells(o.w, f, 0, e.L, 0, 0, H, LIT);
-      cells(o.w, f, 0, e.L, 0, H, H + 0.8, { k: ASHLAR, c, cw: 4 });
-      if (e.L < 2) continue;
-      bx(o.d, f, m, H - 0.05, 0.08, e.L + 0.16, 0.26, 0.2, WHITE, 31); bx(o.d, f, m, H + 0.86, -0.06, e.L + 0.12, 0.14, 0.4, WHITE, 63); bx(o.d, f, m, H + 0.4, -0.24, e.L, 0.8, 0.03, mul(c, 0.8), 32); bx(o.d, f, m, 4.36, 0.03, e.L, 0.12, 0.08, mul(WHITE, 0.95), 31);
+    const Y = rgb('#edc862'), CR = rgb('#e9e2d0'), GRN = rgb('#23422f'), H = 8.5, B1 = 4.35, B2 = 7.0, RH = 3.9, d = o.d;
+    const E = b.edges.filter((e) => GS && Math.hypot(e.mx - GS.x, e.mz - GS.z) < 0.6)[0] || b.edges.reduce((a, e) => (e.L > a.L ? e : a)), f = FR(b.cx, b.cz, E.nx, E.nz);
+    let hx = 0, hz = 0;
+    for (let i = 0; i < b.p.length; i += 2) { const x = b.p[i] - f.x, z = b.p[i + 1] - f.z; hx = Math.max(hx, Math.abs(x * f.ux + z * f.uz)); hz = Math.max(hz, Math.abs(x * f.nx + z * f.nz)); }
+    const ap = at.apse, sg = ap && (ap.cx - f.x) * f.ux + (ap.cz - f.z) * f.uz > 0 ? -1 : 1;
+    const wallF = (nx, nz, off) => FR(f.x + nx * off, f.z + nz * off, nx, nz);
+    const S1 = wallF(f.nx, f.nz, hz), S2 = wallF(-f.nx, -f.nz, hz), F1 = wallF(f.ux * sg, f.uz * sg, hx), F2 = wallF(-f.ux * sg, -f.uz * sg, hx);
+    const ext = (sh, dep, fr, x, y, z, c, seg) => plain(d, new T.ExtrudeGeometry(sh, { depth: dep, bevelEnabled: false, curveSegments: seg || 8 }), fr, x, y, z, c);
+    // פתח בעל קשת נמוכה: w רוחב, h גובה הצלעות, r גובה הקשת
+    const seg = (w, h, r) => { const q = new T.Shape(); q.moveTo(-w / 2, 0); q.lineTo(w / 2, 0); q.lineTo(w / 2, h); for (let k = 1; k < 9; k++) { const t = 1 - k / 4.5; q.lineTo((t * w) / 2, h + r * (1 - t * t)); } q.lineTo(-w / 2, h); return q; };
+    const hood = (fr, x, y, w, r, c) => { const q = new T.Shape(), W2 = w / 2 + 0.2; q.moveTo(-W2, -0.14); for (let k = 0; k <= 10; k++) { const t = -1 + k / 5; q.lineTo(t * W2, 0.12 + (r + 0.1) * (1 - t * t)); } q.lineTo(W2, -0.14); for (let k = 0; k <= 10; k++) { const t = 1 - k / 5; q.lineTo((t * w) / 2, -0.14 + (r + 0.02) * (1 - t * t)); } ext(q, 0.13, fr, x, y, 0, c); };
+    const win = (fr, x, y, h, sd) => {
+      const w = 1.12;
+      ext(seg(w + 0.1, h, 0.26), 0.02, fr, x, y, 0.012, rgb('#56636b'));
+      pane(o.w, fr, x, y + 0.04, 0.045, w, h - 0.06, R.TALL, sd, 0.72);
+      for (const q of [-w / 2, 0, w / 2]) bx(d, fr, x + q, y + h / 2, 0.07, 0.075, h, 0.06, WHITE, 15);
+      for (const t of [0, 0.36, 0.7, 1]) bx(d, fr, x, y + h * t, 0.07, w + 0.07, 0.065, 0.06, WHITE, 15);
+      bx(d, fr, x, y - 0.1, 0.07, w + 0.36, 0.13, 0.2, CR, 63);
+      hood(fr, x, y + h, w, 0.26, WHITE);
+    };
+    const door = (fr, x, w, h) => {
+      ext(seg(w + 0.42, h + 0.08, w * 0.3), 0.06, fr, x, 0, 0, CR);
+      ext(seg(w, h, w * 0.28), 0.05, fr, x, 0.05, 0.05, GRN);
+      bx(d, fr, x, h / 2, 0.105, 0.04, h, 0.03, mul(GRN, 0.5), 15); bx(d, fr, x, h, 0.105, w, 0.07, 0.04, mul(GRN, 1.5), 15);
+      for (const q of [-0.25, 0.25]) for (const t of [0.24, 0.66]) bx(d, fr, x + q * w, h * t, 0.105, w * 0.34, h * 0.3, 0.025, mul(GRN, 1.35), 15);
+    };
+    const band = (fr, x0, x1, y) => { if (x1 - x0 > 0.05) bx(d, fr, (x0 + x1) / 2, y, 0.05, x1 - x0, 0.2, 0.12, WHITE, 63); };
+    const pil = (fr, x, w, h) => bx(d, fr, x, h / 2, 0.035, w, h, 0.09, CR, 15);
+    // קירות
+    for (const [fr, L] of [[S1, hx], [S2, hx], [F1, hz], [F2, hz]]) {
+      cells(o.w, fr, -L, L, 0, 0, H, { k: PLASTER, c: Y, cw: 4 });
+      bx(d, fr, 0, 0.32, 0.04, L * 2 + 0.1, 0.64, 0.1, mul(CR, 0.86), 15);
     }
-    cap(o.w, b.p, BL.trisOf(b), H, [0.72, 0.7, 0.66], CONC);
-    // גג רעפים בארבעה שיפועים מעל האולם
-    const E = b.edges.filter((e) => GS && Math.hypot(e.mx - GS.x, e.mz - GS.z) < 0.6)[0] || b.edges.reduce((a, e) => (e.L > a.L ? e : a)), f = FR(b.cx, b.cz, E.nx, E.nz), hx = E.L / 2 - 1.3, hz = 9.3 - 1.3, rh = 3.3, P = (x, y, z) => [f.x + f.ux * x + f.nx * z, y, f.z + f.uz * x + f.nz * z], y0 = H + 0.35, rx = hx - hz * 0.8;
-    o.tile([P(-hx, y0, hz), P(hx, y0, hz), P(rx, y0 + rh, 0), P(-rx, y0 + rh, 0)]); o.tile([P(hx, y0, -hz), P(-hx, y0, -hz), P(-rx, y0 + rh, 0), P(rx, y0 + rh, 0)]);
-    o.tile([P(hx, y0, hz), P(hx, y0, -hz), P(rx, y0 + rh, 0)]); o.tile([P(-hx, y0, -hz), P(-hx, y0, hz), P(-rx, y0 + rh, 0)]);
-    for (const s of [1, -1]) bx(o.d, f, 0, y0 - 0.2, s * hz, hx * 2, 0.42, 0.1, c, 63);
-    // חזית: דלת עץ בקשת, שעון, וגמלון מדורג עם מגן דוד
-    const g = FR(E.mx, E.mz, E.nx, E.nz), S = new T.Shape();
-    for (const x of [-hw, -2.55, 2.55, hw]) { bx(o.d, g, x, H / 2, 0.06, 0.46, H, 0.2, WHITE, 47); bx(o.d, g, x, 0.4, 0.09, 0.62, 0.8, 0.28, mul(STONE, 0.95), 47); }
-    S.moveTo(-1.35, 0); S.lineTo(1.35, 0); S.lineTo(1.35, 2.3); S.absarc(0, 2.3, 1.35, 0, Math.PI, false); S.lineTo(-1.35, 0);
-    plain(o.d, new T.ExtrudeGeometry(S, { depth: 0.05, bevelEnabled: false, curveSegments: 10 }), g, 0, 0.02, 0, mul(STONE, 1.05));
-    const S2 = new T.Shape(); S2.moveTo(-1.08, 0); S2.lineTo(1.08, 0); S2.lineTo(1.08, 2.25); S2.absarc(0, 2.25, 1.08, 0, Math.PI, false); S2.lineTo(-1.08, 0);
-    plain(o.d, new T.ExtrudeGeometry(S2, { depth: 0.04, bevelEnabled: false, curveSegments: 10 }), g, 0, 0.02, 0.045, WOOD);
-    for (const s of [-1, 1]) for (const y of [0.62, 1.72]) bx(o.d, g, s * 0.53, y, 0.1, 0.72, 0.86, 0.03, mul(WOOD, 0.78), 47); bx(o.d, g, 0, 1.6, 0.095, 0.05, 3.1, 0.04, mul(WOOD, 0.5), 15); for (const s of [-1, 1]) bx(o.d, g, s * 0.14, 1.12, 0.13, 0.05, 0.3, 0.05, rgb('#d9b85a'), 47);
-    // השעון
-    const dial = (r, z, cc) => plain(o.d, new T.CircleGeometry(r, 28), g, 0, 6.5, z, cc);
-    dial(1.02, 0.03, rgb('#8a6a34')); dial(0.9, 0.05, WHITE);
-    for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU, q = 0.74, r2 = k % 3 ? 0.1 : 0.17, X = Math.sin(a), Y = Math.cos(a); qd(o.d, g, [[X * q - Y * 0.025, 6.5 + Y * q + X * 0.025, 0.065], [X * q + Y * 0.025, 6.5 + Y * q - X * 0.025, 0.065], [X * (q + r2) + Y * 0.025, 6.5 + Y * (q + r2) - X * 0.025, 0.065], [X * (q + r2) - Y * 0.025, 6.5 + Y * (q + r2) + X * 0.025, 0.065]], DARK, true); }
-    for (const [a, l, w] of [[-1.05, 0.46, 0.05], [1.05, 0.68, 0.035]]) { const X = Math.sin(a), Y = Math.cos(a); qd(o.d, g, [[-Y * w, 6.5 + X * w, 0.075], [Y * w, 6.5 - X * w, 0.075], [X * l + Y * w * 0.5, 6.5 + Y * l - X * w * 0.5, 0.075], [X * l - Y * w * 0.5, 6.5 + Y * l + X * w * 0.5, 0.075]], DARK, true); }
-    const Q = new T.Shape(); [[-hw - 0.2, 0], [hw + 0.2, 0], [hw + 0.2, 1.3], [2.7, 1.3], [2.7, 2.2], [1.7, 2.2], [1.7, 2.9]].forEach(([x, y], i) => (i ? Q.lineTo(x, y) : Q.moveTo(x, y))); Q.absarc(0, 2.9, 1.7, 0, Math.PI, false); [[-1.7, 2.2], [-2.7, 2.2], [-2.7, 1.3], [-hw - 0.2, 1.3]].forEach(([x, y]) => Q.lineTo(x, y));
-    solid(o.w, new T.ExtrudeGeometry(Q, { depth: 0.5, bevelEnabled: false, curveSegments: 10 }), g, 0, H + 0.78, -0.36, c, ASHLAR, { seed: 11, noAO: 1 });
-    plain(o.d, new T.CircleGeometry(1.0, 26), g, 0, H + 3.2, 0.16, rgb('#3f6fa8')); plain(o.d, new T.RingGeometry(0.98, 1.2, 26), g, 0, H + 3.2, 0.17, WHITE); star(o.d, g, 0, H + 3.2, 0.19, 0.86, rgb('#e6c766'));
-    // האפסיס המזרחי וכיפת הנחושת
-    if (at.apse) {
-      const E2 = b.edges.reduce((a, e) => (Math.hypot(e.mx - at.apse.cx, e.mz - at.apse.cz) < Math.hypot(a.mx - at.apse.cx, a.mz - at.apse.cz) ? e : a)), t = (at.apse.cx - E2.mx) * -E2.nz + (at.apse.cz - E2.mz) * E2.nx, cx = E2.mx - E2.nz * t, cz = E2.mz + E2.nx * t, r = 4.05, a0 = Math.atan2(E2.nx, E2.nz), CU = rgb('#5f9a86'), DH = H + 0.9;
-      for (let k = -4; k < 4; k++) { const a = a0 + ((k + 0.5) / 8) * Math.PI, h = Math.PI / 16, q = FR(cx + Math.sin(a) * r * Math.cos(h), cz + Math.cos(a) * r * Math.cos(h), Math.sin(a), Math.cos(a)); cells(o.w, q, -r * Math.sin(h), r * Math.sin(h), 0, 0, DH, { k: ASHLAR, c, n: 1, r: k % 2 ? rowsOf(R.ARCH) : BLK, fh: 4.4, top: 2, lit: 0.8 }); }
-      const q = FR(cx, cz, 0, 1), D = [];
-      solid(o.w, lathe([[r, DH - 1.6], [r, DH], [r + 0.3, DH + 0.06], [r + 0.3, DH + 0.34], [r - 0.1, DH + 0.4]], 28), q, 0, 0, 0, c, ASHLAR, { cyl: r, noAO: 1 });
-      for (let i = 0; i <= 10; i++) { const s = (i / 10) * Math.PI * 0.5; D.push([Math.cos(s) * (r - 0.02), DH + 0.4 + Math.sin(s) * (r + 0.2)]); }
-      solid(o.w, lathe(D, 28), q, 0, 0, 0, CU, PLASTER, { cyl: r, seed: 3, noAO: 1 });
-      for (let k = 0; k < 14; k++) for (let i = 0; i < 9; i++) { const a = (k / 14) * TAU, p1 = D[i], p2 = D[i + 1]; rod(o.d, [cx + Math.sin(a) * p1[0], p1[1], cz + Math.cos(a) * p1[0]], [cx + Math.sin(a) * p2[0], p2[1], cz + Math.cos(a) * p2[0]], 0.045, mul(CU, 0.8), 4); }
-      const ty = DH + r + 0.6; plain(o.d, lathe([[0.4, ty - 0.1], [0.34, ty + 0.3], [0.1, ty + 0.5], [0.05, ty + 1.1], [0, ty + 1.1]], 12), q, 0, 0, 0, rgb('#c9a24a')); star(o.d, FR(cx, cz, E2.nx, E2.nz), 0, ty + 1.42, 0, 0.36, rgb('#d9b85a')); star(o.d, FR(cx, cz, E.nx, E.nz), 0, ty + 1.42, 0, 0.36, rgb('#d9b85a'));
+    // צד הרחוב והצד השני: שלושה שדות, זוג חלונות בכל אחד
+    const third = (hx * 2) / 3;
+    for (const [fr, sd] of [[S1, 50], [S2, 90]]) {
+      const street = fr === S1 && GS, dx = street ? (GS.x - fr.x) * fr.ux + (GS.z - fr.z) * fr.uz : 99, X = [];
+      for (let k = -1; k <= 1; k++) for (const q of [-1, 1]) X.push(k * third + q * third * 0.235);
+      X.forEach((x, i) => { win(fr, x, 4.95, 1.95, sd + i); if (Math.abs(x - dx) > 1.7) win(fr, x, 1.15, 2.05, sd + 10 + i); });
+      for (const x of [-hx + 0.5, -third / 2, third / 2, hx - 0.5]) if (Math.abs(x - dx) > 1.2) pil(fr, x, 0.9, H);
+      band(fr, -hx, hx, B1);
+      let x0 = -hx; for (const x of X) { band(fr, x0, x - 0.76, B2 - 0.06); x0 = x + 0.76; } band(fr, x0, hx, B2 - 0.06);
+      if (street) door(fr, dx, 1.7, 2.6);
+      for (const x of [-hx + 1.2, 0.2, hx - 1.2]) rod(d, [fr.x + fr.ux * x + fr.nx * 0.14, 0.2, fr.z + fr.uz * x + fr.nz * 0.14], [fr.x + fr.ux * x + fr.nx * 0.14, H - 0.1, fr.z + fr.uz * x + fr.nz * 0.14], 0.055, rgb('#8c9196'), 6);
     }
-    for (const x of [-9, -4.6, 4.6, 9]) o.glow.push([g.x + g.ux * x + g.nx * 0.24, 2.6, g.z + g.uz * x + g.nz * 0.24, 0.5, tint.warm, g.nx, g.nz]);
-    o.glow.push([g.x + g.nx * 0.45, H + 2.2, g.z + g.nz * 0.45, 0.5, tint.warm, g.nx, g.nz], [g.x + g.nx * 1.5, 0.09, g.z + g.nz * 1.5, 0.5, tint.warm]);
+    // גמלונים
+    const roofY = (z) => H + RH * (1 - Math.abs(z) / hz);
+    for (const fr of [F1, F2]) { const q = new T.Shape(); q.moveTo(-hz, 0); q.lineTo(hz, 0); q.lineTo(0, RH); solid(o.w, new T.ExtrudeGeometry(q, { depth: 0.3, bevelEnabled: false }), fr, 0, H, -0.3, Y, PLASTER, { seed: 11, noAO: 1 }); }
+    // החזית
+    const g = F1, P1 = 2.35;
+    for (const x of [-hz + 0.55, hz - 0.55]) pil(g, x, 1.1, roofY(hz - 0.1));
+    for (const x of [-P1, P1]) pil(g, x, 0.85, roofY(P1) - 0.15);
+    const FX = [3.95, 6.45];
+    for (const s of [-1, 1]) {
+      FX.forEach((x, i) => win(g, s * x, 4.95, 1.95, 70 + i + s));
+      win(g, s * 3.95, 1.15, 2.05, 80 + s); door(g, s * 6.3, 1.25, 2.6);
+      const q = [P1 + 0.42, ...FX.flatMap((x) => [x - 0.76, x + 0.76]), hz];
+      for (let i = 0; i < q.length; i += 2) band(g, ...(s > 0 ? [q[i], q[i + 1]] : [-q[i + 1], -q[i]]), B2 - 0.06);
+    }
+    band(g, -hz, hz, B1); door(g, 0, 1.95, 3.0);
+    bx(d, g, 8.05, 2.7, 0.08, 1.15, 2.5, 0.07, rgb('#d5d6d6'), 63); for (let k = 0; k < 13; k++) bx(d, g, 8.05, 1.7 + k * 0.165, 0.12, 0.92, 0.035, 0.01, rgb('#8b8f92'), 1);
+    // השעון, ושנת הבנייה מתחתיו כמו במקור
+    const cy = 7.9, dial = (rr, z, cc) => plain(d, new T.CircleGeometry(rr, 32), g, 0, cy, z, cc);
+    plain(d, new T.CylinderGeometry(1.12, 1.16, 0.16, 32).rotateX(Math.PI / 2), g, 0, cy, 0.06, WHITE); dial(0.84, 0.145, rgb('#7f98a4')); dial(0.6, 0.15, rgb('#8da6b1'));
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU, X = Math.sin(a), V = Math.cos(a), t = k % 3 ? 0.02 : 0.035; qd(d, g, [[X * 0.64 - V * t, cy + V * 0.64 + X * t, 0.16], [X * 0.64 + V * t, cy + V * 0.64 - X * t, 0.16], [X * 0.79 + V * t, cy + V * 0.79 - X * t, 0.16], [X * 0.79 - V * t, cy + V * 0.79 + X * t, 0.16]], WHITE, true); }
+    for (const [a, l, w] of [[-1.05, 0.4, 0.045], [1.05, 0.6, 0.032]]) { const X = Math.sin(a), V = Math.cos(a); qd(d, g, [[-V * w, cy + X * w, 0.17], [V * w, cy - X * w, 0.17], [X * l + V * w * 0.5, cy + V * l - X * w * 0.5, 0.17], [X * l - V * w * 0.5, cy + V * l + X * w * 0.5, 0.17]], WHITE, true); }
+    o.sign('ניסן תרנ״ח', 1.5, 0.36, g, 0, 6.15, 0.03, { bg: '#edc862', fg: '#3c3222', border: '#edc862' });
+    o.sign('בית הכנסת הגדול', 2.6, 0.5, S1, GS ? (GS.x - S1.x) * S1.ux + (GS.z - S1.z) * S1.uz : 0, 3.72, 0.14);
+    // גג רעפים דו־שיפועי, קורות מתחת לשוליים, וחנוכייה בראש הגמלון
+    const V = (x, y, z) => [f.x + f.ux * x + f.nx * z, y, f.z + f.uz * x + f.nz * z], ov = 0.55, gx = hx + 0.35, ye = H - (RH / hz) * ov + 0.12, yr = H + RH + 0.12, BR = rgb('#4e3429');
+    for (const s of [1, -1]) {
+      o.tile([V(-gx * s, ye, (hz + ov) * s), V(gx * s, ye, (hz + ov) * s), V(gx * s, yr, 0), V(-gx * s, yr, 0)]);
+      qd(d, FR(0, 0, 0, 1), [V(-gx * s, ye - 0.1, (hz + ov) * s), V(-gx * s, yr - 0.1, 0), V(gx * s, yr - 0.1, 0), V(gx * s, ye - 0.1, (hz + ov) * s)], mul(BR, 0.8), true);
+      for (const e of [-gx, gx]) rod(d, V(e, ye - 0.04, (hz + ov) * s), V(e, yr - 0.04, 0), 0.11, BR, 6);
+      rod(d, V(-gx, ye - 0.05, (hz + ov) * s), V(gx, ye - 0.05, (hz + ov) * s), 0.1, BR, 6);
+      for (let x = -hx + 0.5; x < hx; x += 0.95) { const q = V(x, ye - 0.1, (hz + 0.28) * s); bx(d, FR(q[0], q[2], f.nx * s, f.nz * s), 0, q[1], 0, 0.12, 0.16, 0.5, BR, 63); }
+    }
+    rod(d, V(-gx, yr + 0.02, 0), V(gx, yr + 0.02, 0), 0.13, mul(BR, 1.5), 6);
+    const T0 = (x, y) => [g.x + g.ux * x - g.nx * 0.5, yr + y, g.z + g.uz * x - g.nz * 0.5], IR = rgb('#6c7278');
+    rod(d, T0(0, 0), T0(0, 1.75), 0.04, IR, 5); rod(d, T0(-0.8, 0.75), T0(0.8, 0.75), 0.03, IR, 4); for (let k = -4; k <= 4; k++) if (k) { rod(d, T0(k * 0.2, 0.75), T0(k * 0.2, 1.45), 0.025, IR, 4); o.bulbs.push([...T0(k * 0.2, 1.5), 0.2]); } o.bulbs.push([...T0(0, 1.82), 0.24]);
+    // האפסיס: קיר נמוך וכיפה רחבה מקשקשי מתכת אפורים
+    if (ap) {
+      const t = (ap.cx - F2.x) * F2.ux + (ap.cz - F2.z) * F2.uz, cx = F2.x + F2.ux * t, cz = F2.z + F2.uz * t, rr = 4.05, a0 = Math.atan2(F2.nx, F2.nz), DH = 3.5, GY = rgb('#8f9291');
+      for (let k = -4; k < 4; k++) { const a = a0 + ((k + 0.5) / 8) * Math.PI, h = Math.PI / 16, q = FR(cx + Math.sin(a) * rr * Math.cos(h), cz + Math.cos(a) * rr * Math.cos(h), Math.sin(a), Math.cos(a)); cells(o.w, q, -rr * Math.sin(h), rr * Math.sin(h), 0, 0, DH, { k: PLASTER, c: Y, n: 1 }); }
+      const q = FR(cx, cz, 0, 1);
+      solid(o.w, lathe([[rr, DH - 0.2], [rr + 0.22, DH - 0.12], [rr + 0.22, DH + 0.12], [rr - 0.05, DH + 0.16]], 28), q, 0, 0, 0, CR, PLASTER, { cyl: rr, noAO: 1 });
+      // שורות קשקשים חופפות
+      const N = 13, A = (i) => (i / N) * Math.PI * 0.5;
+      for (let i = 0; i < N; i++) {
+        const y0 = DH + 0.12 + Math.sin(A(i)) * 3.5, y1 = DH + 0.12 + Math.sin(A(i + 1)) * 3.5, r0 = Math.cos(A(i)) * rr + 0.05, r1 = Math.cos(A(i + 1)) * rr;
+        plain(d, lathe([[r0, y0], [Math.max(0, r1), y1]], 32), q, 0, 0, 0, mul(GY, i % 2 ? 0.9 : 1.04));
+        const m = Math.max(6, Math.round((r0 * TAU) / 0.62)); for (let k = 0; k < m; k++) { const a = ((k + (i % 2) * 0.5) / m) * TAU; if (Math.cos(a - a0) < -0.12) continue; const e = FR(cx + Math.sin(a) * (r0 + 0.012), cz + Math.cos(a) * (r0 + 0.012), Math.sin(a), Math.cos(a)), dz = r1 - r0; qd(d, e, [[-0.016, y0, 0.004], [0.016, y0, 0.004], [0.012, y1, dz + 0.004], [-0.012, y1, dz + 0.004]], mul(GY, 0.6), true); }
+      }
+    }
+    for (const x of [-6.3, 0, 6.3]) o.glow.push([g.x + g.ux * x + g.nx * 0.24, 2.9, g.z + g.uz * x + g.nz * 0.24, 0.55, tint.warm, g.nx, g.nz]);
+    for (const x of [-8, 0, 8]) o.glow.push([S1.x + S1.ux * x + S1.nx * 0.24, 3, S1.z + S1.uz * x + S1.nz * 0.24, 0.6, tint.warm, S1.nx, S1.nz]);
   });
 
   // ================= פתח תקווה: המזרקה בגן יד לבנים =================
@@ -470,11 +522,12 @@
   }, 10.5);
 
   // ================= ראש העין: מגדל אפק (מגדל צדק) =================
-  // מצודת אבן הרוסה־למחצה סביב חצר, שתי קומות וקשתות, כניסה מצפון (קו המתאר והשביל לשער מהמפה). הפתחים והשברים — משוערים
+  // לפי צילומים (ויקישיתוף, 2017): מבנה אבן בהיר וסגור סביב חצר, גגות שטוחים עם כיפות נמוכות, מעט פתחים לא סדירים,
+  // אגף גבוה בפינה, על גבעה יבשה. קו המתאר והשביל לשער מהמפה; המקום המדויק של כל פתח — בערך
   site('rh', 'afek', -121, 1520, 32, (o) => {
     const b = at.afek;
     if (!b) return;
-    const p = b.p, rn = G.rng(1191), C1 = rgb('#d8c49c'), C2 = rgb('#cbb488'), pt = (i) => [p[i * 2], p[i * 2 + 1]];
+    const p = b.p, rn = G.rng(1191), C1 = rgb('#e6dbc1'), C2 = rgb('#d6c8a6'), pt = (i) => [p[i * 2], p[i * 2 + 1]];
     // ארבעת הקווים הראשיים: צפון, מזרח, דרום, מערב
     const LN = [[pt(0), pt(1)], [pt(3), pt(4)], [pt(4), pt(5)], [pt(5), pt(0)]], mid = [b.cx, b.cz];
     const frame = (A, B) => { const L = Math.hypot(B[0] - A[0], B[1] - A[1]); let nx = -(B[1] - A[1]) / L, nz = (B[0] - A[0]) / L; const out = nx * (A[0] - mid[0]) + nz * (A[1] - mid[1]) > 0; if (!out) { nx = -nx; nz = -nz; } const f = FR(A[0], A[1], nx, nz), dir = f.ux * (B[0] - A[0]) + f.uz * (B[1] - A[1]) > 0; return dir ? [f, L] : [FR(B[0], B[1], nx, nz), L]; };
@@ -485,11 +538,13 @@
       return T1;
     };
     const row = (L, y, w, h, step, skip) => { const out = [], n = Math.max(1, Math.floor((L - 3) / step)); for (let i = 0; i < n; i++) { const x = L / 2 + (i - (n - 1) / 2) * step; if (!(skip && skip(x))) out.push({ x, y, w, h }); } return out; };
+    // פתחים מעטים ולא סדירים: חלון קטן, קשת שבורה, או פתח גדול בקומת הקרקע
+    const few = (L, y, skip) => { const out = []; for (let x = 2.6 + rn() * 1.6; x < L - 2.4; x += 3 + rn() * 2.6) { const q = rn(); if (q < 0.5) out.push({ x, y: y + rn() * 0.5, w: 0.62, h: 1.05, flat: true }, ...(q < 0.18 ? [{ x: x + 1.0, y: y + 0.2, w: 0.55, h: 1.05, flat: true }] : [])); else if (q < 0.68) out.push({ x, y: y - 0.7, w: 1.5, h: 2.5 }); else if (q < 0.84 && !(skip && skip(x))) out.push({ x, y: 0, w: 2.2, h: 3.1 }); } return out; };
     const [fN, lN] = frame(...LN[0]), gx = (-127.6 - fN.x) * fN.ux + (1506.6 - fN.z) * fN.uz, gate = (x) => Math.abs(x - gx) < 4.2, TH = 1.15;
-    o.step(() => archWall(o.w, fN, 0, ruin(lN, 9.8, 2.6), [{ x: gx, y: 0, w: 3.4, h: 4.7 }, ...row(lN, 5.7, 1.15, 2.2, 3.9), ...row(lN, 1.5, 0.7, 1.4, 5.2, gate)], TH, 0, C1, ROUGH, 21));
+    o.step(() => archWall(o.w, fN, 0, ruin(lN, 9.8, 0.9), [{ x: gx, y: 0, w: 3.4, h: 4.7 }, ...few(lN, 6.1, gate)], TH, 0, C1, ROUGH, 21));
     const wall = (A, B, h, amp, ops) => o.step(() => { const [f, L] = frame(A, B); archWall(o.w, f, 0, ruin(L, h, amp), ops(L), TH, 0, C1, ROUGH, 25); });
-    wall(pt(1), pt(2), 8.6, 2.6, () => []); wall(pt(2), pt(3), 9.0, 3.2, (L) => row(L, 5.4, 1.1, 2.1, 3.6));
-    wall(...LN[1], 8.0, 3.6, (L) => [...row(L, 4.6, 1.2, 2.0, 5), ...row(L, 1.4, 0.7, 1.3, 7)]); wall(...LN[2], 8.6, 3.2, (L) => [...row(L, 4.9, 1.2, 2.2, 4.4), ...row(L, 1.4, 0.7, 1.3, 8.8)]); wall(...LN[3], 9.6, 2, (L) => [...row(L, 5.6, 1.15, 2.2, 3.9), ...row(L, 1.5, 0.7, 1.4, 7.8)]);
+    wall(pt(1), pt(2), 9.4, 0.8, () => []); wall(pt(2), pt(3), 8.6, 0.8, (L) => few(L, 5.4));
+    wall(...LN[1], 8.0, 1.3, (L) => few(L, 4.9)); wall(...LN[2], 8.5, 1.0, (L) => few(L, 5.2)); wall(...LN[3], 9.6, 0.8, (L) => few(L, 6));
     // אבני גזית סביב השער, וסבכת ברזל שסוגרת אותו
     for (let k = 0; k <= 10; k++) { const a = Math.PI * (k / 10), g = new T.BoxGeometry(0.62, 0.66, 0.24); g.rotateZ(a - Math.PI / 2); solid(o.w, g, fN, gx + Math.cos(a) * 2.02, 3.0 + Math.sin(a) * 2.02, 0.05, mul(C1, k % 2 ? 1.1 : 0.98), ASHLAR, { noAO: 1 }); }
     for (const s of [-1, 1]) for (let k = 0; k < 5; k++) solid(o.w, new T.BoxGeometry(k % 2 ? 0.6 : 0.8, 0.58, 0.24), fN, gx + s * (k % 2 ? 2.0 : 2.1), 0.32 + k * 0.6, 0.05, mul(C1, k % 2 ? 1.08 : 0.96), ASHLAR, { noAO: 1 });
@@ -500,23 +555,33 @@
     const I = [X(3, 0), X(0, 1), X(1, 2), X(2, 3)], O = [pt(0), X2(0, 1), pt(4), pt(5)];
     function X2(i, j) { const a = frame(...LN[i])[0], q = frame(...LN[j])[0], dt = a.ux * q.uz - a.uz * q.ux, t = ((q.x - a.x) * q.uz - (q.z - a.z) * q.ux) / dt; return [a.x + a.ux * t, a.z + a.uz * t]; }
     const inner = (A, B, h, amp, two) => o.step(() => { const [f0, L] = frame(A, B), f = FR(f0.x + f0.ux * L, f0.z + f0.uz * L, -f0.nx, -f0.nz); archWall(o.w, f, 0, ruin(L, h, amp), [...row(L, 0, 2.7, 3.5, 4.0), ...(two ? row(L, 5.0, 1.7, 2.6, 4.0) : [])], 0.85, 0, C2, ROUGH, 28); });
-    inner(I[0], I[1], 9.0, 1.6, true); inner(I[1], I[2], 5.6, 2); inner(I[2], I[3], 6.4, 2.8); inner(I[3], I[0], 9.0, 1.2, true);
+    inner(I[0], I[1], 9.3, 0.6, true); inner(I[1], I[2], 7.4, 0.5); inner(I[2], I[3], 7.9, 0.6); inner(I[3], I[0], 9.1, 0.6, true);
     // רצפות הקומה השנייה וגגות. באגף הדרומי הגג קרס בחלקו
     const slab = (A, B, D, E, y, c) => cap(o.w, [...A, ...B, ...D, ...E], T.ShapeUtils.area([V2(...A), V2(...B), V2(...D)]) < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2], y, c, CONC), mixP = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], sand = mul(rgb('#b8a682'), 0.62);
     slab(O[0], O[1], I[1], I[0], 4.55, sand); slab(O[3], O[0], I[0], I[3], 4.55, sand); slab(O[1], O[2], I[2], I[1], 4.4, sand); slab(O[2], mixP(O[2], O[3], 0.45), mixP(I[2], I[3], 0.42), I[2], 4.4, sand);
-    slab(O[0], mixP(O[0], O[1], 0.62), mixP(I[0], I[1], 0.6), I[0], 8.1, mul(sand, 1.05)); slab(mixP(O[3], O[0], 0.35), O[0], I[0], mixP(I[3], I[0], 0.3), 8.1, mul(sand, 1.05));
+    // גגות שטוחים מטויחים, כל אגף בגובה אחר, וכיפות נמוכות מעל החדרים
+    const roofC = rgb('#d3c8b0'), poly = (P, y, c) => { const v = P.map((q) => V2(...q)), t = []; for (const k of T.ShapeUtils.triangulateShape(v, [])) { const u = k.map((i) => v[i]); t.push(...(T.ShapeUtils.area(u) < 0 ? k : [k[0], k[2], k[1]])); } cap(o.w, P.flat(), t, y, c, CONC); };
+    o.step(() => {
+      poly([O[0], pt(1), pt(2), I[1], I[0]], 8.75, roofC); poly([pt(2), pt(3), O[2], I[2], I[1]], 6.95, mul(roofC, 0.96)); poly([O[2], O[3], I[3], I[2]], 7.45, mul(roofC, 1.03)); poly([O[3], O[0], I[0], I[3]], 8.55, roofC);
+      const dome = (A, B, t, y, rr) => { const q = mixP(A, B, t), D = [[rr + 0.35, 0], [rr + 0.35, 0.3], [rr, 0.34]]; for (let i = 1; i <= 7; i++) { const e = (i / 7) * Math.PI * 0.5; D.push([Math.max(0, Math.cos(e) * rr), 0.34 + Math.sin(e) * rr * 0.5]); } solid(o.w, lathe(D, 20), FR(q[0], q[1], 0, 1), 0, y, 0, mul(roofC, 1.02), PLASTER, { cyl: rr, noAO: 1 }); }, c2 = (i) => mixP(O[i], I[i], 0.5);
+      dome(c2(0), c2(1), 0.45, 8.75, 2.3); dome(c2(0), c2(1), 0.66, 8.75, 1.9); dome(c2(1), c2(2), 0.4, 6.95, 2.4); dome(c2(1), c2(2), 0.72, 6.95, 1.8); dome(c2(2), c2(3), 0.22, 7.45, 2.4); dome(c2(2), c2(3), 0.5, 7.45, 2.0); dome(c2(3), c2(0), 0.3, 8.55, 2.4);
+      // גבעה יבשה סביב
+      const e0 = [], n = 40, r0 = G.rng(77); for (let k = 0; k < n; k++) { const a = (k / n) * TAU; let far = 0; for (let i = 0; i < p.length; i += 2) far = Math.max(far, (p[i] - b.cx) * Math.sin(a) + (p[i + 1] - b.cz) * Math.cos(a)); const q = far + 5 + r0() * 3; e0.push([b.cx + Math.sin(a) * q, b.cz + Math.cos(a) * q]); }
+      poly(e0, 0.035, rgb('#94865f'));
+    });
     const [fW] = frame(...LN[3]);
     // קרקע החצר והחדרים, מעל הדשא
     cap(o.w, O.flat(), T.ShapeUtils.area(O.map((q) => V2(...q))) < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2], 0.1, mul(sand, 0.98), CONC);
     // המגדל בפינה הצפון־מערבית
-    const tw = 8.6, ft = FR(O[0][0] - fN.nx * 0.12 - fW.nx * 0.12, O[0][1] - fN.nz * 0.12 - fW.nz * 0.12, fN.nx, fN.nz), s = (I[0][0] - O[0][0]) * ft.ux + (I[0][1] - O[0][1]) * ft.uz > 0 ? 1 : -1;
+    const tw = 10.5, ft = FR(O[0][0] - fN.nx * 0.12 - fW.nx * 0.12, O[0][1] - fN.nz * 0.12 - fW.nz * 0.12, fN.nx, fN.nz), s = (I[0][0] - O[0][0]) * ft.ux + (I[0][1] - O[0][1]) * ft.uz > 0 ? 1 : -1;
     for (const [nx, nz, x, z] of [[ft.nx, ft.nz, 0, 0], [-ft.nx, -ft.nz, 0, -tw], [ft.ux * s, ft.uz * s, s * tw, 0], [-ft.ux * s, -ft.uz * s, 0, 0]]) o.step(() => {
       const q = FR(0, 0, nx, nz), cxl = s * tw * 0.5, C0 = [ft.x + ft.ux * cxl - (ft.nx * tw) / 2, ft.z + ft.uz * cxl - (ft.nz * tw) / 2], fq = FR(C0[0] + nx * (tw / 2) - q.ux * (tw / 2), C0[1] + nz * (tw / 2) - q.uz * (tw / 2), nx, nz);
-      const geo = over(ruin(tw, 12.6, 2.4, 2.2), [2.4, 6.1].map((x) => ({ x, w: 1.2, y: 9.3, h: 2 })));
+      const geo = over(ruin(tw, 12.8, 0.9, 2.2), [2.4, 6.1].map((x) => ({ x, w: 1.2, y: 9.3, h: 2 })));
       const Sh = new T.Shape(); Sh.moveTo(0, 8.2); Sh.lineTo(tw, 8.2); for (let i = geo.length - 1; i >= 0; i--) Sh.lineTo(...geo[i]);
       for (const wx of [2.4, 6.1]) { const h = new T.Path(), r = 0.6; h.moveTo(wx - r, 9.3); h.lineTo(wx - r, 10.7); for (let k = 1; k < 8; k++) { const a = Math.PI - (k / 8) * Math.PI; h.lineTo(wx + Math.cos(a) * r, 10.7 + Math.sin(a) * r); } h.lineTo(wx + r, 10.7); h.lineTo(wx + r, 9.3); Sh.holes.push(h); }
       solid(o.w, new T.ExtrudeGeometry(Sh, { depth: 0.8, bevelEnabled: false, curveSegments: 1 }), fq, 0, 0, -0.8, mul(C1, 0.98), ROUGH, { seed: 33, noAO: 1 });
     });
+    { const q = (a, c) => [ft.x + ft.ux * s * a - ft.nx * c, ft.z + ft.uz * s * a - ft.nz * c], e = 0.3; o.step(() => poly([q(e, e), q(tw - e, e), q(tw - e, tw - e), q(e, tw - e)], 11.7, mul(roofC, 1.02))); }
     // פינות מאבני גזית גדולות, ושיחי בר על הקירות ולמרגלותיהם
     for (const [q, f1, f2, top] of [[O[0], fN, fW, 12.2], [O[1], fN, frame(...LN[1])[0], 0]]) for (let y = 0.3; y < top; y += 0.6) { const k = Math.round(y / 0.6) % 2, a = k ? f1 : f2, o2 = k ? f2 : f1; solid(o.w, new T.BoxGeometry(1.1, 0.56, 0.12), FR(q[0] - o2.nx * 0.5, q[1] - o2.nz * 0.5, a.nx, a.nz), 0, y, 0.02, mul(C1, 1.06), ASHLAR, { noAO: 1 }); }
     const GR = ['#6f7d3f', '#58702f', '#8a8a4a', '#4f6a30'].map(rgb), shrub = (x, y, z, r) => { for (let k = 0; k < 3; k++) { const g = new T.IcosahedronGeometry(r * (0.55 + rn() * 0.5), 1); g.scale(1, 0.75, 1); plain(o.d, g, FR(x, z, 0, 1), (rn() - 0.5) * r * 1.5, y + rn() * r * 0.5, (rn() - 0.5) * r * 1.5, GR[(rn() * 4) | 0]); } };
