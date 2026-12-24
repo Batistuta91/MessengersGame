@@ -1324,7 +1324,7 @@
       const solar = [], ao = { p: [], n: [], u: [], c: [] };
       for (const b of t.B) {
         const S = BL.style(b), rb = G.rng(b.idx * 17 + 3);
-        groundAO(ao, b);
+        if (!b.round) groundAO(ao, b);
         if (b.land) continue;
         // דוד שמש על הגג — סמל של כל עיר בישראל
         if (b.gable || S.hip || S.ridge || S.fam === 'office' || S.fam === 'tower' || S.fam === 'ind' || S.fam === 'shed' || b.area < 50 || b.area > 1200) continue;

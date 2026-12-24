@@ -37,7 +37,7 @@
     };
     for (const [x, z, k] of REPLACE[id] || []) {
       const b = find(x, z);
-      if (b) { b.land = k; at[k] = b; }
+      if (b) { b.land = k; b.round = /pool|dome|tank/.test(k); at[k] = b; }
     }
     if (CIVIC[id]) {
       const b = (at.civic = find(CIVIC[id][0], CIVIC[id][1]));
@@ -267,12 +267,12 @@
       solid(o.w, lathe(P, 36), FR(x, z, Math.sin(a0), Math.cos(a0)), 0, 0, 0, c, PLASTER, { cyl: r, seed: b.idx % 50 });
       // מסגרת מרובעת בולטת מהכיפה; הראשונה דלת
       for (let i = 0; i < 5; i++) {
-        const a = a0 + (i / 5) * TAU, f = FR(x, z, Math.sin(a), Math.cos(a)), door = !i, w = door ? 1.5 : 1.35, y0 = door ? 0 : 0.95, h = door ? 2.35 : 1.35, zz = r * (door ? 0.97 : 0.93);
+        const a = a0 + (i / 5) * TAU, f = FR(x, z, Math.sin(a), Math.cos(a)), door = !i, w = door ? 1.5 : 1.35, y0 = door ? 0 : 0.95, h = door ? 2.35 : 1.35, zz = r * 0.975;
         bx(o.d, f, 0, y0 + h / 2 + 0.05, zz - 0.75, w + 0.42, h + 0.3, 1.7, mul(c, 0.97), door ? 15 : 31);
         if (door) {
           bx(o.d, f, 0, 1.15, zz + 0.12, 1.16, 2.26, 0.06, rgb(k === 'domeA' ? '#2f6f8f' : '#7a4a2c'), 15);
           bx(o.d, f, 0, 1.72, zz + 0.16, 0.5, 0.5, 0.02, rgb('#9dc2d2'), 1); bx(o.d, f, 0.42, 1.08, zz + 0.18, 0.05, 0.22, 0.05, STEEL, 47);
-          bx(o.d, f, 0, 0.05, zz + 0.9, 1.7, 0.1, 1.5, rgb('#c8bda8'), 15);
+          bx(o.d, f, 0, 0.05, zz + 0.9, 1.7, 0.1, 1.5, rgb('#c8bda8'), 15); o.pave(f, 0, 0.9, zz, zz + 1.7);
           o.bulbs.push([f.x + f.nx * (zz + 0.2), 2.52, f.z + f.nz * (zz + 0.2), 0.5]);
           o.glow.push([f.x + f.nx * (zz + 1.4), 0.09, f.z + f.nz * (zz + 1.4), 0.34, tint.warm]);
         } else pane(o.w, f, 0, y0 + 0.06, zz + 0.115, w, h, R.RES, b.idx + i, 0.75);
@@ -568,7 +568,7 @@
   }, null);
 
   // שמות למפה הגדולה ולכותרת המיקום. מה שכבר נקרא בשם ב־js/city.js לא חוזר כאן
-  const SOLO = new Set(['domes', 'tank', 'great', 'afek']);
+  const SOLO = new Set(['tank', 'great', 'afek']);
   const NAMES = {
     hod: [['כיכר המזרקה', 'Fountain Roundabout', 153.9, -82.5, 14], ['בריכות המים · גבעת הכיבוש', 'Historic Water Pools', 582, -350, 16], ['עיריית הוד השרון', 'City Hall', 519, -316, 14], ['בתי הכיפה', 'The Dome Houses', -228, -281, 14]],
     pt: [['גשר המיתרים', 'String Bridge', -2121, -728, 34], ['עיריית פתח תקווה', 'City Hall', -58, -238, 30], ['גן יד לבנים', 'Yad LaBanim Park', -1507.5, -162.7, 24]],
