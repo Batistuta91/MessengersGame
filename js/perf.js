@@ -12,23 +12,27 @@
     { name: 'מינימלית', scale: 0.5, fx: 0, mirrors: 0, shadowEvery: 4, grass: 0, crowd: 0.3, csm: 0, ao: 0, wet: 0, rain: 0.25, far: 360 },
   ];
   // רמת התחלה לפי כרטיס המסך: כרטיס מובנה מתחיל בבינונית, כדי שהדקה הראשונה לא תגמגם
-  G.gpuStartLevel = function (gl) {
+  // טלפון חזק (אייפון, Adreno 7xx/8xx, Mali מהדור החדש) מתחיל רמה אחת מעל
+  G.gpuStartLevel = function (gl, touch) {
     try {
       const e = gl.getExtension('WEBGL_debug_renderer_info'), n = e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : '';
+      if (touch) return /Apple|Adreno[^\d]*[78]\d\d|Immortalis|Mali-G7[1-9]\d|Xclipse/i.test(n) ? 1 : 2;
       if (/NVIDIA|GeForce|RTX|Radeon (RX|Pro)|Apple M\d/i.test(n)) return 0;
       if (/Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega|Radeon/i.test(n)) return 2;
     } catch (e) {}
-    return 0;
+    return touch ? 2 : 0;
   };
   const MODES = { high: 0, mid: 2, low: 3 };
   // apply(level) נקרא בכל שינוי רמה; mode: auto / high / mid / low
+  // מודדים בחלונות של כשנייה (ולא לפי מספר תמונות: דווקא כשאיטי צריך להגיב מהר).
+  // עלייה היא ניסיון: אם נכשלה חוזרים מיד, והניסיון הבא מחכה פי שלושה — כך האיכות לא קופצת הלוך ושוב
   G.makePerf = function (apply, startLevel) {
-    const N = 80;
-    let mode = 'auto', level = startLevel || 0, buf = [], ms = 16.7, bad = 0, good = 0, hold = 3, before = 0, drops = 0;
+    const WIN = 900, MIN = 16, WAIT0 = 12, TRIAL = 20;
+    let mode = 'auto', level = startLevel || 0, buf = [], sum = 0, ms = 16.7, bad = 0, good = 0, hold = 2, before = 0, from = -1, wait = WAIT0, trial = 0;
     const set = (l) => {
       level = G.clamp(l, 0, G.PERF_LEVELS.length - 1);
       buf = [];
-      bad = good = 0;
+      sum = bad = good = 0;
       apply(G.PERF_LEVELS[level], level);
     };
     return {
@@ -38,7 +42,9 @@
       init() { set(level); },
       setMode(m) {
         mode = m in MODES ? m : 'auto';
-        drops = 0;
+        from = -1;
+        trial = 0;
+        wait = WAIT0;
         hold = 2;
         set(mode === 'auto' ? startLevel || 0 : MODES[mode]);
       },
@@ -47,7 +53,8 @@
         // לשונית ברקע, טעינה או תפריט — לא מודדים
         if (!active || dtMs > 250) {
           buf = [];
-          hold = Math.max(hold, 1);
+          sum = 0;
+          hold = Math.max(hold, 0.5);
           return;
         }
         if (hold > 0) {
@@ -55,43 +62,57 @@
           return;
         }
         buf.push(dtMs);
-        if (buf.length < N) return;
+        sum += dtMs;
+        if (sum < WIN || buf.length < MIN) return;
         buf.sort((a, b) => a - b);
-        ms = buf[N >> 1];
-        const slow = buf[(N * 0.8) | 0];
+        const n = buf.length, slow = buf[(n * 0.8) | 0], sec = sum / 1000;
+        ms = buf[n >> 1];
         buf = [];
+        sum = 0;
         if (mode !== 'auto') return;
+        if (trial > 0) trial -= sec;
         // ככל שהרמה נמוכה יותר מוותרים פחות על חדות: 40 תמונות בשנייה חדות עדיפות על 60 מטושטשות
-        const lim = level < 2 ? 21 : level < 3 ? 27 : 36;
-        if (ms > lim || slow > lim * 1.6) {
+        const lim = level < 2 ? 21 : level < 3 ? 27 : 36, k = ms / lim;
+        if (k > 1 || slow > lim * 1.6) {
           good = 0;
-          if (++bad < 2) return;
+          // איטי מאוד — מגיבים אחרי חלון אחד; רק קפיצות (טעינה) — אחרי שלושה
+          if (++bad < (k > 1.6 ? 1 : k > 1 ? 2 : 3)) return;
+          if (trial > 0) {
+            trial = 0;
+            wait = Math.min(600, wait * 3);
+            hold = 1;
+            set(level + 1);
+            return;
+          }
           // ירדנו פעמיים וזה לא עזר — הבעיה אינה בכרטיס המסך (או שהמסך מוגבל), חוזרים ונשארים
-          if (drops >= 2 && ms > before * 0.92) {
-            const back = level - drops;
-            drops = 0;
+          if (from >= 0 && level - from >= 2 && ms > before * 0.92) {
+            const back = from;
+            from = -1;
             hold = 600;
             set(back);
             return;
           }
-          if (!drops) before = ms;
+          if (from < 0) {
+            from = level;
+            before = ms;
+          }
           if (level < G.PERF_LEVELS.length - 1) {
-            drops++;
-            hold = 1.5;
+            hold = 1;
             set(level + 1);
           } else bad = 0;
         } else {
           bad = 0;
-          drops = 0;
-          // יציב הרבה זמן: מנסים רמה אחת למעלה. אם זה ייכשל — ההמתנה הבאה ארוכה יותר
-          if (ms < 18 && slow < 21 && level > 0 && ++good > 18 * (1 + tries)) {
-            tries++;
-            set(level - 1);
-            hold = 1.5;
-          }
+          from = -1;
+          // יציב הרבה זמן: מנסים רמה אחת למעלה
+          if (ms < 18 && slow < 21 && level > 0) {
+            if ((good += sec) > wait) {
+              trial = TRIAL;
+              hold = 1;
+              set(level - 1);
+            }
+          } else good = 0;
         }
       },
     };
   };
-  let tries = 0;
 })();

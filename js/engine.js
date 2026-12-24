@@ -37,8 +37,9 @@
   function background(r) {
     const b = r.backend, make = b.createRenderPipeline;
     r.pending = 0;
+    r.warming = null; // רשימה: שלב של עיבוד תמונה שמכינים מראש ברקע (warm ב־js/game.js), גם אם הוא מסומן syncPipe
     b.createRenderPipeline = function (ro, promises) {
-      if (promises || ro.material.syncPipe) return make.call(this, ro, promises);
+      if (promises || (ro.material.syncPipe && !r.warming)) return make.call(this, ro, promises);
       const bag = [];
       make.call(this, ro, bag);
       const d = this.get(ro.pipeline);
@@ -49,6 +50,7 @@
         r.pending--;
         if (d.pipeline) d.error = false;
       });
+      if (r.warming) r.warming.push(bag[0]);
     };
   }
   // אותם שיידרים לכל המצלמות. המנוע בונה סט נפרד למבט המלמעלה (מסך הפתיחה) ולמבט הרגיל, וכך כל העיר
@@ -96,6 +98,93 @@
     if (r._handleObjectFunction === draw) r._handleObjectFunction = slow;
     r._renderObjectDirect = slow;
   }
+  // המנוע בודק לכל עצם, בכל ציור, כארבעים שדות של החומר. חומר משותף למאות עצמים, אז בודקים אותו פעם אחת בתמונה,
+  // ולכל עצם רק משווים מספר גרסה. (חומר הצל מוחלף מעצם לעצם — נשאר בבדיקה המלאה)
+  const FIELDS = ['transparent', 'blending', 'premultipliedAlpha', 'blendSrc', 'blendDst', 'blendEquation', 'blendSrcAlpha', 'blendDstAlpha', 'blendEquationAlpha', 'colorWrite', 'depthWrite', 'depthTest', 'depthFunc', 'stencilWrite', 'stencilFunc', 'stencilFail', 'stencilZFail', 'stencilZPass', 'stencilFuncMask', 'stencilWriteMask', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'alphaToCoverage', 'wireframe'];
+  function stateOnce(r) {
+    const b = r.backend, full = b.needsRenderUpdate, marks = new WeakMap(), seen = new WeakMap();
+    if (!full) return;
+    b.needsRenderUpdate = function (ro) {
+      const m = ro.material;
+      if (m.isShadowPassMaterial || m.isNodeMaterial) return full.call(this, ro);
+      const f = r._nodes.nodeFrame.frameId;
+      let k = marks.get(m);
+      if (!k) marks.set(m, (k = { f: -1, n: 0, v: FIELDS.map(() => undefined) }));
+      if (k.f !== f || k.ver !== m.version) {
+        k.f = f;
+        let ch = k.ver !== m.version;
+        k.ver = m.version;
+        for (let i = 0; i < FIELDS.length; i++) if (k.v[i] !== m[FIELDS[i]]) {
+          k.v[i] = m[FIELDS[i]];
+          ch = true;
+        }
+        if (ch) k.n++;
+      }
+      let q = seen.get(ro);
+      if (q && q.m === m && q.n === k.n && q.s === m.side && q.g === ro.geometryVersion && q.c === ro.clippingContextCacheKey) return false;
+      if (!q) seen.set(ro, (q = {}));
+      q.m = m;
+      q.n = k.n;
+      q.s = m.side;
+      q.g = ro.geometryVersion;
+      q.c = ro.clippingContextCacheKey;
+      return full.call(this, ro);
+    };
+  }
+  // קבוצה שלמה (אריח עיר) מחוץ לשדה הראייה נפסלת בבדיקה אחת. userData.cull: כדור שמקיף את הכול (js/city.js, cullGroup)
+  function groupCull(r) {
+    const D = r.drawingPipeline;
+    if (!D || !D.project || !D._frustum) return;
+    const base = D.project;
+    D.project = function (o, a, b, c, d) {
+      const q = o.isGroup && o.userData.cull;
+      if (q && o.userData.cullN === o.children.length && !D._frustum.intersectsSphere(q)) return;
+      return base.call(this, o, a, b, c, d);
+    };
+  }
+  // עדכון מטריצות פעם אחת בתמונה: מדלגים על מה שמוסתר, ולא מחשבים מחדש עצם שלא זז.
+  // עצם שחוזר להיראות מעודכן במלואו עם כל הילדים שלו
+  const baseUMW = T.Object3D.prototype.updateMatrixWorld;
+  function walk(o, force) {
+    if (!o.visible) {
+      o._hid = true;
+      return;
+    }
+    if (o._hid) {
+      o._hid = false;
+      force = true;
+    }
+    if (o.updateMatrixWorld !== baseUMW) return o.updateMatrixWorld(force);
+    if (o.matrixAutoUpdate) {
+      if (o._par !== o.parent) {
+        o._par = o.parent;
+        force = true;
+      }
+      const p = o.position, q = o.quaternion, s = o.scale, m = o._was;
+      if (!m) {
+        o._was = new Float64Array([p.x, p.y, p.z, q._x, q._y, q._z, q._w, s.x, s.y, s.z]);
+        o.updateMatrix();
+      } else if (m[0] !== p.x || m[1] !== p.y || m[2] !== p.z || m[3] !== q._x || m[4] !== q._y || m[5] !== q._z || m[6] !== q._w || m[7] !== s.x || m[8] !== s.y || m[9] !== s.z) {
+        m[0] = p.x; m[1] = p.y; m[2] = p.z; m[3] = q._x; m[4] = q._y; m[5] = q._z; m[6] = q._w; m[7] = s.x; m[8] = s.y; m[9] = s.z;
+        o.updateMatrix();
+      }
+    }
+    if (o.matrixWorldNeedsUpdate || force) {
+      if (o.matrixWorldAutoUpdate) {
+        if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+        else o.matrixWorld.copy(o.matrix);
+      }
+      o.matrixWorldNeedsUpdate = false;
+      force = true;
+    }
+    const C = o.children;
+    for (let i = 0, n = C.length; i < n; i++) walk(C[i], force);
+  }
+  // js/game.js קורא לזה בתחילת כל תמונה, והמנוע לא עובר שוב על כל הסצנה בכל ציור (מראות, מסך)
+  G.updateScene = (scene) => {
+    scene.matrixWorldAutoUpdate = false;
+    walk(scene, false);
+  };
   G.makeRenderer = function (canvas) {
     const r = new T.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: /[?&]gl=1/.test(location.search) });
     r.outputColorSpace = T.LinearSRGBColorSpace;
@@ -106,6 +195,8 @@
       r.isGPU = !!r.backend.isWebGPUBackend;
       if (r.isGPU) background(r);
       shareCameras(r);
+      groupCull(r);
+      if (r.isGPU) stateOnce(r);
       const lost = r.onDeviceLost;
       r.onDeviceLost = function (i) {
         lost.call(r, i);
