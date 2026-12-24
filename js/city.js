@@ -41,7 +41,11 @@
         }
     }
     W.addBox = (x1, x2, z1, z2) => gridAdd({ t: 0, x1, x2, z1, z2 }, x1, z1, x2, z2);
-    W.addCircle = (x, z, r) => gridAdd({ t: 1, x, z, r }, x - r, z - r, x + r, z + r);
+    W.addCircle = (x, z, r) => {
+      const o = { t: 1, x, z, r };
+      gridAdd(o, x - r, z - r, x + r, z + r);
+      return o;
+    };
     const addSeg = (ax, az, bx, bz) => gridAdd({ t: 2, ax, az, bx, bz }, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
     W.collide = function (x, z, r, dyn) {
       let hit = false;
@@ -2211,6 +2215,8 @@
       (palm ? t.palms : t.trees).push([x, z, s]);
       nTrees++;
     };
+    // ברחוב צר חונים חצי על המדרכה, כדי שיישארו שני נתיבים פנויים. ההזזה עצמה ב־js/traffic.js, אחרי שהעיר מוכנה
+    W.parkOff = (w) => Math.max(w / 2 - 1.1, 3.15);
     const treeOK = (x, z, r) => isFree(x, z, r);
     for (const rd of roads) {
       if (rd.cls === 'path' || rd.t === 'service') continue;
@@ -2259,10 +2265,11 @@
                 }
               });
               if (ok && Math.hypot(cx - SP.vanStart.x, cz - SP.vanStart.z) > 8) {
-                tileAt(cx, cz).cars.push([cx, cz, Math.atan2(ux, uz) + (rnd() < 0.5 ? Math.PI : 0), (rnd() * 11) | 0]);
+                const pc = [cx, cz, Math.atan2(ux, uz) + (rnd() < 0.5 ? Math.PI : 0), (rnd() * 11) | 0];
+                tileAt(cx, cz).cars.push(pc);
                 // הדגמים הארוכים מגיעים ל־5.2 מטר — התנגשות לכל האורך
-                W.addCircle(cx + ux * 1.6, cz + uz * 1.6, 1);
-                W.addCircle(cx - ux * 1.6, cz - uz * 1.6, 1);
+                pc.push(W.addCircle(cx + ux * 1.6, cz + uz * 1.6, 1), W.addCircle(cx - ux * 1.6, cz - uz * 1.6, 1));
+                pc.push(nx * side * (W.parkOff(rd.w) - off), nz * side * (W.parkOff(rd.w) - off));
               }
             }
           }

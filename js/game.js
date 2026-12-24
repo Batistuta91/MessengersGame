@@ -4117,7 +4117,7 @@
     updateNPCs(mode === 'play' || mode === 'title' ? dt : 0, clock);
     updateWalkers(mode === 'play' || mode === 'title' ? dt : 0);
     updateCrowd(mode === 'play' || mode === 'title' ? dt : 0);
-    if (TR && (mode === 'play' || mode === 'title')) TR.update(dt, { px: drv ? drv.x : player.x, pz: drv ? drv.z : player.z, driving: !!drv, vehicles: CROWD ? CROWD.withCrossing(vehicles) : vehicles });
+    if (TR && (mode === 'play' || mode === 'title')) TR.update(dt, { px: drv ? drv.x : player.x, pz: drv ? drv.z : player.z, driving: !!drv, vx: camera === camP ? _fw.x : undefined, vz: _fw.z, vehicles: CROWD ? CROWD.withCrossing(vehicles) : vehicles });
     M.visuals(dt, clock);
 
     // שחקן וטנק

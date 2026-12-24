@@ -336,6 +336,8 @@
       e.dx = (e.to.x - e.from.x) / e.len;
       e.dz = (e.to.z - e.from.z) / e.len;
       e.L = lane(e);
+      // ברחוב שחונים בו: הנתיב צמוד יותר לאמצע, כך שעוברים ליד הרכבים החונים ולא דרכם
+      if (!e.ring && e.speed < 10 && W.parkOff) e.L = Math.min(e.L, W.parkOff(e.w) - 2.05);
       e.h = Math.atan2(e.dx, e.dz);
       // קטע קצר בתוך צומת (בין שני מסלולים של שדרה): לא עוצרים בו, מפנים את הצומת
       e.inner = !e.ring && e.len < 18 && e.from.deg > 2 && e.to.deg > 2;
@@ -411,6 +413,54 @@
       c.z = fz - dz * c.ax;
       c.h = Math.atan2(dx, dz);
       c.steer = G.clamp(Math.asin(G.clamp(dz * p.dx - dx * p.dz, -1, 1)), -0.6, 0.6);
+    }
+    // רכב חונה שעומד על מסלול הנסיעה (בעיקול, בפנייה או קרוב מדי לצומת) — לא חונים שם
+    if (W.tiles) {
+      const cell = new Map();
+      for (const t of W.tiles.values()) for (const q of t.cars) {
+        // בנתוני העיר הרכב רשום צמוד לשפת הכביש; ברחוב צר הוא זז חצי על המדרכה
+        q[0] += q[6] || 0;
+        q[1] += q[7] || 0;
+        for (const j of [4, 5]) if (q[j] && (q[6] || q[7])) {
+          const x = q[j].x + q[6], z = q[j].z + q[7];
+          q[j].x = q[j].z = 1e7;
+          q[j] = W.addCircle(x, z, 1);
+        }
+        const k = Math.floor(q[0] / 12) + ',' + Math.floor(q[1] / 12);
+        if (!cell.has(k)) cell.set(k, []);
+        cell.get(k).push(q);
+      }
+      const bad = new Set(), test = (x, z, dx, dz) => {
+        const ci = Math.floor(x / 12), cj = Math.floor(z / 12);
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of cell.get(ci + i + ',' + (cj + j)) || []) {
+          const rx = x - q[0], rz = z - q[1], s = Math.sin(q[2]), c = Math.cos(q[2]), k = Math.abs(dx * c - dz * s);
+          if (Math.abs(rx * c - rz * s) < 1.9 + k * 1.1 && Math.abs(rx * s + rz * c) < 3.1) bad.add(q);
+        }
+      };
+      const probe = { turnD: 5.5 };
+      for (const e of edges) {
+        for (let t = 0; t <= e.len; t += 1.5) test(e.from.x + e.dx * t - e.dz * e.L, e.from.z + e.dz * t + e.dx * e.L, e.dx, e.dz);
+        for (const n of e.to.out) {
+          if (n.to === e.from) continue;
+          const d = turnLen(probe, e, n);
+          for (let u = 0; u <= 1; u += 0.12) {
+            const p = bez(e, n, d, u);
+            test(p.x, p.z, p.dx, p.dz);
+          }
+        }
+      }
+      for (const t of W.tiles.values()) t.cars = t.cars.filter((q) => {
+        if (!bad.has(q) && !(W.inBuilding && [-2, 0, 2].some((k) => [-0.8, 0.8].some((s) => W.inBuilding(q[0] + Math.sin(q[2]) * k + Math.cos(q[2]) * s, q[1] + Math.cos(q[2]) * k - Math.sin(q[2]) * s))))) return true;
+        for (const o of [q[4], q[5]]) if (o) o.x = o.z = 1e7;
+        return false;
+      });
+    }
+    // האם רכב שיתקדם עוד מעט ייכנס לתוך רכב אחר? (שני מלבנים מסובבים)
+    function hits(a, b, adv, m) {
+      const dx = b.x - a.x - a.dx * adv, dz = b.z - a.z - a.dz * adv, la = a.len / 2 + m, wa = a.hw + m, lb = b.len / 2, wb = b.hw;
+      const c = Math.abs(a.dx * b.dx + a.dz * b.dz), s = Math.abs(a.dx * b.dz - a.dz * b.dx);
+      return Math.abs(dx * a.dx + dz * a.dz) < la + lb * c + wb * s && Math.abs(dx * a.dz - dz * a.dx) < wa + lb * s + wb * c
+        && Math.abs(dx * b.dx + dz * b.dz) < lb + la * c + wa * s && Math.abs(dx * b.dz - dz * b.dx) < wb + la * s + wa * c;
     }
     // אינדקס קטעים לפי משבצות של 200 מטר — כדי למצוא מהר קטע ליד השחקן גם בעיר גדולה
     const egrid = new Map();
@@ -778,6 +828,21 @@
           c.wait -= dt;
           c.v = 0;
         }
+        // לעולם לא נכנסים לתוך רכב אחר, גם כשזכות הקדימה לא ברורה
+        if (c.v > 0 && !(c.ghost > 0 && !c.side)) for (const o of cars) {
+          if (o === c || !o.e) continue;
+          const rx = o.x - c.x, rz = o.z - c.z;
+          if (rx > 14 || rx < -14 || rz > 14 || rz < -14 || rx * c.dx + rz * c.dz < 0) continue;
+          const adv = 0.35 + c.v * 0.12;
+          if (hits(c, o, adv, 0.08) && !(o.blk === c && c.id < o.id && !hits(c, o, 0.1, 0))) {
+            c.v = 0;
+            target = 0;
+            c.blk = o;
+            c.blkT = 0.4;
+            break;
+          }
+        }
+        if ((c.blkT = (c.blkT || 0) - dt) < 0) c.blk = null;
         // אור בלם: מאט ממש, או עומד
         const braking = c.v < v0 - 1.2 * dt || c.v < 0.15 ? 1 : 0;
         c.brk = dt > 0.0005 ? G.moveToward(c.brk, braking, dt * (braking ? 12 : 5)) : c.brk;
@@ -809,10 +874,14 @@
         } else if (c.stuck > 9) {
           // פקק שלא נפתר: רחוק מהשחקן — הרכב עובר לרחוב אחר; קרוב אליו — מתקדם לאט
           c.stuck = 0;
-          if (Math.hypot(c.x - px, c.z - pz) > 60) {
+          // (גם רכב קרוב שמאחורי הגב; מה שרואים — מחכה קודם בסבלנות)
+          const rx = c.x - px, rz = c.z - pz, far = Math.hypot(rx, rz);
+          if (far > 60 || (far > 14 && ctx.vx !== undefined && rx * ctx.vx + rz * ctx.vz < 0)) {
             spawn(c, px, pz, true);
             continue;
           }
+          if ((c.pat = (c.pat || 0) + 1) < 3) continue;
+          c.pat = 0;
           c.ghost = 2.5;
           c.side = 0;
         }
