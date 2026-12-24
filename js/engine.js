@@ -33,6 +33,24 @@
   };
   if (!T.ShaderChunk) T.ShaderChunk = new Proxy({}, { get: (o, k) => (k in o ? o[k] : ''), set: (o, k, v) => ((o[k] = v), true) });
   if (!T.ShaderLib) T.ShaderLib = {};
+  // כרטיס המסך מכין את השיידרים ברקע: מה שעוד לא מוכן פשוט לא מצויר, והמשחק לא נתקע
+  function background(r) {
+    const b = r.backend, make = b.createRenderPipeline;
+    r.pending = 0;
+    b.createRenderPipeline = function (ro, promises) {
+      if (promises || ro.material.syncPipe) return make.call(this, ro, promises);
+      const bag = [];
+      make.call(this, ro, bag);
+      const d = this.get(ro.pipeline);
+      if (!bag.length || d.pipeline) return;
+      d.error = true; // המנוע מדלג על ציור כל עוד הדגל דלוק
+      r.pending++;
+      bag[0].then(() => {
+        r.pending--;
+        if (d.pipeline) d.error = false;
+      });
+    };
+  }
   G.makeRenderer = function (canvas) {
     const r = new T.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: /[?&]gl=1/.test(location.search) });
     r.outputColorSpace = T.LinearSRGBColorSpace;
@@ -41,6 +59,7 @@
     r.initP = r.init().then(() => {
       r.ready = true;
       r.isGPU = !!r.backend.isWebGPUBackend;
+      if (r.isGPU) background(r);
     });
     return r;
   };

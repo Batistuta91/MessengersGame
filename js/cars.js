@@ -1127,7 +1127,18 @@
   G.VEH = {
     has: (k) => !!SPEC[k],
     info: (k) => SPEC[k] && model(k).info,
-    geo: (k) => (SPEC[k] ? model(k).all : null),
+    // למופעים: שלושת המאפיינים הקטנים בחוצץ אחד (מגבלת שמונה חוצצים)
+    geo(k) {
+      if (!SPEC[k]) return null;
+      const m = model(k);
+      if (!m.packed) {
+        const g = (m.packed = new T.BufferGeometry());
+        for (const n in m.all.attributes) g.setAttribute(n, m.all.attributes[n]);
+        g.boundingSphere = m.all.boundingSphere;
+        if (G.GLSL) G.GLSL.pack(g, ['aPaint', 'aKind', 'aWh']);
+      }
+      return m.packed;
+    },
     instMat: () => inst || (inst = carMat('static')),
     trafficMat: () => traf || (traf = carMat('traffic')),
     U,

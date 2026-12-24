@@ -2619,8 +2619,13 @@
 
   // ================= מסך פתיחה =================
   // העיר נבנתה — הכפתור (שהציג ״טוען״) מוכן ללחיצה
-  $('btn-play').disabled = false;
-  $('btn-play').textContent = saved ? 'המשך מהשמירה' : 'שחקו';
+  // הכפתור נפתח כשכרטיס המסך סיים להכין את מה שנראה (ולכל היותר אחרי 25 שניות)
+  const bootT = performance.now(), bootReady = () => {
+    if ((!renderer.ready || frameNo < 3 || renderer.pending > 0) && performance.now() - bootT < 25000) return setTimeout(bootReady, 120);
+    $('btn-play').disabled = false;
+    $('btn-play').textContent = saved ? 'המשך מהשמירה' : 'שחקו';
+  };
+  bootReady();
   if (saved) show($('btn-new'), true);
   $('btn-play').addEventListener('click', () => {
     initAudioOnce();

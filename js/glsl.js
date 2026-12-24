@@ -528,6 +528,8 @@
       const defs = this.defines || (this.defines = (p && p.defines) || {});
       this._vs = vertexShader;
       this._fs = fragmentShader;
+      // עיבוד התמונה חייב להיות מוכן מיד, אחרת המסך שחור לרגע
+      this.syncPipe = this.depthTest === false;
       const me = this;
       const X = (P, extra) => ({
         prog: P, inc() {},
