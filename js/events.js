@@ -602,7 +602,8 @@
     function startMezuzah() {
       const shops = (W.shops || []).filter((s) => {
         const d = Math.hypot(s.x - player.x, s.z - player.z);
-        return d > 35 && d < 180;
+        // דוד עומד ליד הדלת — רק במקום שהדוכנים של החנות לא תופסים
+        return d > 35 && d < 180 && !W.collide(s.x - s.ux * 1.4, s.z - s.uz * 1.4, 0.45).hit;
       });
       if (!shops.length) return false;
       const sh = shops[(rnd() * shops.length) | 0];

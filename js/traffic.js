@@ -44,15 +44,74 @@
       const D = P.map((q) => Math.hypot(q[0] - cx, q[1] - cz)), lo = Math.min(...D), hi = Math.max(...D);
       return hi < 50 && lo > hi * 0.55 ? (A < 0 ? 1 : -1) : 0;
     }
-    for (const r of W.roadList) {
-      if (r.cls === 'path' || r.t === 'service' || r.t === 'living_street' || r.t === 'track') continue;
-      const speed = r.cls === 'major' ? 13 : 9, rg = ringDir(r);
-      for (let i = 0; i < r.pts.length - 1; i++) {
-        const a = node(r.pts[i][0], r.pts[i][1]), b = node(r.pts[i + 1][0], r.pts[i + 1][1]);
+    const drivable = W.roadList.filter((r) => !(r.cls === 'path' || r.t === 'service' || r.t === 'living_street' || r.t === 'track'));
+    const uses = new Map();
+    for (const r of drivable) for (const q of r.pts) uses.set(key(q[0], q[1]), (uses.get(key(q[0], q[1])) || 0) + 1);
+    // במפה יש עקומות של עשרות קטעים באורך 2 מ׳. זכות קדימה ורמזור נבדקים לפי הקטע שלפני הצומת,
+    // וקטע כזה קצר מכדי לבלום בו — לכן מאחדים נקודות ביניים כל עוד הקו זז פחות מ־35 ס״מ (צמתים נשמרים)
+    function simplify(P) {
+      const keep = P.map((q, i) => i === 0 || i === P.length - 1 || uses.get(key(q[0], q[1])) > 1);
+      const cut = (a, b) => {
+        const dx = P[b][0] - P[a][0], dz = P[b][1] - P[a][1], L = Math.hypot(dx, dz);
+        let m = -1, md = 0.35;
+        for (let i = a + 1; i < b; i++) {
+          const ex = P[i][0] - P[a][0], ez = P[i][1] - P[a][1], d = L < 0.1 ? Math.hypot(ex, ez) : Math.abs(ex * dz - ez * dx) / L;
+          if (d > md) (md = d), (m = i);
+        }
+        if (m < 0) return;
+        keep[m] = true;
+        cut(a, m);
+        cut(m, b);
+      };
+      let last = 0;
+      for (let i = 1; i < P.length; i++) if (keep[i]) cut(last, (last = i));
+      return keep.map((k, i) => (k ? i : -1)).filter((i) => i >= 0);
+    }
+    for (const r of drivable) {
+      const speed = r.cls === 'major' ? 13 : 9, rg = ringDir(r), I = simplify(r.pts);
+      for (let k = 0; k < I.length - 1; k++) {
+        const a = node(r.pts[I[k]][0], r.pts[I[k]][1]), b = node(r.pts[I[k + 1]][0], r.pts[I[k + 1]][1]);
         if (a === b) continue;
         const len = Math.hypot(b.x - a.x, b.z - a.z);
         if (rg >= 0) a.out.push({ from: a, to: b, len, w: r.w, speed: rg ? 7 : speed, ring: !!rg });
         if (rg ? rg < 0 : !r.oneway) b.out.push({ from: b, to: a, len, w: r.w, speed: rg ? 7 : speed, ring: !!rg });
+      }
+    }
+    // כיכר שמורכבת במפה מכמה קשתות נפרדות (ולא מכביש סגור אחד): מוצאים אותה כפאה עגולה קטנה בגרף
+    {
+      const adj = new Map(N.map((n) => [n, new Set()])), seen = new Set(), id = new Map(N.map((n, i) => [n, i]));
+      for (const n of N) for (const e of n.out) adj.get(n).add(e.to), adj.get(e.to).add(n);
+      const ang = (a, b) => Math.atan2(b.z - a.z, b.x - a.x);
+      for (const s0 of N) for (const s1 of adj.get(s0)) {
+        const F = [];
+        let a = s0, b = s1, L = 0;
+        while (F.length < 40 && L < 190 && !seen.has(id.get(a) * 1e6 + id.get(b))) {
+          seen.add(id.get(a) * 1e6 + id.get(b));
+          F.push(a);
+          L += Math.hypot(b.x - a.x, b.z - a.z);
+          let nx = a, best = 9;
+          for (const c of adj.get(b)) if (c !== a) {
+            const d = (ang(b, c) - ang(b, a) + Math.PI * 4) % (Math.PI * 2);
+            if (d < best) (best = d), (nx = c);
+          }
+          a = b;
+          b = nx;
+        }
+        if (a !== s0 || b !== s1 || F.length < 6) continue;
+        // עיגול: גם הפינות וגם אמצעי הצלעות באותו מרחק מהמרכז (גוש בניינים מרובע נופל כאן)
+        const P = F.flatMap((q, i) => { const r = F[(i + 1) % F.length]; return [[q.x, q.z], [(q.x + r.x) / 2, (q.z + r.z) / 2]]; });
+        const cx = P.reduce((t, q) => t + q[0], 0) / P.length, cz = P.reduce((t, q) => t + q[1], 0) / P.length;
+        const D = P.map((q) => Math.hypot(q[0] - cx, q[1] - cz)), hi = Math.max(...D);
+        if (hi > 32 || Math.min(...D) < hi * 0.72) continue;
+        const A = F.reduce((t, q, i) => { const r = F[(i + 1) % F.length]; return t + q.x * r.z - r.x * q.z; }, 0);
+        const R = A < 0 ? F : F.slice().reverse();
+        R.forEach((q, i) => {
+          const r = R[(i + 1) % R.length], back = r.out.find((o) => o.to === q), e = q.out.find((o) => o.to === r) || (back && !back.ring && Object.assign({}, back, { from: q, to: r }));
+          if (!e || e.ring) return;
+          q.out = q.out.filter((o) => o.to !== r);
+          r.out = r.out.filter((o) => o.to !== q);
+          q.out.push(Object.assign(e, { ring: true, speed: 7 }));
+        });
       }
     }
     const edges = [];
@@ -74,6 +133,8 @@
       const inc = n.inc || [];
       const roadsHere = new Set(inc.map((e) => e.from)).size + new Set(n.out.map((e) => e.to)).size;
       if (roadsHere < 3 || !inc.some((e) => e.speed > 9)) continue;
+      // בכיכר אין רמזור: רכב שעצר באדום בתוך הטבעת חסם את כל הכניסות אליה
+      if (inc.concat(n.out).some((e) => e.ring)) continue;
       if (signals.some((s) => Math.hypot(s.n.x - n.x, s.n.z - n.z) < 30)) continue;
       const axes = new Set(inc.map(axisOf));
       if (axes.size < 2) continue;
@@ -375,7 +436,7 @@
       for (const h of c.holds) leave(c, h.n);
       c.holds.length = 0;
       c.pe = c.nx = null;
-      c.off = c.ghost = c.stuck = c.brk = 0;
+      c.off = c.ghost = c.stuck = c.brk = c.idle = 0;
       c.queue = 0;
       c.jam = c.scan = false;
       c.who = null;
@@ -419,6 +480,11 @@
       }
       if (!opts.length) opts = at.out;
       if (!opts.length) return null;
+      // בכיכר יוצאים באחת היציאות הראשונות ולכל המאוחר ברביעית; קודם רוב הרכבים הסתובבו בה סיבובים שלמים וסתמו אותה
+      if (e.ring) {
+        const exits = opts.filter((o) => !o.ring);
+        if (exits.length && (rnd() < 0.5 || (c.laps = (c.laps || 0) + 1) > 3)) return exits[(rnd() * exits.length) | 0];
+      } else c.laps = 0;
       // מעדיפים להמשיך ישר, אבל לפעמים פונים
       opts.sort((a, b) => Math.abs(bend(e, a)) - Math.abs(bend(e, b)));
       return rnd() < 0.55 ? opts[0] : opts[(rnd() * opts.length) | 0];
@@ -429,18 +495,27 @@
       if (o.to === b) return true;
       return !(a.dx * o.from.dx + a.dz * o.from.dz < -0.7 && bend(a, b) < 0.5 && bend(o.from, o.to) < 0.5);
     }
+    let mine = null; // הרכב שהשחקן נוהג בו עכשיו
     function askNode(c, n) {
       if (c.holds.some((h) => h.n === n)) return true;
       // בתוך הכיכר יש זכות קדימה; הנכנסים אליה ממתינים למי שכבר מתקרב מתוכה
+      // (מי שמחכה כבר כמה שניות משתלב ברווח קטן יותר — אחרת כיכר עמוסה מרעיבה את הכניסות אליה)
+      const gap = (c.idle || 0) > 5 ? 36 : 100;
       if (!c.e.ring && c.nx && c.nx.ring)
         for (const o of cars) if (o !== c && o.e && o.e.ring) {
           const rx = n.x - o.x, rz = n.z - o.z, d = rx * rx + rz * rz;
-          if (d < 100 && rx * o.dx + rz * o.dz > -o.len / 2) return false;
+          if (d < gap && rx * o.dx + rz * o.dz > -o.len / 2) return false;
         }
+      // וגם לשחקן שכבר נוסע בתוך הכיכר
+      if (!c.e.ring && c.nx && c.nx.ring && mine) {
+        const rx = n.x - mine.x, rz = n.z - mine.z;
+        if (Math.abs(mine.v) > 1 && rx * rx + rz * rz < gap && rx * Math.sin(mine.h) + rz * Math.cos(mine.h) > 0) return false;
+      }
       // לא נכנסים לצומת אם אין לאן לצאת ממנו
-      if (c.nx && c.nx.inner && cars.some((o) => o !== c && o.e === c.nx && o.v < 1.5)) return false;
+      if (c.nx && cars.some((o) => o !== c && o.e === c.nx && (c.nx.ring ? o.v < 0.3 && o.t < 4 : o.v < 1.5 && (c.nx.inner || o.t < c.len + o.len * 0.8 + 2)))) return false;
       if (!c.e.ring && !c.e.inner) for (const o of n.occ) {
         const h = o.holds.find((q) => q.n === n);
+        if (c.nx && c.nx.ring && h && h.s < 0 && (o.x - n.x) ** 2 + (o.z - n.z) ** 2 >= gap) continue;
         if (h && c.nx && crosses(c.e, c.nx, h)) return false;
       }
       n.occ.push(c);
@@ -585,6 +660,7 @@
         o.r = r;
         o.car = car;
       };
+      mine = (ctx.driving && ctx.vehicles.find((v) => Math.abs(v.x - px) + Math.abs(v.z - pz) < 0.05)) || null;
       if (!ctx.driving) put(px, pz, 0.5, null);
       for (const v of ctx.vehicles) {
         if (Math.abs(v.x - px) + Math.abs(v.z - pz) > 400) continue;
@@ -681,8 +757,20 @@
             else if (toStop < 14) target = Math.min(target, (toStop / 14) * e.speed);
           }
         }
+        // קיבל זכות מעבר אבל האור התחלף לפני שנכנס: מחזיר אותה, אחרת הוא חוסם מרחוק את מי שיש לו ירוק
+        if (red) {
+          const i = c.holds.findIndex((h) => h.n === e.to && h.s < 0);
+          if (i >= 0) {
+            leave(c, e.to);
+            c.holds.splice(i, 1);
+          }
+        }
         // זכות מעבר בצומת: ממתינים לפני הצומת עד שהמסלול פנוי
-        if (!red && e.to.deg > 2 && toStop < 9 && c.ghost <= 0 && !askNode(c, e.to) && toStop > -1.5) target = toStop < 0.5 ? 0 : Math.min(target, (toStop / 9) * e.speed);
+        let yields = false;
+        if (!red && e.to.deg > 2 && toStop < 9 && c.ghost <= 0 && !askNode(c, e.to) && toStop > -1.5) {
+          yields = true;
+          target = toStop < 0.5 ? 0 : Math.min(target, (toStop / 9) * e.speed);
+        }
         if (c.ghost > 0) target = Math.min(target, 4.5);
         const v0 = c.v;
         c.v = c.v < target ? Math.min(target, c.v + 4 * dt) : Math.max(target, c.v - 10 * dt);
@@ -696,13 +784,20 @@
         // תקוע זמן רב מאחורי משהו שלא זז: עוקפים. תור ברמזור הוא לא "תקוע"
         // (המספר = המקום בתור; מעגל של רכבים שחוסמים זה את זה גדל עד 20 ומתאפס)
         const q0 = who && ahead < 3 ? who.queue || (who.jam ? 1 : 0) : 0;
-        c.queue = red ? 1 : q0 && q0 < 20 ? q0 + 1 : 0;
+        // גם מי שנותן זכות קדימה הוא ״תור״ ולא ״תקוע״: אחרת אחרי 9 שניות הוא נדחף לתוך הכיכר ונערם על מי שבתוכה
+        c.queue = red || yields ? 1 : q0 && q0 < 20 ? q0 + 1 : 0;
         c.jam = still && ahead < 3;
         if (c.v < 0.3 && target < 0.3 && !c.queue) c.stuck += dt;
         else c.stuck = Math.max(0, c.stuck - dt);
+        // גם תור אמיתי זז לפחות פעם במחזור רמזור; מי שלא זז יותר מזה — בפקק סגור במעגל, ומשתחרר
+        c.idle = c.v < 0.3 ? (c.idle || 0) + dt : 0;
+        if (c.idle > 24) {
+          c.idle = 0;
+          c.stuck = 10;
+        }
         // מכשול עומד (רכב חונה, השחקן): סוטים ימינה מיד אם אפשר, או עוקפים משמאל כשהנתיב הנגדי פנוי
         if (still && ahead < 8 && c.ghost <= 0 && !red) {
-          const free = dodge < 0 || c.stuck > 14 || !cars.some((o) => {
+          const free = dodge < 0 || c.stuck > 5 || !cars.some((o) => {
             const rx = o.x - c.x, rz = o.z - c.z, al = rx * c.dx + rz * c.dz, la = rx * c.dz - rz * c.dx;
             return o !== c && al > -4 && al < 30 && la > 0.8 && la < 5.5;
           });
