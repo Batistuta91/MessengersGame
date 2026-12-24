@@ -553,5 +553,42 @@
     // טקסטורות שמתחלפות בין ציורים (עיבוד התמונה)
     sync() { for (const k in this.uniforms) if (this.uniforms[k].rt) swap(this.uniforms[k]); }
   };
-  G.GLSL = { pack, swap, uniNode, holderKey, pre, parse, isOrtho, idOf };
+  // קודקודים זהים מאוחדים (אינדקס): פחות חישובי קודקוד לכל עץ, רכב ואביזר
+  const weld = (g) => {
+    if (g.index || !g.attributes.position || g.userData.weld) return g;
+    const m = T.BufferGeometryUtils.mergeVertices(g, 1e-5);
+    m.boundingSphere = g.boundingSphere;
+    m.userData.weld = 1;
+    return m;
+  };
+  // רשת שבנויה ממרובעים (שני משולשים, שישה קודקודים): ארבעה קודקודים ואינדקס. מהיר — מתאים לבניית אריח בזמן משחק
+  const quads = (g) => {
+    if (g.index) return g;
+    const P = g.attributes.position.array, n = P.length / 3, keep = new Uint32Array(n), idx = new Uint32Array(n);
+    const same = (a, b) => P[a * 3] === P[b * 3] && P[a * 3 + 1] === P[b * 3 + 1] && P[a * 3 + 2] === P[b * 3 + 2];
+    const A = Object.values(g.attributes).filter((q) => q.itemSize < 4 && q !== g.attributes.position);
+    const eq = (a, b) => same(a, b) && A.every((q) => { const s = q.itemSize, z = q.array; for (let c = 0; c < s; c++) if (z[a * s + c] !== z[b * s + c]) return false; return true; });
+    let k = 0;
+    for (let i = 0; i < n; i += 3) {
+      const second = i % 6 === 3;
+      for (let j = i; j < i + 3; j++) {
+        let hit = -1;
+        if (second) for (let q = i - 3; q < i && hit < 0; q++) if (eq(q, j)) hit = idx[q];
+        if (hit < 0) { keep[k] = j; hit = k++; }
+        idx[j] = hit;
+      }
+    }
+    if (k > n * 0.9) return g;
+    const out = new T.BufferGeometry();
+    for (const name in g.attributes) {
+      const q = g.attributes[name], s = q.itemSize, z = q.array, o = new z.constructor(k * s);
+      for (let i = 0; i < k; i++) for (let c = 0; c < s; c++) o[i * s + c] = z[keep[i] * s + c];
+      out.setAttribute(name, new T.BufferAttribute(o, s, q.normalized));
+    }
+    out.setIndex(new T.BufferAttribute(k < 65536 ? new Uint16Array(idx) : idx, 1));
+    out.boundingSphere = g.boundingSphere;
+    return out;
+  };
+  const once = new WeakMap(), shared = (g) => { let w = once.get(g); if (!w) once.set(g, (w = weld(g))); return w; };
+  G.GLSL = { weld, shared, quads, pack, swap, uniNode, holderKey, pre, parse, isOrtho, idOf };
 })();

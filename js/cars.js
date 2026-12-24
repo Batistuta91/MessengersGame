@@ -1132,8 +1132,9 @@
       if (!SPEC[k]) return null;
       const m = model(k);
       if (!m.packed) {
-        const g = (m.packed = new T.BufferGeometry());
-        for (const n in m.all.attributes) g.setAttribute(n, m.all.attributes[n]);
+        const g = (m.packed = new T.BufferGeometry()), w = G.GLSL ? G.GLSL.weld(m.all) : m.all;
+        for (const n in w.attributes) g.setAttribute(n, w.attributes[n]);
+        if (w.index) g.setIndex(w.index);
         g.boundingSphere = m.all.boundingSphere;
         if (G.GLSL) G.GLSL.pack(g, ['aPaint', 'aKind', 'aWh']);
       }

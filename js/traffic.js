@@ -278,6 +278,7 @@
           const src = geo;
           geo = new T.BufferGeometry();
           for (const n in src.attributes) geo.setAttribute(n, src.attributes[n]);
+          if (src.index) geo.setIndex(src.index);
           geo.boundingSphere = src.boundingSphere;
           sig = new T.InstancedBufferAttribute(new Float32Array(list.length * 4), 4);
           sig.setUsage(T.DynamicDrawUsage);

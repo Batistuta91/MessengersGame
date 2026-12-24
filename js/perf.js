@@ -7,7 +7,7 @@
   G.PERF_LEVELS = [
     { name: 'גבוהה', scale: 1, fx: 1, mirrors: 1, shadowEvery: 1, grass: 1, crowd: 1, csm: 2, ao: 1, wet: 1, rain: 1, far: 850 },
     { name: 'גבוהה פחות', scale: 0.86, fx: 1, mirrors: 0, shadowEvery: 1, grass: 1, crowd: 1, csm: 3, ao: 1, wet: 1, rain: 0.8, far: 850 },
-    { name: 'בינונית', scale: 0.72, fx: 1, mirrors: 0, shadowEvery: 2, grass: 1, crowd: 0.7, csm: 4, ao: 0, wet: 0, rain: 0.6, far: 650 },
+    { name: 'בינונית', scale: 0.7, fx: 1, mirrors: 0, shadowEvery: 2, grass: 1, crowd: 0.7, csm: 4, ao: 0, wet: 0, rain: 0.6, far: 650 },
     { name: 'חסכונית', scale: 0.62, fx: 0, mirrors: 0, shadowEvery: 3, grass: 0, crowd: 0.5, csm: 0, ao: 0, wet: 0, rain: 0.4, far: 480 },
     { name: 'מינימלית', scale: 0.5, fx: 0, mirrors: 0, shadowEvery: 4, grass: 0, crowd: 0.3, csm: 0, ao: 0, wet: 0, rain: 0.25, far: 360 },
   ];

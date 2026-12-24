@@ -65,8 +65,11 @@
     far.shadow.filterNode = soft;
     const n1 = N.shadow(far);
     return N.Fn(() => {
-      const w = N.smoothstep(0.84, 0.97, edge(at(sun))).toVar(), s0 = n0.toVar(), s1 = N.mix(n1, 1, N.smoothstep(0.88, 0.99, edge(at(far)))).toVar();
-      return N.mix(s0, N.mix(1, s1, on), w);
+      // כל פיקסל דוגם רק את המפה שהוא צריך (שתיהן רק ברצועת המעבר); צד שפונה מהשמש לא דוגם בכלל
+      const w = N.smoothstep(0.84, 0.97, edge(at(sun))).toVar(), s0 = N.float(1).toVar(), s1 = N.float(1).toVar(), lit = N.dot(N.normalView, N.lightViewPosition(sun).sub(N.positionView)).greaterThan(0);
+      N.If(lit.and(w.lessThan(1)), () => { s0.assign(n0); });
+      N.If(lit.and(w.greaterThan(0)).and(on.greaterThan(0)), () => { s1.assign(N.mix(n1, 1, N.smoothstep(0.88, 0.99, edge(at(far))))); });
+      return N.mix(s0, s1, w);
     })();
   };
 

@@ -244,14 +244,15 @@
     palmB: () => palm({ seed: 83, h: 6.6, bend: -0.5, fronds: 15, L: 2.4 }),
   };
   const cache = {};
-  const geo = (k) => cache[k] || (cache[k] = SPEC[k] ? SPEC[k]() : bush(k.slice(4)));
+  const raw = {}, rawGeo = (k) => raw[k] || (raw[k] = SPEC[k] ? SPEC[k]() : bush(k.slice(4)));
+  const geo = (k) => cache[k] || (cache[k] = G.GLSL.weld(rawGeo(k)));
 
   let mat = null;
   // גרסה דלילה: שליש מכרטיסי העלים, גדולים יותר, ובלי ענפים — לצל ולעצים רחוקים
   const liteC = {};
   function lite(k) {
     if (liteC[k]) return liteC[k];
-    const g = geo(k), A = g.attributes, pal = /^palm/.test(k), out = {}, take = [];
+    const g = rawGeo(k), A = g.attributes, pal = /^palm/.test(k), out = {}, take = [];
     let q = 0;
     const n = A.position.count, trunk = pal ? 4 * 8 * 6 : 3 * 7 * 6;
     for (let i = 0; i < n; ) {
@@ -271,7 +272,7 @@
     const r = new T.BufferGeometry();
     for (const a in A) r.setAttribute(a, new T.Float32BufferAttribute(out[a], A[a].itemSize));
     r.computeBoundingSphere();
-    return (liteC[k] = r);
+    return (liteC[k] = G.GLSL.weld(r));
   }
   G.NAT = {
     lite,

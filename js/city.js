@@ -1228,6 +1228,7 @@
     // אוסף מופעים (עצים, פנסים...) לאריח אחד
     function inst(grp, geo, mat, n, fill, cast) {
       if (!n) return null;
+      geo = G.GLSL.shared(geo);
       const im = new T.InstancedMesh(geo, mat, n);
       for (let i = 0; i < n; i++) fill(im, i);
       im.castShadow = !!cast;
@@ -2594,7 +2595,7 @@
     // הרשתות של js/shops.js: החזיתות והשלטים נבנים עם האריח, והפרטים הקטנים רק כשהשחקן מתקרב (buildNear)
     function shopMesh(t, b, mat, near, cast) {
       if (!b.p.n) return null;
-      const g = new T.Mesh(SX.geoOf(b), mat);
+      const g = new T.Mesh(G.GLSL.quads(SX.geoOf(b)), mat);
       g.userData.own = true;
       g.castShadow = !!cast;
       g.receiveShadow = true;
@@ -2779,7 +2780,7 @@
       }
       const rg = BL && SX && BL.railGeo();
       if (rg) {
-        const m = new T.Mesh(rg, ST.railMat());
+        const m = new T.Mesh(G.GLSL.quads(rg), ST.railMat());
         m.castShadow = m.receiveShadow = true;
         m.userData.own = true;
         t.grp.add(m);
@@ -2803,7 +2804,7 @@
           geo.setAttribute(n, new T.BufferAttribute(c, 3));
         }
       }
-      const m = new T.Mesh(geo, dMat);
+      const m = new T.Mesh(G.GLSL.quads(geo), dMat);
       m.castShadow = true;
       m.receiveShadow = true;
       m.userData.own = true;
