@@ -238,7 +238,7 @@
     let cells = new Map(), lx = 1e9, lz = 1e9;
     const m = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
     const hash = (i, j, k) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
-    return function (x, z) {
+    const fn = function (x, z) {
       if (Math.abs(x - lx) + Math.abs(z - lz) < 2) return;
       lx = x;
       lz = z;
@@ -260,5 +260,7 @@
       im.count = n;
       im.instanceMatrix.needsUpdate = true;
     };
+    fn.mesh = im;
+    return fn;
   };
 })();

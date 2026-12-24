@@ -33,7 +33,10 @@
     if (/[?&]look=pixel/.test(location.search)) return false;
     try {
       const s = JSON.parse(localStorage.getItem('shluchim-demo-v1') || 'null');
-      return !!(s && s.settings && s.settings.look === 'smooth');
+      const look = s && s.settings && s.settings.look;
+      // בלי בחירה מפורשת: במחשב המראה החלק, בטלפון פיקסלים (קל יותר)
+      if (!look) return !('ontouchstart' in window || navigator.maxTouchPoints > 0);
+      return look === 'smooth';
     } catch (e) {
       return false;
     }

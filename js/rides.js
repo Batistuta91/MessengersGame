@@ -65,6 +65,26 @@
     return m;
   }
 
+  // זכוכית המראות: בגוף ראשון מקבלת את התמונה האמיתית מאחור (js/game.js), אחרת גוון שמיים
+  function mirrorGlass(bar) {
+    const u = { map: { value: null }, on: { value: 0 }, sky: G.STREET ? G.STREET.U.uHor : { value: new T.Color('#a9c6d8') } };
+    for (const s of [1, -1]) {
+      const g = new T.CircleGeometry(1, 28), uv = g.attributes.uv;
+      // תמונת המצלמה האחורית הפוכה מימין לשמאל; כל מראה מציגה חצי ממנה
+      for (let i = 0; i < uv.count; i++) uv.setX(i, (s > 0 ? 1 : 0.5) - 0.5 * uv.getX(i));
+      const m = new T.Mesh(g, new T.ShaderMaterial({
+        uniforms: u,
+        vertexShader: 'varying vec2 vUv; varying vec2 vP; void main(){ vUv = uv; vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform sampler2D map; uniform float on; uniform vec3 sky; varying vec2 vUv; varying vec2 vP; void main(){ vec3 c = mix(sky * (0.55 + 0.35 * vP.y), texture2D(map, vUv).rgb * 0.94, on); c *= 1.0 - 0.45 * smoothstep(0.86, 1.0, length(vP)); gl_FragColor = vec4(c, 1.0); }',
+      }));
+      m.position.set(s * 0.32, 1.4, -0.1755);
+      m.rotation.y = Math.PI;
+      m.scale.set(0.068, 0.044, 1);
+      bar.add(m);
+    }
+    return u;
+  }
+
   G.makeScooter = function (color) {
     const g = new T.Group(), body = new T.Group(), bar = new T.Group();
     const c = '#' + new T.Color(color).getHexString(), c2 = G.shade(c, -0.25);
@@ -111,7 +131,6 @@
       // מראות
       rod([-0.2, 1.17, -0.19], [-0.3, 1.36, -0.16], 0.007, DK), rod([0.2, 1.17, -0.19], [0.3, 1.36, -0.16], 0.007, DK),
       [sph(1), DK, -0.32, 1.4, -0.15, 0, 0, 0, 0.075, 0.05, 0.022], [sph(1), DK, 0.32, 1.4, -0.15, 0, 0, 0, 0.075, 0.05, 0.022],
-      [cyl(1, 0.004, 18), '#a9c6d8', -0.32, 1.4, -0.174, Math.PI / 2, 0, 0, 0.064, 1, 0.041], [cyl(1, 0.004, 18), '#a9c6d8', 0.32, 1.4, -0.174, Math.PI / 2, 0, 0, 0.064, 1, 0.041],
     ]));
     const wheels = [];
     const wg = [[new T.TorusGeometry(0.187, 0.053, 10, 24), RB, 0, 0, 0, 0, Math.PI / 2, 0, 1, 1, 1.1], [new T.TorusGeometry(0.142, 0.014, 6, 20), CH, 0, 0, 0, 0, Math.PI / 2], [cyl(0.045, 0.13, 12), '#3a3d41', 0, 0, 0, 0, 0, Math.PI / 2], [cyl(0.085, 0.012, 16), '#9aa0a5', 0.05, 0, 0, 0, 0, Math.PI / 2]];
@@ -122,7 +141,8 @@
       to.add(w);
       wheels.push(w);
     }
-    return { group: g, body, wheels, bar, arms: arms(bar, 0.29, 1.17, -0.208) };
+    const mirrors = mirrorGlass(bar);
+    return { group: g, body, wheels, bar, mirrors, arms: arms(bar, 0.29, 1.17, -0.208) };
   };
 
   G.makeBike = function (color) {

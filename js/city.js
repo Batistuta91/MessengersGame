@@ -2590,6 +2590,11 @@
           m.userData.own = true;
           t.grp.add(m);
         });
+      // הכול כאן קבוע במקום — אין צורך לחשב מטריצות מחדש בכל תמונה
+      t.grp.traverse((o) => {
+        o.updateMatrix();
+        o.matrixAutoUpdate = false;
+      });
       scene.add(t.grp);
       if (t.far) t.far.visible = false;
       for (const m of t.bmeshes) W.buildings.push(m);
@@ -2803,9 +2808,14 @@
     };
     let streamF = 0, streamed = false;
     const grass = ST ? ST.grass(scene, W.isGrass) : null;
+    // רמת איכות (js/perf.js): מרחק האופק והדשא התלת־ממדי
+    W.setQuality = function (q) {
+      W.R_FAR = Math.min(q.far, wideScreen ? 850 : 480);
+      if (grass) grass.mesh.visible = !!q.grass;
+    };
     W.update = function (t) {
       cloudTex.offset.set(t * 0.0012, t * 0.0006);
-      if (grass && W.fx !== undefined) grass(W.fx, W.fz);
+      if (grass && grass.mesh.visible && W.fx !== undefined) grass(W.fx, W.fz);
       // המשחק מעדכן את W.fx/W.fz (מרכז המצלמה); בפעם הראשונה בונים הכול בבת אחת
       if (W.fx !== undefined && (!streamed || ++streamF % 6 === 0)) {
         W.stream(W.fx, W.fz, !streamed);

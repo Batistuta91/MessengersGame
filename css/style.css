@@ -450,3 +450,6 @@ body.touch #bigmap .bm-tip { display: none; }
 
 /* כותרת משנה באנגלית במסך הפתיחה */
 .title h1 .en-sub { display: block; direction: ltr; font-style: italic; font-size: 0.22em; letter-spacing: 0.08em; color: #ffd23f; text-shadow: 2px 2px 0 rgba(0,0,0,.6); margin-top: 6px; }
+
+/* מד FPS (תפריט ההשהיה) */
+#fps { display: none; position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 3px 10px; border-radius: 8px; background: rgba(0, 0, 0, .6); color: #cfffd2; font: 500 13px Rubik, Arial, sans-serif; direction: rtl; unicode-bidi: plaintext; pointer-events: none; white-space: nowrap; }

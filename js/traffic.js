@@ -779,6 +779,11 @@
       },
       update,
       signals: signals.map((s) => ({ x: s.n.x, z: s.n.z })),
+      // אדום להולך רגל: ליד רמזור, והכביש שהוא עומד לחצות (בכיוון dx,dz) עדיין לא באדום
+      pedRed(x, z, dx, dz) {
+        for (const s of signals) if (s.grp.visible && Math.abs(s.n.x - x) + Math.abs(s.n.z - z) < 24 && Math.hypot(s.n.x - x, s.n.z - z) < 17) return stateOf(s, Math.abs(dx) > Math.abs(dz) ? 0 : 1) !== 'r';
+        return false;
+      },
       get nearby() {
         return nearby;
       },

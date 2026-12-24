@@ -846,7 +846,7 @@
     }
 
     // ---------- לולאה ----------
-    let frameN = 0, idle = 0, first = true, lastX = 0, lastZ = 0, cars = [], carsF = -99, active = 0, clock = 0, ui = 0;
+    let frameN = 0, idle = 0, first = true, lastX = 0, lastZ = 0, cars = [], carsF = -99, active = 0, clock = 0, ui = 0, crowdScale = 1;
     const v3 = new T.Vector3(), camD = new T.Vector3(), peds = [], out = [];
     const nearN = [];
     const ctx = { cam: null };
@@ -903,7 +903,9 @@
           const cx = p.cross ? p.x + (ex / d) * 4 : g[0] + dx * 4, cz = p.cross ? p.z + (ez / d) * 4 : g[1] + dz * 4;
           let busy = false;
           for (const c of getCars()) if ((c.x - cx) * (c.x - cx) + (c.z - cz) * (c.z - cz) < 72) { busy = true; break; }
-          if (busy && p.carT < 7) {
+          // ברמזור מחכים לאור ירוק להולכי רגל
+          const tr = api.TR && api.TR(), red = !!(tr && tr.pedRed && tr.pedRed(p.x, p.z, p.cross ? ex : dx, p.cross ? ez : dz));
+          if ((busy || red) && p.carT < (red ? 12 : 7)) {
             p.carT += dt;
             sp = 0;
             for (const o of u.m) o.hold = 0.3;
@@ -1087,7 +1089,7 @@
         lastX = px;
         lastZ = pz;
         if (Math.hypot(px - nx0, pz - nz0) > 40) survey(px, pz);
-        const want = population(c.hour, c.rain) * MAXP;
+        const want = population(c.hour, c.rain) * MAXP * crowdScale;
         active = 0;
         let close = 0;
         for (const p of ppl)
@@ -1199,6 +1201,7 @@
     }
     return {
       update, standIn, ppl, units,
+      setScale(k) { crowdScale = k; },
       get active() { return active; },
       stats: () => ({ tris: IM.map((m) => m.userData.tris), counts: IM.map((m) => m.count) }),
       // למכוניות: מי שחוצה עכשיו את הכביש נחשב מכשול — הן עוצרות לפניו

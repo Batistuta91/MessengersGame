@@ -60,10 +60,12 @@
         cnear: { value: 1 }, cfar: { value: 100 }, persp: { value: 0 }, night: { value: 0 }, uSmooth: { value: G.SMOOTH ? 1 : 0 },
         // בטלפון: חצי מהדגימות של הצל הרך
         aoQ: { value: isTouch ? 0 : 1 },
+        // זוהר רך וקרני שמש (js/perf.js מכבה אותם ברמות הנמוכות)
+        tBloom: { value: null }, tRays: { value: null }, fxOn: { value: 0 }, rayC: { value: new T.Color(0, 0, 0) },
       },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: `
-        uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float cnear; uniform float cfar; uniform float persp; uniform float night; uniform float uSmooth; uniform float aoQ;
+        uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float cnear; uniform float cfar; uniform float persp; uniform float night; uniform float uSmooth; uniform float aoQ; uniform sampler2D tBloom, tRays; uniform float fxOn; uniform vec3 rayC;
         varying vec2 vUv;
         float Z(vec2 uv){
           float d = texture2D(tDepth, uv).x;
@@ -115,20 +117,26 @@
           if (persp > 0.5) ao *= 1.0 - smoothstep(50.0, 110.0, zc);
           c *= 1.0 - 0.42 * ao * (1.0 - 0.4 * night);
           vec3 b = vec3(0.0);
-          for (int i = 0; i < 8; i++) {
+          if (fxOn > 0.5) {
+            c += texture2D(tBloom, vUv).rgb * (0.16 + 0.75 * night);
+            c += rayC * texture2D(tRays, vUv).r;
+          } else for (int i = 0; i < 8; i++) {
             float a = float(i) * 0.7853981;
             vec3 s = texture2D(tColor, vUv + vec2(cos(a), sin(a)) * px * 2.5).rgb;
             b += max(s - vec3(0.72), vec3(0.0));
           }
           c += b * (0.05 + 0.16 * night);
           float l = dot(c, vec3(0.299, 0.587, 0.114));
-          c = mix(vec3(l), c, 1.18);
+          c = mix(vec3(l), c, mix(1.18, 1.06, uSmooth));
           c = (c - 0.5) * 1.07 + 0.5;
           // מראה חלק: עקומת צבע קולנועית וחום של אחר הצהריים
           if (uSmooth > 0.5) {
             vec3 x = c * 1.08;
             c = mix(c, clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0), 0.65);
             c *= mix(vec3(1.03, 1.0, 0.96), vec3(1.0), night);
+            // צללים קרירים, אורות חמים
+            float sl = dot(c, vec3(0.299, 0.587, 0.114));
+            c += mix(vec3(-0.012, 0.0, 0.022), vec3(0.018, 0.006, -0.014), smoothstep(0.12, 0.7, sl)) * (1.0 - night);
           }
           c *= mix(vec3(1.04, 1.0, 0.95), vec3(0.95, 0.98, 1.08), night);
           vec2 q = vUv - 0.5;
@@ -142,24 +150,156 @@
     const pscene = new T.Scene();
     pscene.add(quad);
     const pcam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    // ---------- שלבים נוספים במראה החלק: זוהר, קרני שמש והחלקת קצוות ----------
+    const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    const pass = (uniforms, fs) => new T.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false });
+    const small = () => new T.WebGLRenderTarget(1, 1, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false });
+    let fx = 0, F = null;
+    function makeFx() {
+      const f = { a: small(), b: small(), r: small(), full: small() };
+      // אזורים בהירים; באלפא: שמיים גלויים (לקרני השמש)
+      f.bright = pass({ t: { value: rt.texture }, d: { value: depthTex }, px: { value: new T.Vector2() }, th: { value: 0.8 } },
+        'uniform sampler2D t, d; uniform vec2 px; uniform float th; varying vec2 vUv; void main(){ vec3 c = vec3(0.0); float s = 0.0;' +
+        ' for (int i = 0; i < 4; i++) { vec2 o = (vec2(mod(float(i), 2.0), floor(float(i) / 2.0)) * 2.0 - 1.0) * px; vec3 q = texture2D(t, vUv + o).rgb; float k = step(0.99999, texture2D(d, vUv + o).x); float l = max(q.r, max(q.g, q.b)); c += q * smoothstep(th, th + 0.25, l) * (1.0 - 0.85 * k); s += k * l; }' +
+        ' gl_FragColor = vec4(c * 0.25, s * 0.25); }');
+      f.blur = pass({ t: { value: null }, o: { value: new T.Vector2() } },
+        'uniform sampler2D t; uniform vec2 o; varying vec2 vUv; void main(){ vec4 c = texture2D(t, vUv) * 0.227; c += (texture2D(t, vUv + o * 1.385) + texture2D(t, vUv - o * 1.385)) * 0.316; c += (texture2D(t, vUv + o * 3.231) + texture2D(t, vUv - o * 3.231)) * 0.0703; gl_FragColor = vec4(c.rgb, texture2D(t, vUv).a); }');
+      f.rays = pass({ t: { value: null }, s: { value: new T.Vector2(0.5, 0.5) } },
+        'uniform sampler2D t; uniform vec2 s; varying vec2 vUv; void main(){ vec2 d = (s - vUv) / 26.0; vec2 p = vUv + d * fract(sin(dot(vUv, vec2(12.99, 78.23))) * 43758.5); float a = 0.0, w = 1.0; for (int i = 0; i < 24; i++) { vec2 q = clamp(p, 0.0, 1.0); a += texture2D(t, q).a * w * exp(-dot(q - s, q - s) * 14.0); w *= 0.95; p += d; } gl_FragColor = vec4(vec3(a / 11.0), 1.0); }');
+      f.aa = pass({ t: { value: f.full.texture }, px: { value: new T.Vector2() } },
+        // FXAA קצר, ורעש זעיר שמעלים פסים בשמיים
+        'uniform sampler2D t; uniform vec2 px; varying vec2 vUv; float L(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); } void main(){ vec3 m = texture2D(t, vUv).rgb; float a = L(texture2D(t, vUv + vec2(-1.0, -1.0) * px).rgb), b = L(texture2D(t, vUv + vec2(1.0, -1.0) * px).rgb), c = L(texture2D(t, vUv + vec2(-1.0, 1.0) * px).rgb), e = L(texture2D(t, vUv + vec2(1.0, 1.0) * px).rgb), l = L(m);' +
+        ' float mn = min(l, min(min(a, b), min(c, e))), mx = max(l, max(max(a, b), max(c, e))); vec3 o = m; if (mx - mn > max(0.035, mx * 0.1)) { vec2 d = vec2(-((a + b) - (c + e)), (a + c) - (b + e)); float r = max((a + b + c + e) * 0.03125, 0.0078); d = clamp(d / (min(abs(d.x), abs(d.y)) + r), -8.0, 8.0) * px;' +
+        ' vec3 A = 0.5 * (texture2D(t, vUv + d * (1.0 / 3.0 - 0.5)).rgb + texture2D(t, vUv + d * (2.0 / 3.0 - 0.5)).rgb), B = A * 0.5 + 0.25 * (texture2D(t, vUv - d * 0.5).rgb + texture2D(t, vUv + d * 0.5).rgb); float lb = L(B); o = lb < mn || lb > mx ? A : B; }' +
+        ' o += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; gl_FragColor = vec4(o, 1.0); }');
+      return f;
+    }
+    let W0 = 1, H0 = 1;
+    function sizeFx() {
+      if (!F) return;
+      const w = Math.max(1, W0 >> 2), h = Math.max(1, H0 >> 2);
+      F.a.setSize(w, h);
+      F.b.setSize(w, h);
+      F.r.setSize(w, h);
+      F.full.setSize(W0, H0);
+      F.bright.uniforms.px.value.set(1 / W0, 1 / H0);
+      F.aa.uniforms.px.value.set(1 / W0, 1 / H0);
+    }
+    const run = (m, target) => {
+      quad.material = m;
+      renderer.setRenderTarget(target);
+      renderer.render(pscene, pcam);
+    };
+    const sunP = new T.Vector3();
     return {
       mat,
+      // on: שלבי הזוהר וההחלקה (רק במראה החלק)
+      setFx(on) {
+        fx = on && G.SMOOTH ? 1 : 0;
+        if (fx && !F) F = makeFx();
+        sizeFx();
+      },
       setSize(w, h) {
         rt.setSize(w, h);
         mat.uniforms.res.value.set(w, h);
+        W0 = w;
+        H0 = h;
+        sizeFx();
       },
       render() {
+        const U = mat.uniforms;
+        U.fxOn.value = fx;
+        if (!fx) quad.material = mat;
         mat.uniforms.cnear.value = camera.near;
         mat.uniforms.cfar.value = camera.far;
         mat.uniforms.persp.value = camera.isPerspectiveCamera ? 1 : 0;
         renderer.setRenderTarget(rt);
         renderer.render(scene, camera);
-        renderer.setRenderTarget(null);
-        renderer.render(pscene, pcam);
+        if (!fx) {
+          renderer.setRenderTarget(null);
+          renderer.render(pscene, pcam);
+          return;
+        }
+        F.bright.uniforms.th.value = 0.82 - 0.3 * U.night.value;
+        run(F.bright, F.a);
+        // קרני שמש: רק כשהשמש לפנינו, ובעיקר כשהיא נמוכה
+        let k = 0;
+        if (camera === camP && sunSprite.visible) {
+          sunP.copy(sunDir).multiplyScalar(500).add(camP.position).project(camP);
+          if (sunP.z < 1 && Math.abs(sunP.x) < 1.7 && Math.abs(sunP.y) < 1.7) k = (0.16 + 0.5 * Math.pow(1 - G.clamp(sunDir.y, 0, 1), 2)) * (1 - G.clamp((Math.max(Math.abs(sunP.x), Math.abs(sunP.y)) - 1) / 0.7, 0, 1));
+        }
+        if (k > 0.01) {
+          F.rays.uniforms.t.value = F.a.texture;
+          F.rays.uniforms.s.value.set(sunP.x * 0.5 + 0.5, sunP.y * 0.5 + 0.5);
+          run(F.rays, F.r);
+        }
+        U.rayC.value.copy(sun.color).multiplyScalar(k);
+        for (const s of [1, 2.6]) {
+          F.blur.uniforms.t.value = F.a.texture;
+          F.blur.uniforms.o.value.set((s * 4) / W0, 0);
+          run(F.blur, F.b);
+          F.blur.uniforms.t.value = F.b.texture;
+          F.blur.uniforms.o.value.set(0, (s * 4) / H0);
+          run(F.blur, F.a);
+        }
+        U.tBloom.value = F.a.texture;
+        U.tRays.value = F.r.texture;
+        run(mat, F.full);
+        run(F.aa, null);
       },
     };
   })();
+  // ---------- מראות הקטנוע (גוף ראשון): צילום אמיתי לאחור, בתמונה אחת מכל שתיים ----------
+  const camM = new T.PerspectiveCamera(36, 2, 0.3, 260);
+  let mirRT = null, frameNo = 0;
+  function renderMirrors() {
+    const u = drv && drv.m.mirrors;
+    if (!u) return;
+    const on = Q.mirrors && isFirst() && mode === 'play';
+    u.on.value = on && mirRT ? 1 : 0;
+    if (!on || (mirRT && frameNo % 2)) return;
+    if (!mirRT) mirRT = new T.WebGLRenderTarget(512, 256, { minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+    const fx = Math.sin(drv.h), fz = Math.cos(drv.h), g = drv.m.group, au = renderer.shadowMap.needsUpdate;
+    camM.position.set(drv.x - fx * 0.5, 1.5, drv.z - fz * 0.5);
+    camM.lookAt(drv.x - fx * 20, 1.0, drv.z - fz * 20);
+    // הכלי עצמו לא מופיע במראה, והצללים מהתמונה הקודמת מספיקים
+    g.visible = false;
+    renderer.shadowMap.needsUpdate = false;
+    renderer.setRenderTarget(mirRT);
+    renderer.render(scene, camM);
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.needsUpdate = au;
+    g.visible = true;
+    u.map.value = mirRT.texture;
+    u.on.value = 1;
+  }
+  // ---------- רמת איכות ----------
+  let Q = G.PERF_LEVELS[0];
+  const perf = G.makePerf((q) => {
+    Q = q;
+    if (post) post.setFx(q.fx && !isTouch);
+    if (W.setQuality) W.setQuality(q);
+    if (CROWD) CROWD.setScale(q.crowd);
+    resize();
+  }, 0);
+  const fpsBox = document.createElement('div');
+  fpsBox.id = 'fps';
+  document.body.appendChild(fpsBox);
+  let fpsN = 0, fpsT = 0, fpsMax = 0;
+  function showFps(ms) {
+    fpsN++;
+    fpsT += ms;
+    fpsMax = Math.max(fpsMax, ms);
+    if (fpsT < 500) return;
+    if (S.settings.fps) fpsBox.textContent = Math.round((fpsN * 1000) / fpsT) + ' FPS · הכי איטית ' + Math.round(fpsMax) + 'ms · איכות ' + Q.name + ' · ' + canvas.width + '×' + canvas.height;
+    fpsBox.style.display = S.settings.fps ? 'block' : 'none';
+    fpsN = fpsT = fpsMax = 0;
+  }
   function renderFrame() {
+    frameNo++;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = frameNo % Q.shadowEvery === 0 || frameNo < 5;
+    if (S.settings.shadows) renderMirrors();
     if (post && S.settings.shadows) post.render();
     else renderer.render(scene, camera);
   }
@@ -183,7 +323,7 @@
     const w = window.innerWidth, h = window.innerHeight;
     lastPixMode = isThird();
     // מראה חלק: רזולוציה מלאה (עד 1080 שורות); פיקסלים: תמונה קטנה שמוגדלת
-    const pix = G.SMOOTH ? G.clamp(h / 1080, 1, 2) : G.clamp(h / (lastPixMode ? 620 : 440), 1, 3);
+    const pix = G.SMOOTH ? G.clamp(h / 1080, 1, 2) / Q.scale : G.clamp(h / (lastPixMode ? 620 : 440), 1, 3);
     const rw = Math.ceil(w / pix), rh = Math.ceil(h / pix);
     renderer.setSize(rw, rh, false);
     if (post) post.setSize(rw, rh);
@@ -2111,6 +2251,8 @@
     $('p-realchar').textContent = 'דמויות: ' + (S.settings.realChar !== false ? 'מציאותיות' : 'קלאסיות');
     $('p-voice').textContent = 'קולות דמויות: ' + (S.settings.voice !== false ? 'פועלים' : 'כבויים');
     $('p-vibrate').textContent = 'רטט: ' + (S.settings.vibrate !== false ? 'פועל' : 'כבוי');
+    $('p-quality').textContent = 'איכות: ' + { auto: 'אוטומטית', high: 'גבוהה', mid: 'בינונית', low: 'חסכונית' }[S.settings.quality || 'auto'];
+    $('p-fps').textContent = 'מד FPS: ' + (S.settings.fps ? 'מוצג' : 'מוסתר');
     show($('p-vibrate'), isTouch && !!navigator.vibrate);
     if (G.voice) {
       G.voice.enabled = S.settings.voice !== false && S.settings.sound;
@@ -2187,6 +2329,16 @@
   $('p-sound').addEventListener('click', () => {
     S.settings.sound = !S.settings.sound;
     A.setEnabled(S.settings.sound);
+    refreshSettingsLabels();
+    save();
+  });
+  $('p-quality').addEventListener('click', () => {
+    S.settings.quality = { auto: 'high', high: 'mid', mid: 'low', low: 'auto' }[S.settings.quality || 'auto'];
+    refreshSettingsLabels();
+    save();
+  });
+  $('p-fps').addEventListener('click', () => {
+    S.settings.fps = !S.settings.fps;
     refreshSettingsLabels();
     save();
   });
@@ -3753,9 +3905,15 @@
 
   // ================= לולאה =================
   let last = performance.now(), clock = 0, mmT = 0, windT = 0;
+  let qMode = null;
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const raw = now - last;
+    // ההגדרה יכולה להשתנות מהתפריט או מטעינת שמירה
+    if ((S.settings.quality || 'auto') !== qMode) perf.setMode((qMode = S.settings.quality || 'auto'));
+    perf.frame(raw, mode === 'play' && !document.hidden);
+    showFps(raw);
+    const dt = Math.min(0.05, raw / 1000);
     last = now;
     tick(dt);
   }
@@ -3851,7 +4009,7 @@
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
       get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CROWD, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
-      player, van, npcById, keys, EXITS, gps, post, FX, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
+      player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 
   try {
