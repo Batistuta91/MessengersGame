@@ -1565,7 +1565,9 @@
     for (const n of npcs) {
       if (n.hidden) continue;
       const d = dist(player, n);
-      if (d < 2.5 && d < best) {
+      // פעולת משימה בהישג יד קודמת לסתם שיחה: המתנות של שניידר עומדות צמוד לר׳ מנחם, והוא ״גנב״ את הכפתור
+      const lead = cur && cur.kind === 'quest' && [null, 'hint', 'ok', 'wait'].includes(n.iconKind) ? 1 : 0;
+      if (d < 2.5 && d + lead < best) {
         best = d;
         cur = { kind: 'npc', ref: n, label: 'לדבר עם ' + n.def.name, x: n.x, z: n.z };
       }
