@@ -297,15 +297,17 @@
         if (warms) return false; // אחד לכל תמונה
         warms++;
         st[k] = 1;
-        const L = (renderer.warming = []);
+        const L = (renderer.warming = []), b0 = renderer.buildSpent;
         run(m, target);
         renderer.warming = null;
+        // לא על חשבון התקציב של מה שנכנס עכשיו לתמונה
+        renderer.buildSpent = b0;
         if (!L.length) st[k] = 2;
         else Promise.all(L).then(() => { st[k] = 2; }, () => { st[k] = 2; });
       }
       return st[k] === 2;
     };
-    const fxPass = () => [[F.bright, F.a], [F.blur, F.b], [F.aa, null]], aoPass = () => [[F.aoP, F.ao], [F.aoB, F.ao2]];
+    const fxPass = () => (F.blur.uniforms.t.value = F.a.texture, [[F.bright, F.a], [F.blur, F.b], [F.aa, null]]), aoPass = () => [[F.aoP, F.ao], [F.aoB, F.ao2]];
     const need = (c) => [[pick(c), c.fx ? F.full : null]].concat(c.fx ? fxPass() : [], c.ao ? aoPass() : []);
     const ready = (c) => need(c).every((q) => warm(q[0], q[1]));
     const conf = (q, p, wet) => { const f = q.fx && !isTouch && G.SMOOTH ? 1 : 0; return { p, fx: f, ao: f && q.ao ? 1 : 0, wet: !!(wet && f && p), full: q.scale > 0.8 }; };
@@ -360,6 +362,10 @@
       render() {
         const U = mat.uniforms;
         const wetV = Q.wet && G.STREET ? G.STREET.U.uWet.value : 0, want = conf(Q, !!camera.isPerspectiveCamera, wetV > 0.02);
+        if (want.fx && !F) {
+          F = makeFx();
+          sizeFx();
+        }
         if (!cur || !renderer.isGPU || (keyOf(want) !== curK && ready(want))) setCur(want);
         const fx = cur.fx, aoOn = cur.ao;
         U.fxOn.value = fx;
@@ -487,8 +493,6 @@
     fpsBox.style.display = S.settings.fps ? 'block' : 'none';
     fpsN = fpsT = fpsMax = 0;
   }
-  let jumpC = null, jumpN = 0;
-  const jumpP = new T.Vector3();
   function renderFrame() {
     if (!renderer.ready) return;
     // תמונה חדשה: המנוע מעדכן אורות וצללים פעם אחת בכל תמונה
@@ -496,13 +500,6 @@
     frameNo++;
     sortN = frameNo;
     if (frameNo % Q.shadowEvery === 0 || frameNo < 5) sun.shadow.needsUpdate = true;
-    // קפיצה של המצלמה (תחילת משחק, מעבר מקום): הכול מופיע מיד. בתנועה רגילה עצמים חדשים נוצרים בתקציב קטן
-    const cp = camera.position;
-    if (camera !== jumpC || cp.distanceToSquared(jumpP) > 900) jumpN = 3;
-    jumpC = camera;
-    jumpP.copy(cp);
-    renderer.makeLimit = jumpN-- > 0 || mode === 'title' ? Infinity : 6;
-    renderer.makeSpent = 0;
     if (post && S.settings.shadows && frameNo > 2) post.prepare(renderer.buildLimit < 1e9 && (mode === 'title' ? frameNo % 4 === 0 : renderer.isGPU && frameNo % 20 === 0));
     G.updateScene(scene);
     if (S.settings.shadows) renderMirrors();

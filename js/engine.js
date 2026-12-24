@@ -81,15 +81,6 @@
     // כשנטענת דמות חדשה. js/game.js מאפס את buildSpent בכל פריים וקובע את buildLimit.
     r.buildSpent = 0;
     r.buildLimit = Infinity;
-    // אותו דבר ליצירת עצמי ציור (אריח או דמות שנכנסו לתמונה): makeSpent מתאפס בכל פריים, makeLimit נקבע ב־js/game.js
-    r.makeSpent = 0;
-    r.makeLimit = Infinity;
-    let madeAt = 0;
-    const O = r._objects, create = O.createRenderObject;
-    O.createRenderObject = function (...a) {
-      madeAt = performance.now();
-      return create.apply(this, a);
-    };
     const draw = r._renderObjectDirect, keys = [], keysO = [];
     const isNew = (o, m, ln, pass) => {
       const src = r._currentSourceMaterial, k = src ? keysO : keys;
@@ -101,14 +92,44 @@
       return r._objects.getChainMap(pass).get(k) === undefined;
     };
     const slow = function (o, m, s, c, ln, gr, cc, pass) {
-      if ((r.buildSpent > r.buildLimit || r.makeSpent > r.makeLimit) && !m.syncPipe && !m.isShadowPassMaterial && !m.isNodeMaterial && isNew(o, m, ln, pass)) return;
-      madeAt = 0;
-      const b0 = r.buildSpent;
+      if (r.buildSpent > r.buildLimit && !m.syncPipe && !m.isShadowPassMaterial && !m.isNodeMaterial && isNew(o, m, ln, pass)) return;
       draw.call(r, o, m, s, c, ln, gr, cc, pass);
-      if (madeAt) r.makeSpent += performance.now() - madeAt - (r.buildSpent - b0);
     };
     if (r._handleObjectFunction === draw) r._handleObjectFunction = slow;
     r._renderObjectDirect = slow;
+  }
+  // המנוע בודק לכל עצם, בכל ציור, כארבעים שדות של החומר. חומר משותף למאות עצמים, אז בודקים אותו פעם אחת בתמונה,
+  // ולכל עצם רק משווים מספר גרסה. (חומר הצל מוחלף מעצם לעצם — נשאר בבדיקה המלאה)
+  const FIELDS = ['transparent', 'blending', 'premultipliedAlpha', 'blendSrc', 'blendDst', 'blendEquation', 'blendSrcAlpha', 'blendDstAlpha', 'blendEquationAlpha', 'colorWrite', 'depthWrite', 'depthTest', 'depthFunc', 'stencilWrite', 'stencilFunc', 'stencilFail', 'stencilZFail', 'stencilZPass', 'stencilFuncMask', 'stencilWriteMask', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'alphaToCoverage', 'wireframe'];
+  function stateOnce(r) {
+    const b = r.backend, full = b.needsRenderUpdate, marks = new WeakMap(), seen = new WeakMap();
+    if (!full) return;
+    b.needsRenderUpdate = function (ro) {
+      const m = ro.material;
+      if (m.isShadowPassMaterial || m.isNodeMaterial) return full.call(this, ro);
+      const f = r._nodes.nodeFrame.frameId;
+      let k = marks.get(m);
+      if (!k) marks.set(m, (k = { f: -1, n: 0, v: FIELDS.map(() => undefined) }));
+      if (k.f !== f || k.ver !== m.version) {
+        k.f = f;
+        let ch = k.ver !== m.version;
+        k.ver = m.version;
+        for (let i = 0; i < FIELDS.length; i++) if (k.v[i] !== m[FIELDS[i]]) {
+          k.v[i] = m[FIELDS[i]];
+          ch = true;
+        }
+        if (ch) k.n++;
+      }
+      let q = seen.get(ro);
+      if (q && q.m === m && q.n === k.n && q.s === m.side && q.g === ro.geometryVersion && q.c === ro.clippingContextCacheKey) return false;
+      if (!q) seen.set(ro, (q = {}));
+      q.m = m;
+      q.n = k.n;
+      q.s = m.side;
+      q.g = ro.geometryVersion;
+      q.c = ro.clippingContextCacheKey;
+      return full.call(this, ro);
+    };
   }
   // קבוצה שלמה (אריח עיר) מחוץ לשדה הראייה נפסלת בבדיקה אחת. userData.cull: כדור שמקיף את הכול (js/city.js, cullGroup)
   function groupCull(r) {
@@ -175,6 +196,7 @@
       if (r.isGPU) background(r);
       shareCameras(r);
       groupCull(r);
+      if (r.isGPU) stateOnce(r);
       const lost = r.onDeviceLost;
       r.onDeviceLost = function (i) {
         lost.call(r, i);
