@@ -157,10 +157,11 @@
     }
     mixer.stopAllAction();
   }
+  const dataV = (name, ver) => (window.DATA_V && window.DATA_V[name]) || ver;
   let animsP = null;
   const anims = (ver) =>
     animsP ||
-    (animsP = loadScript('data/shaliach.js?v=' + ver)
+    (animsP = loadScript('data/shaliach.js?v=' + dataV('shaliach', ver))
       .then(() => b64(window.SHALIACH_ANIMS))
       .then((buf) => { window.SHALIACH_ANIMS = null; return parse(buf); })
       .then(bake)
@@ -1225,7 +1226,7 @@
   };
   // דמות ברחוב: key = moshe | haredi | suit | worker | dati | striped | secular1 | secular2 (קובץ data/npc_<key>.js)
   G.loadNPCChar = function (ver, key, opts, onReady, onFail) {
-    Promise.all([anims(ver), models[key] ? 0 : loadScript('data/npc_' + key + '.js?v=' + ver)])
+    Promise.all([anims(ver), models[key] ? 0 : loadScript('data/npc_' + key + '.js?v=' + dataV('npc_' + key, ver))])
       .then(() => model(key, () => window.NPC_GLB[key]))
       .then((m) => {
         if (window.NPC_GLB) window.NPC_GLB[key] = null;

@@ -2646,6 +2646,7 @@
       $('btn-play').textContent = bootPct ? 'טוען… ' + bootPct + '%' : 'טוען…';
       return setTimeout(bootReady, 120);
     }
+    renderer.buildLimit = 7; // אלפיות שנייה לפריים (js/engine.js)
     $('btn-play').disabled = false;
     $('btn-play').textContent = saved ? 'המשך מהשמירה' : 'שחקו';
   };
@@ -4187,6 +4188,7 @@
   player.p.look3 = { x: 0, y: 1.7, z: 0 };
   function tick(dt) {
     clock += dt;
+    renderer.buildSpent = 0;
     if (mode === 'play') updatePlay(dt, clock);
     if ((rescueT += dt) > 1) {
       rescueT = 0;

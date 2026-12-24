@@ -67,8 +67,34 @@
     D._createNodeBuilder = function (...a) {
       const b = mk.apply(this, a);
       if (b.camera && b.camera.isOrthographicCamera) b.camera = persp;
+      const build = b.build;
+      b.build = function (...q) {
+        const t = performance.now(), v = build.apply(this, q);
+        r.buildSpent += performance.now() - t;
+        return v;
+      };
       return b;
     };
+    // תוך כדי משחק בונים שיידרים רק בתקציב קטן לכל פריים; מה שלא נכנס מחכה לפריים הבא, במקום קפיצה של חצי שנייה
+    // כשנטענת דמות חדשה. js/game.js מאפס את buildSpent בכל פריים וקובע את buildLimit.
+    r.buildSpent = 0;
+    r.buildLimit = Infinity;
+    const draw = r._renderObjectDirect, keys = [], keysO = [];
+    const isNew = (o, m, ln, pass) => {
+      const src = r._currentSourceMaterial, k = src ? keysO : keys;
+      k[0] = o;
+      k[1] = m;
+      k[2] = r._currentRenderContext;
+      k[3] = ln;
+      if (src) k[4] = src;
+      return r._objects.getChainMap(pass).get(k) === undefined;
+    };
+    const slow = function (o, m, s, c, ln, gr, cc, pass) {
+      if (r.buildSpent > r.buildLimit && !m.syncPipe && !m.isShadowPassMaterial && !m.isNodeMaterial && isNew(o, m, ln, pass)) return;
+      draw.call(r, o, m, s, c, ln, gr, cc, pass);
+    };
+    if (r._handleObjectFunction === draw) r._handleObjectFunction = slow;
+    r._renderObjectDirect = slow;
   }
   G.makeRenderer = function (canvas) {
     const r = new T.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: /[?&]gl=1/.test(location.search) });
