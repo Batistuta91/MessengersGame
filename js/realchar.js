@@ -1,311 +1,89 @@
-// דמות השליח המציאותית: מודל MakeHuman (CC0) עם אנימציות Quaternius (CC0)
-// הקבצים ארוזים ב-data/shaliach.js ונטענים רק כשהאפשרות פעילה. הכובע החב״די והציציות נבנים כאן.
+// דמויות מציאותיות: מודלים של MakeHuman (CC0) עם אנימציות Quaternius (CC0), ארוזים ב-data/ ונטענים רק כשצריך.
+// הקליפים ״נאפים״ פעם אחת לסיבובי עצמות משותפים לכולם; כל דמות רק מערבבת אותם ומוסיפה תנועה מחושבת:
+// עמידה טבעית, נשימה, מבט, מצמוץ, תנועת לסת, ידיים על כידון ורגליים על דוושות. בלי עצמות של three בזמן ריצה.
 (function () {
   'use strict';
   const G = window.G, T = THREE;
 
-  const b64 = (s) => {
-    const bin = atob(s), u = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    return u.buffer;
+  // ================= קוורטרניונים וקטורים על מערכים (בלי הקצאות זיכרון) =================
+  const qmul = (o, i, a, j, b, k) => {
+    const ax = a[j], ay = a[j + 1], az = a[j + 2], aw = a[j + 3], bx = b[k], by = b[k + 1], bz = b[k + 2], bw = b[k + 3];
+    o[i] = aw * bx + ax * bw + ay * bz - az * by;
+    o[i + 1] = aw * by - ax * bz + ay * bw + az * bx;
+    o[i + 2] = aw * bz + ax * by - ay * bx + az * bw;
+    o[i + 3] = aw * bw - ax * bx - ay * by - az * bz;
   };
+  // o = pos + סיבוב q[j] של הווקטור v[k]
+  const vrot = (o, i, q, j, v, k, p, m) => {
+    const x = v[k], y = v[k + 1], z = v[k + 2], qx = q[j], qy = q[j + 1], qz = q[j + 2], qw = q[j + 3];
+    const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
+    const rx = x + qw * tx + qy * tz - qz * ty, ry = y + qw * ty + qz * tx - qx * tz, rz = z + qw * tz + qx * ty - qy * tx;
+    o[i] = rx + (p ? p[m] : 0);
+    o[i + 1] = ry + (p ? p[m + 1] : 0);
+    o[i + 2] = rz + (p ? p[m + 2] : 0);
+  };
+  const qnorm = (o, i) => {
+    const l = 1 / (Math.sqrt(o[i] * o[i] + o[i + 1] * o[i + 1] + o[i + 2] * o[i + 2] + o[i + 3] * o[i + 3]) || 1);
+    o[i] *= l; o[i + 1] *= l; o[i + 2] *= l; o[i + 3] *= l;
+  };
+  // ערבוב קצר (nlerp) של b לתוך o במשקל w
+  const qmix = (o, i, b, k, w) => {
+    const s = o[i] * b[k] + o[i + 1] * b[k + 1] + o[i + 2] * b[k + 2] + o[i + 3] * b[k + 3] < 0 ? -w : w, v = 1 - w;
+    o[i] = o[i] * v + b[k] * s;
+    o[i + 1] = o[i + 1] * v + b[k + 1] * s;
+    o[i + 2] = o[i + 2] * v + b[k + 2] * s;
+    o[i + 3] = o[i + 3] * v + b[k + 3] * s;
+    qnorm(o, i);
+  };
+  // סיבוב קטן סביב צירי הדמות (x שמאלה, y למעלה, z קדימה), מוכפל משמאל
+  const E4 = new Float32Array(4), E5 = new Float32Array(4);
+  const qeuler = (x, y, z) => {
+    const a = Math.sin(x / 2), b = Math.cos(x / 2), c = Math.sin(y / 2), d = Math.cos(y / 2), e = Math.sin(z / 2), f = Math.cos(z / 2);
+    E4[0] = a * d * f + b * c * e; E4[1] = b * c * f - a * d * e; E4[2] = b * d * e + a * c * f; E4[3] = b * d * f - a * c * e;
+    return E4;
+  };
+  const turnL = (o, i, x, y, z) => { qeuler(x, y, z); E5.set(E4); qmul(o, i, E5, 0, o, i); };
+  // סיבוב קצר ביותר מכיוון a לכיוון b (וקטורי יחידה), מוכפל משמאל ל-o
+  const arcL = (o, i, ax, ay, az, bx, by, bz) => {
+    let w = 1 + ax * bx + ay * by + az * bz;
+    if (w < 1e-4) w = 1e-4;
+    E5[0] = ay * bz - az * by; E5[1] = az * bx - ax * bz; E5[2] = ax * by - ay * bx; E5[3] = w;
+    qnorm(E5, 0);
+    qmul(o, i, E5, 0, o, i);
+  };
+  // בסיס מכיוון ראשי d וכיוון עזר p -> קוורטרניון
+  const basisQ = (o, i, dx, dy, dz, px, py, pz) => {
+    let l = 1 / Math.hypot(dx, dy, dz); dx *= l; dy *= l; dz *= l;
+    const k = px * dx + py * dy + pz * dz; px -= k * dx; py -= k * dy; pz -= k * dz;
+    l = 1 / (Math.hypot(px, py, pz) || 1); px *= l; py *= l; pz *= l;
+    const sx = py * dz - pz * dy, sy = pz * dx - px * dz, sz = px * dy - py * dx; // side = p × d
+    // עמודות: side, p, d
+    const tr = sx + py + dz;
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; o[i + 3] = s / 4; o[i] = (pz - dy) / s; o[i + 1] = (dx - sz) / s; o[i + 2] = (sy - px) / s; }
+    else if (sx > py && sx > dz) { const s = Math.sqrt(1 + sx - py - dz) * 2; o[i + 3] = (pz - dy) / s; o[i] = s / 4; o[i + 1] = (px + sy) / s; o[i + 2] = (dx + sz) / s; }
+    else if (py > dz) { const s = Math.sqrt(1 + py - sx - dz) * 2; o[i + 3] = (dx - sz) / s; o[i] = (px + sy) / s; o[i + 1] = s / 4; o[i + 2] = (dy + pz) / s; }
+    else { const s = Math.sqrt(1 + dz - sx - py) * 2; o[i + 3] = (sy - px) / s; o[i] = (dx + sz) / s; o[i + 1] = (dy + pz) / s; o[i + 2] = s / 4; }
+  };
+  const conj = (o, i) => { o[i] = -o[i]; o[i + 1] = -o[i + 1]; o[i + 2] = -o[i + 2]; };
+  const ease = (r, dt) => 1 - Math.exp(-r * dt);
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+  // ================= טעינה =================
+  // נותנים לדפדפן לצייר בין שלב לשלב — כך סיום טעינה של דמות לא תוקע את המשחק
+  const pause = () => new Promise((r) => setTimeout(r, 0));
+  // עוצרים רק אם כבר עבדנו יותר מכמה אלפיות שנייה ברצף
+  let sliceT = 0;
+  const breathe = async (force) => { if (force || performance.now() - sliceT > 6) { await pause(); sliceT = performance.now(); } };
+  async function b64(s) {
+    const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0, u = new Uint8Array((s.length / 4) * 3 - pad), N = 262144;
+    for (let i = 0, o = 0; i < s.length; i += N) {
+      const bin = atob(s.substr(i, N));
+      for (let k = 0; k < bin.length; k++) u[o++] = bin.charCodeAt(k);
+      await breathe();
+    }
+    return u.buffer;
+  }
   const parse = (buf) => new Promise((res, rej) => new T.GLTFLoader().parse(buf, '', res, rej));
-
-  // העברת אנימציה בין שלדים בעלי שמות עצמות זהים אך תנוחת מנוחה שונה:
-  // קודם מיישרים כל איבר של היעד לכיוון האיבר המקביל במקור, ואז מעבירים את השינוי בסיבוב (יחסית לשורש)
-  function makeRetarget(srcRoot, dstRoot, bones) {
-    srcRoot.updateMatrixWorld(true);
-    dstRoot.updateMatrixWorld(true);
-    const src = {};
-    srcRoot.traverse((o) => (src[o.name.toLowerCase()] = o));
-    const wp = (o) => o.getWorldPosition(new T.Vector3());
-    for (const d of bones) {
-      const s = src[d.name.toLowerCase()];
-      // רק גפיים (תנוחת A שונה בין השלדים); עמוד השדרה, הצוואר והראש נשארים ביציבה הטבעית של הדמות
-      if (!s || /^(root|pelvis|spine_0\d|neck_01|head)$/i.test(d.name)) continue;
-      const dc =d.children.find((c) => c.isBone && src[c.name.toLowerCase()]);
-      if (!dc) continue;
-      const sDir = wp(src[dc.name.toLowerCase()]).sub(wp(s)).normalize(), dDir = wp(dc).sub(wp(d)).normalize();
-      const w = d.getWorldQuaternion(new T.Quaternion()).premultiply(new T.Quaternion().setFromUnitVectors(dDir, sDir));
-      d.quaternion.copy(d.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(w));
-      d.updateMatrixWorld(true);
-    }
-    const pairs = [];
-    for (const d of bones) {
-      const s = src[d.name.toLowerCase()];
-      if (!s || /^root$/i.test(d.name)) continue;
-      pairs.push({ s, d, sRest: s.getWorldQuaternion(new T.Quaternion()), dRest: d.getWorldQuaternion(new T.Quaternion()) });
-    }
-    const sp = src.pelvis, dp = bones.find((b) => b.name === 'pelvis');
-    const sPos0 = wp(sp), dPos0 = wp(dp), k = dPos0.y / Math.max(0.01, sPos0.y);
-    const a = new T.Quaternion(), b = new T.Quaternion(), rootQ = new T.Quaternion(), v = new T.Vector3();
-    return function () {
-      srcRoot.updateMatrixWorld(true);
-      // מעדכן גם את ההורים: כל החישוב על מיקום עדכני, גם כשהדמות זזה או מסתובבת
-      dstRoot.updateWorldMatrix(true, true);
-      dstRoot.getWorldQuaternion(rootQ);
-      // אגן: גם תזוזה (ישיבה, קפיצה) — מוקטנת לפי יחס הגבהים
-      v.copy(wp(sp)).sub(sPos0).multiplyScalar(k).add(dPos0);
-      dstRoot.localToWorld(v);
-      dp.position.copy(dp.parent.worldToLocal(v));
-      for (const p of pairs) {
-        p.s.getWorldQuaternion(a).multiply(b.copy(p.sRest).invert()).multiply(p.dRest).premultiply(rootQ);
-        p.d.parent.getWorldQuaternion(b).invert();
-        p.d.quaternion.copy(b.multiply(a));
-        p.d.updateMatrixWorld(true);
-      }
-    };
-  }
-
-  // נקודות הרשת אחרי עיוות השלד (כדי למדוד את הראש במצבו האמיתי)
-  function skinnedPoints(mesh, minBindY) {
-    mesh.skeleton.update();
-    const pos = mesh.geometry.attributes.position, v = new T.Vector3(), out = [];
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      if (v.y < minBindY) continue;
-      mesh.boneTransform(i, v);
-      v.applyMatrix4(mesh.matrixWorld);
-      out.push(v.clone());
-    }
-    return out;
-  }
-  function attachAt(bone, obj, worldPos, root) {
-    obj.position.copy(worldPos);
-    root.add(obj);
-    obj.updateMatrixWorld(true);
-    bone.attach(obj);
-  }
-
-  // כובע חב״די: לבד שחור, כתר עם שקע לאורך וצביטות מעוגלות, שוליים רחבים וסרט — לפי מידות הראש
-  function headRing(body, hair) {
-    if (!body.geometry.boundingBox) body.geometry.computeBoundingBox();
-    const pts = skinnedPoints(body, body.geometry.boundingBox.max.y - 0.17);
-    if (hair) {
-      if (!hair.geometry.boundingBox) hair.geometry.computeBoundingBox();
-      pts.push(...skinnedPoints(hair, -1e9));
-    }
-    let top = -1e9;
-    for (const p of pts) if (p.y > top) top = p.y;
-    const ring = new T.Box3();
-    for (const p of pts) if (p.y > top - 0.085 && p.y < top - 0.055) ring.expandByPoint(p);
-    return { top, ring, cx: (ring.min.x + ring.max.x) / 2, cz: (ring.min.z + ring.max.z) / 2 };
-  }
-  // כובע: chabad — כתר גבוה עם שקע וצביטות, שוליים רחבים; homburg — כתר נמוך ומעוגל, שוליים צרים ומקופלים (חרדי אחר)
-  function addHat(root, head, body, hair, style) {
-    const { top, ring, cx, cz } = headRing(body, hair);
-    const hb = style === 'homburg';
-    const rB = (ring.max.x - ring.min.x) / 2 + 0.006, zS = ((ring.max.z - ring.min.z) / 2 + 0.006) / rB, rT = rB * (hb ? 0.95 : 0.88), CH = hb ? 0.105 : 0.125;
-    const DENT = hb ? 0.012 : 0.024, PINCH = hb ? 0 : 0.09, BR = hb ? 0.048 : 0.071;
-    const felt = new T.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.82 }), band = new T.MeshStandardMaterial({ color: 0x050505, roughness: 0.35 });
-    const hat = new T.Group();
-    const crown = new T.CylinderGeometry(rT, rB, CH, 40, 8);
-    const pos = crown.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      if (y > CH / 2 - 0.0001) {
-        const u = Math.min(1, Math.abs(x) / rT);
-        pos.setY(i, y - DENT * (1 - u * u) * (1 - Math.max(0, -z / rT) * 0.5));
-      } else if (y > 0) {
-        const kk = y / (CH / 2), front = Math.max(0, z / rB);
-        pos.setX(i, x * (1 - front * front * kk * kk * kk * PINCH));
-      }
-    }
-    crown.computeVertexNormals();
-    const cm = new T.Mesh(crown, felt);
-    cm.scale.z = zS;
-    cm.position.y = CH / 2;
-    const prof = (hb ? [[rB - 0.003, 0.003], [rB + 0.015, 0], [rB + 0.032, 0.006], [rB + 0.044, 0.018], [rB + BR, 0.03]] : [[rB - 0.003, 0.003], [rB + 0.02, 0], [rB + 0.05, 0.002], [rB + 0.064, 0.008], [rB + 0.07, 0.015], [rB + BR, 0.019]]).map(([a, b]) => new T.Vector2(a, b));
-    const bm = felt.clone();
-    bm.side = T.DoubleSide;
-    const brim = new T.Mesh(new T.LatheGeometry(prof, 48), bm);
-    brim.scale.z = zS * 0.97;
-    const rib = new T.Mesh(new T.CylinderGeometry(rB + 0.0012, rB + 0.0016, 0.03, 40, 1, true), band);
-    rib.scale.z = zS;
-    rib.position.y = 0.017;
-    hat.add(cm, brim, rib);
-    hat.traverse((o) => o.isMesh && (o.castShadow = true));
-    hat.rotation.x = 0.035;
-    attachAt(head, hat, new T.Vector3(cx, top - 0.072, cz), root);
-  }
-
-  // כיפה סרוגה: כיפת כדור שטוחה על החלק האחורי-עליון של הראש, עם פס בהיר בשוליים
-  // מטפחת (טיכל): מכסה את כל השיער, קשורה מאחור בעורף, האוזניים והצוואר גלויים
-  function addTichel(root, head, body, hair, color) {
-    const { top, ring, cx, cz } = headRing(body, hair);
-    const R = (ring.max.x - ring.min.x) / 2 + 0.014, cloth = new T.MeshStandardMaterial({ color, roughness: 0.92, side: T.DoubleSide });
-    const g = new T.Group();
-    const shell = new T.Mesh(new T.SphereGeometry(R, 28, 16, 0, Math.PI * 2, 0, 1.85), cloth);
-    shell.scale.set(1, 1.02, 1.14);
-    shell.rotation.x = -0.62;
-    g.add(shell);
-    const knot = new T.Mesh(new T.SphereGeometry(0.026, 12, 8), cloth);
-    knot.position.set(0, -0.085, -R * 1.12);
-    g.add(knot);
-    for (const s of [-1, 1]) {
-      const tail = new T.Mesh(new T.BoxGeometry(0.035, 0.13, 0.006), cloth);
-      tail.position.set(s * 0.014, -0.15, -R * 1.14);
-      tail.rotation.z = s * 0.14;
-      g.add(tail);
-    }
-    g.traverse((o) => o.isMesh && (o.castShadow = true));
-    attachAt(head, g, new T.Vector3(cx, top - R + 0.012, cz - 0.012), root);
-  }
-
-  function addKippah(root, head, body, hair, color, plain, size, dy) {
-    const { top, cx, cz } = headRing(body, hair);
-    const k = new T.Group();
-    if (size) k.scale.setScalar(size);
-    const cap = new T.Mesh(new T.SphereGeometry(0.068, 20, 6, 0, Math.PI * 2, 0, 0.62), new T.MeshStandardMaterial({ color, roughness: 0.95 }));
-    cap.scale.y = 0.55;
-    k.add(cap);
-    if (!plain) {
-      const rim = new T.Mesh(new T.TorusGeometry(0.039, 0.0045, 4, 24), new T.MeshStandardMaterial({ color: 0xf0ece0, roughness: 0.95 }));
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = 0.022;
-      k.add(rim);
-    }
-    k.rotation.x = -0.35;
-    attachAt(head, k, new T.Vector3(cx, top - 0.032 + (dy || 0), cz - 0.035), root);
-  }
-
-  // משקפיים: מסגרת מתכת דקה, לפי מיקום הפנים הנמדד בגובה העיניים
-  function addGlasses(root, head, body, hair) {
-    const { top, cx } = headRing(body, hair);
-    const eyeY = top - 0.125;
-    const pts = skinnedPoints(body, body.geometry.boundingBox.max.y - 0.17);
-    let front = -1e9, wide = 0;
-    for (const p of pts) {
-      if (Math.abs(p.y - eyeY) > 0.012) continue;
-      const dx = Math.abs(p.x - cx);
-      if (dx > 0.022 && dx < 0.045 && p.z > front) front = p.z;
-      if (dx > wide) wide = dx;
-    }
-    const metal = new T.MeshStandardMaterial({ color: 0x1a1a1e, roughness: 0.35, metalness: 0.6 });
-    const g = new T.Group(), R = 0.021, X = 0.032, TH = 0.0022;
-    for (const s of [-1, 1]) {
-      const lens = new T.Mesh(new T.TorusGeometry(R, TH, 6, 24), metal);
-      lens.position.x = s * X;
-      lens.scale.y = 0.82;
-      g.add(lens);
-      // זרוע עד האוזן
-      const armL = 0.09;
-      const arm = new T.Mesh(new T.BoxGeometry(TH * 1.4, TH * 1.4, armL), metal);
-      arm.position.set(s * (wide + 0.002), 0.004, -armL / 2);
-      g.add(arm);
-      const hinge = new T.Mesh(new T.BoxGeometry(Math.max(0.004, wide - X - R + 0.002), TH * 1.4, TH * 1.4), metal);
-      hinge.position.set(s * ((wide + X + R) / 2), 0.004, 0);
-      g.add(hinge);
-    }
-    const bridge = new T.Mesh(new T.BoxGeometry(2 * (X - R), TH * 1.4, TH * 1.4), metal);
-    bridge.position.y = 0.005;
-    g.add(bridge);
-    attachAt(head, g, new T.Vector3(cx, eyeY, front + 0.004), root);
-  }
-
-  // ציציות: שתי פינות בכל צד, 8 חוטים לכל פינה, מתחת לשולי הז׳קט.
-  // המיקום נמדד מהבגד עצמו בגובה המותן — צמוד לצדדים גם בדמות רזה וגם בדמות מלאה
-  function addTzitzit(root, pelvis, body, cloth) {
-    const bb = new T.Box3().setFromObject(body), H = bb.max.y - bb.min.y, hipY = bb.min.y + H * 0.5, len = H * 0.24;
-    const src = cloth || body;
-    const band = new T.Box3();
-    // רק נקודות של הגוף והירכיים (לפי עצם השליטה) — בלי השרוולים שתלויים ליד המותן
-    src.skeleton.update();
-    const pos = src.geometry.attributes.position, si = src.geometry.attributes.skinIndex, sw = src.geometry.attributes.skinWeight, bones = src.skeleton.bones, v = new T.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      let bi = si.getX(i), bw = sw.getX(i);
-      if (sw.getY(i) > bw) { bi = si.getY(i); bw = sw.getY(i); }
-      if (sw.getZ(i) > bw) { bi = si.getZ(i); bw = sw.getZ(i); }
-      if (sw.getW(i) > bw) bi = si.getW(i);
-      if (!/^(pelvis|spine_0[12]|thigh_)/.test(bones[bi].name)) continue;
-      v.fromBufferAttribute(pos, i);
-      src.boneTransform(i, v);
-      v.applyMatrix4(src.matrixWorld);
-      if (v.y > hipY - 0.06 && v.y < hipY + 0.04) band.expandByPoint(v);
-    }
-    const cx = (band.min.x + band.max.x) / 2, cz = (band.min.z + band.max.z) / 2;
-    const hx = (band.max.x - band.min.x) / 2 + 0.003, dz = (band.max.z - band.min.z) * 0.22;
-    const mat = new T.MeshStandardMaterial({ color: 0xf6f6f0, roughness: 0.9 });
-    const geo = new T.CylinderGeometry(0.0035, 0.003, len, 4);
-    geo.translate(0, -len / 2, 0);
-    const knotGeo = new T.CylinderGeometry(0.012, 0.012, 0.05, 6);
-    for (const sx of [-1, 1])
-      for (const fz of [1, -1]) {
-        const tassel = new T.Group();
-        for (let k = 0; k < 8; k++) {
-          const s = new T.Mesh(geo, mat);
-          s.position.set((k % 4 - 1.5) * 0.007, 0, (k < 4 ? -1 : 1) * 0.004);
-          s.rotation.z = (k % 4 - 1.5) * 0.03;
-          s.rotation.x = (k < 4 ? -1 : 1) * 0.02;
-          s.scale.y = 0.85 + ((k * 37) % 10) / 60;
-          tassel.add(s);
-        }
-        const knot = new T.Mesh(knotGeo, mat);
-        knot.position.y = -0.02;
-        tassel.add(knot);
-        attachAt(pelvis, tassel, new T.Vector3(cx + sx * hx, hipY, cz + fz * dz), root);
-      }
-  }
-
-  // מדידת הגוף בלי השרוולים: נקודות הבגד ששייכות לעצמות הגוף והירכיים בטווח גובה
-  function bandOf(src, y0, y1, re) {
-    src.skeleton.update();
-    const pos = src.geometry.attributes.position, si = src.geometry.attributes.skinIndex, sw = src.geometry.attributes.skinWeight, bones = src.skeleton.bones, v = new T.Vector3(), band = new T.Box3();
-    for (let i = 0; i < pos.count; i++) {
-      let bi = si.getX(i), bw = sw.getX(i);
-      if (sw.getY(i) > bw) { bi = si.getY(i); bw = sw.getY(i); }
-      if (sw.getZ(i) > bw) { bi = si.getZ(i); bw = sw.getZ(i); }
-      if (sw.getW(i) > bw) bi = si.getW(i);
-      if (!re.test(bones[bi].name)) continue;
-      v.fromBufferAttribute(pos, i);
-      src.boneTransform(i, v);
-      v.applyMatrix4(src.matrixWorld);
-      if (v.y > y0 && v.y < y1) band.expandByPoint(v);
-    }
-    return band;
-  }
-  const accMat = (color, rough) => new T.MeshStandardMaterial({ color, roughness: rough === undefined ? 0.8 : rough });
-  // אביזרים מההגדרה המקורית של הדמות — כדי שכל דמות תישאר מי שהיא
-  function addBackpack(root, bone, src, H, y0, color) {
-    const yc = y0 + H * 0.72, b = bandOf(src, yc - 0.1, yc + 0.1, /^spine_0/);
-    const bag = new T.Mesh(new T.BoxGeometry(0.32, 0.44, 0.16), accMat(color));
-    bag.castShadow = true;
-    attachAt(bone, bag, new T.Vector3((b.min.x + b.max.x) / 2, yc, b.min.z - 0.075), root);
-  }
-  function addApron(root, bone, src, H, y0, color) {
-    const yc = y0 + H * 0.52, b = bandOf(src, yc - 0.06, yc + 0.06, /^(pelvis|spine_0|thigh_)/);
-    const ap = new T.Mesh(new T.BoxGeometry((b.max.x - b.min.x) * 0.9, H * 0.34, 0.012), accMat(color, 0.9));
-    ap.castShadow = true;
-    attachAt(bone, ap, new T.Vector3((b.min.x + b.max.x) / 2, yc + H * 0.02, b.max.z + 0.012), root);
-  }
-  function addCap(root, head, body, hair, color) {
-    const { top, ring, cx, cz } = headRing(body, hair), r = (ring.max.x - ring.min.x) / 2 + 0.008;
-    const cap = new T.Group();
-    const dome = new T.Mesh(new T.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), accMat(color));
-    dome.scale.y = 0.92;
-    dome.scale.z = (ring.max.z - ring.min.z) / 2 / r + 0.03;
-    const visor = new T.Mesh(new T.BoxGeometry(r * 1.6, 0.012, 0.09), accMat(color));
-    visor.position.set(0, 0.002, (ring.max.z - ring.min.z) / 2 + 0.04);
-    visor.rotation.x = 0.12;
-    cap.add(dome, visor);
-    cap.traverse((o) => o.isMesh && (o.castShadow = true));
-    attachAt(head, cap, new T.Vector3(cx, top - r * 0.86, cz), root);
-  }
-  function addHeadphones(root, head, body, hair) {
-    const { top, ring, cx, cz } = headRing(body, hair), r = (ring.max.x - ring.min.x) / 2 + 0.018;
-    const hp = new T.Group();
-    const arc = new T.Mesh(new T.TorusGeometry(r, 0.008, 6, 24, Math.PI), accMat(0x222222));
-    hp.add(arc);
-    for (const s of [-1, 1]) {
-      const cup = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.035, 12), accMat(0xe74c3c, 0.5));
-      cup.rotation.z = Math.PI / 2;
-      cup.position.x = s * r;
-      hp.add(cup);
-    }
-    attachAt(head, hp, new T.Vector3(cx, top - r - 0.004, cz), root);
-  }
-
-  // ---------- טעינת קבצי נתונים (תגית script — עובד גם מ-file://) ----------
   const scripts = {};
   const loadScript = (src) =>
     scripts[src] ||
@@ -321,192 +99,1124 @@
       };
       document.head.appendChild(s);
     }));
-  // האנימציות משותפות לכל הדמויות: מפענחים פעם אחת, ולכל דמות שלד-מקור משלה (שכפול)
+
+  // ================= אפיית הקליפים =================
+  // לכל עצם: הסיבוב יחסית לאב, במערכת הצירים של הדמות ומול תנוחת המנוחה. הערכים לא תלויים בדמות
+  let NAMES = null, PAR = null, IX = null, SREST = null, REST_DIR = null, CLIPS = null, SK = 1;
+  const FPS = 30;
+  async function bake(an) {
+    const src = {}, root = an.scene;
+    root.updateMatrixWorld(true);
+    root.traverse((o) => { if (o !== root && !/leaf|^root$|^armature/i.test(o.name) && (o.isBone || /_|^head$|^pelvis$/i.test(o.name))) src[o.name.toLowerCase()] = o; });
+    NAMES = [];
+    (function walk(o) { if (src[o.name.toLowerCase()] === o) NAMES.push(o.name.toLowerCase()); o.children.forEach(walk); })(root);
+    IX = {};
+    NAMES.forEach((n, i) => (IX[n] = i));
+    PAR = NAMES.map((n) => (src[n].parent && IX[src[n].parent.name.toLowerCase()] !== undefined ? IX[src[n].parent.name.toLowerCase()] : -1));
+    const N = NAMES.length, wp = (n) => src[n].getWorldPosition(new T.Vector3()), q = new T.Quaternion(), pos = new T.Vector3(), scl = new T.Vector3();
+    SREST = {};
+    REST_DIR = {};
+    for (const n of NAMES) SREST[n] = wp(n);
+    for (const n of NAMES) { const k = NAMES.find((m, i) => PAR[i] === IX[n]); if (k) REST_DIR[n] = [k, SREST[k].clone().sub(SREST[n]).normalize()]; }
+    const inv = NAMES.map((n) => { src[n].matrixWorld.decompose(pos, q, scl); return q.clone().invert(); });
+    SK = SREST.pelvis.y;
+    CLIPS = {};
+    const mixer = new T.AnimationMixer(root), D = new Float32Array(N * 4), t4 = new Float32Array(4);
+    for (const c of an.animations) {
+      const name = c.name.replace(/_Armature$/, ''), F = Math.max(2, Math.round(c.duration * FPS)), rot = new Float32Array(F * N * 4), pel = new Float32Array(F * 3), foot = [];
+      const act = mixer.clipAction(c);
+      act.play();
+      for (let f = 0; f < F; f++) {
+        act.time = (f / F) * c.duration;
+        mixer.update(0);
+        root.updateMatrixWorld(true);
+        for (let i = 0; i < N; i++) {
+          src[NAMES[i]].matrixWorld.decompose(pos, q, scl);
+          q.multiply(inv[i]);
+          D[i * 4] = q.x; D[i * 4 + 1] = q.y; D[i * 4 + 2] = q.z; D[i * 4 + 3] = q.w;
+          const o = (f * N + i) * 4;
+          if (PAR[i] < 0) rot.set([q.x, q.y, q.z, q.w], o);
+          else { const p = PAR[i] * 4; t4[0] = -D[p]; t4[1] = -D[p + 1]; t4[2] = -D[p + 2]; t4[3] = D[p + 3]; qmul(rot, o, t4, 0, D, i * 4); }
+          if (NAMES[i] === 'pelvis') pel.set([pos.x - SREST.pelvis.x, pos.y - SREST.pelvis.y, pos.z - SREST.pelvis.z], f * 3);
+        }
+        await breathe();
+        foot.push([wp('ball_l').z, wp('ball_l').y, wp('ball_r').z, wp('ball_r').y]);
+      }
+      act.stop();
+      // קליפ הליכה: מהירות הקרקע לפי כרית כף הרגל בזמן שהיא על הקרקע (כדי שלא תחליק), ורגע הנחת רגל שמאל
+      const vs = [];
+      let ph = 0, best = -1e9;
+      for (const k of [0, 2]) {
+        const mn = Math.min(...foot.map((e) => e[k + 1]));
+        for (let f = 0; f < F; f++) { const a = foot[f], b = foot[(f + 1) % F]; if (a[k + 1] < mn + 0.012 && b[k + 1] < mn + 0.012) vs.push(((a[k] - b[k]) * F) / c.duration); }
+      }
+      vs.sort((a, b) => a - b);
+      for (let f = 0; f < F; f++) if (foot[f][0] - foot[f][2] > best) { best = foot[f][0] - foot[f][2]; ph = f / F; }
+      CLIPS[name] = { F, dur: c.duration, rot, pel, v0: vs.length ? vs[vs.length >> 1] / SK : 0, ph };
+      await breathe(true);
+    }
+    mixer.stopAllAction();
+  }
   let animsP = null;
   const anims = (ver) =>
     animsP ||
-    (animsP = loadScript('data/shaliach.js?v=' + ver).then(() => {
-      const p = parse(b64(window.SHALIACH_ANIMS));
-      window.SHALIACH_ANIMS = null;
-      return p;
-    }, (e) => {
-      animsP = null;
-      throw e;
-    }));
+    (animsP = loadScript('data/shaliach.js?v=' + ver)
+      .then(() => b64(window.SHALIACH_ANIMS))
+      .then((buf) => { window.SHALIACH_ANIMS = null; return parse(buf); })
+      .then(bake)
+      .catch((e) => {
+        animsP = null;
+        throw e;
+      }));
 
-  const HAIR = /short0|bob0|ponytail|long0/i;
-  // בונה דמות מקובץ GLB: opts = { hat: 'chabad'|'homburg'|null, tzitzit, kippah: צבע, hair: צבע, beard: צבע }
-  async function buildChar(buf, an, opts) {
-    const mh = await parse(buf);
-    const root = mh.scene;
-    let body = null, hair = null, head = null, pelvis = null;
-    const bones = [], byName = {};
-    root.traverse((o) => {
-      if (o.isBone) {
-        bones.push(o);
-        byName[o.name] = o;
-        if (o.name === 'head') head = o;
-        if (o.name === 'pelvis') pelvis = o;
-      }
-      if (!o.isMesh) return;
-      o.castShadow = true;
-      o.frustumCulled = false;
-      if (HAIR.test(o.name)) hair = o;
-      if (opts.noBeard && /beard|moustache/i.test(o.name)) o.visible = false;
-      if (/body|base/i.test(o.name) && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o;
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
-        if (m.map) m.map.encoding = T.LinearEncoding;
-        // הייצוא סימן הכל כשקוף — רק שיער, זקן, גבות וריסים צריכים חיתוך שקיפות
-        const cut = /beard|moustache|eyebrow|eyelash/i.test(m.name) || HAIR.test(m.name);
-        m.transparent = false;
-        m.depthWrite = true;
-        m.alphaTest = cut ? (/beard|moustache/i.test(m.name) ? 0.22 : 0.5) : 0;
-        m.side = cut ? T.DoubleSide : T.FrontSide;
-        if (/beard|moustache/i.test(m.name)) m.color.set(opts.beard !== undefined ? opts.beard : 0x5a4030);
-        else if (HAIR.test(m.name) || /eyebrow/i.test(m.name)) m.color.set(opts.hair !== undefined ? opts.hair : 0x5a4030);
-        // שיער וזקן לבנים: הטקסטורה כהה וכפל צבע לא מבהיר אותה — לוקחים ממנה רק שקיפות ומעט פרטים
-        if (cut && m.map && m.color.r + m.color.g + m.color.b > 2.4) {
-          m.onBeforeCompile = (sh) => {
-            sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = diffuse * (0.72 + 0.28 * clamp(dot(diffuseColor.rgb / max(diffuse, vec3(0.01)), vec3(1.0)) * 1.5, 0.0, 1.0));');
-          };
-          m.customProgramCacheKey = () => 'whiteHair';
-        }
-        if (/shoes/i.test(m.name)) {
-          m.color.set(opts.shoes !== undefined ? opts.shoes : 0x222222);
-          if (opts.shoes !== undefined) m.map = null; // נעל בהירה: הטקסטורה הכהה הייתה מכהה אותה
-        }
-        // בגדים בצבע אחיד: אפשר לצבוע מחדש לכל דמות
-        if (/_top$/.test(m.name) && opts.top !== undefined) m.color.set(opts.top);
-        if (/_bottom$/.test(m.name) && opts.bottom !== undefined) m.color.set(opts.bottom);
-        // גוון עור מההגדרה המקורית (בהיר = בלי שינוי)
-        if (opts.skin !== undefined && o === body) m.color.set(opts.skin);
-        m.needsUpdate = true;
-      });
-    });
-    // מקור האנימציה: שכפול של השלד מקובץ האנימציות (לא מוצג)
-    const srcRoot = an.scene.clone();
-    const retarget = makeRetarget(srcRoot, root, bones);
-    if (opts.hat) addHat(root, head, body, hair, opts.hat);
-    if (opts.kippah !== undefined) addKippah(root, head, body, hair, opts.kippah, opts.kippahPlain, opts.kippahSize, opts.kippahY);
-    if (opts.tichel !== undefined) addTichel(root, head, body, hair, opts.tichel);
-    if (opts.glasses) addGlasses(root, head, body, hair);
-    let cloth = null;
-    root.traverse((o) => { if (o.isSkinnedMesh && /suit/i.test(o.name)) cloth = o; });
-    if (opts.tzitzit) addTzitzit(root, pelvis, body, cloth);
-    // גוון לחליפה כהה: כפל צבע לא משפיע על טקסטורה שחורה, לכן מוסיפים אור עצמי עדין
-    if (opts.suitGlow !== undefined && cloth) cloth.material.emissive = new T.Color(opts.suitGlow);
-    const bb0 = new T.Box3().setFromObject(body), H0 = bb0.max.y - bb0.min.y;
-    // בדגם הוסרה העניבה ונשאר פתח בחזה: הצד הפנימי של הבגד נצבע לבן, וכך רואים דרך הפתח חולצה
-    if (opts.shirtFront && cloth) {
-      const cm = cloth.material;
-      cm.side = T.DoubleSide;
-      cm.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.9);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (!gl_FrontFacing) totalEmissiveRadiance += vec3(0.4);');
-      };
-      cm.customProgramCacheKey = () => 'shirtInside';
-      cm.needsUpdate = true;
-    }
-    if (opts.backpack !== undefined) addBackpack(root, byName.spine_03, cloth || body, H0, bb0.min.y, opts.backpack);
-    if (opts.apron !== undefined) addApron(root, pelvis, cloth || body, H0, bb0.min.y, opts.apron);
-    if (opts.cap !== undefined) addCap(root, head, body, hair, opts.cap);
-    if (opts.headphones) addHeadphones(root, head, body, hair);
-    if (opts.phone) {
-      const ph = new T.Mesh(new T.BoxGeometry(0.075, 0.15, 0.012), accMat(0x111111, 0.3));
-      attachAt(byName.hand_r, ph, byName.hand_r.getWorldPosition(new T.Vector3()), root);
-      ph.position.y += 0.06;
-    }
-
-    const mixer = new T.AnimationMixer(srcRoot);
-    const acts = {};
-    for (const c of an.animations) acts[c.name.replace(/_Armature$/, '')] = mixer.clipAction(c);
-    // גובה האגן בישיבה ובנהיגה (כדי למקם על ספסל, קטנוע ואופניים)
-    const hipIn = (name) => {
-      const a = acts[name];
-      if (!a) return 0.5;
-      a.reset().play();
-      mixer.update(0);
-      retarget();
-      root.updateMatrixWorld(true);
-      const y = pelvis.getWorldPosition(new T.Vector3()).y;
-      a.stop();
-      return y;
+  // מודל שנטען פעם אחת משמש את כל הדמויות שלובשות אותו; מרקמים זהים בין קבצים (עיניים, גבות, נעליים) נשמרים פעם אחת
+  const models = {}, texPool = new Map();
+  function shareTextures(gltf, buf) {
+    const js = gltf.parser.json, dv = new Uint8Array(buf), jl = new DataView(buf).getUint32(12, true), off = 20 + jl + 8;
+    const key = (t) => {
+      const a = gltf.parser.associations.get(t);
+      if (!a || a.textures === undefined) return null;
+      const td = js.textures[a.textures], im = js.images[td.source !== undefined ? td.source : td.extensions.EXT_texture_webp.source], v = js.bufferViews[im.bufferView], o = off + (v.byteOffset || 0);
+      let h = v.byteLength;
+      for (let i = 0; i < v.byteLength; i += 97) h = (Math.imul(h, 31) + dv[o + i]) | 0;
+      return v.byteLength + ':' + h;
     };
-    const hip = { sit: hipIn('Sitting_Idle_Loop'), drive: hipIn('Driving_Loop') };
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const s of ['map', 'normalMap']) {
+        const t = o.material[s], k = t && key(t);
+        if (!k) continue;
+        if (!texPool.has(k)) texPool.set(k, t);
+        else if (texPool.get(k) !== t) { t.dispose(); o.material[s] = texPool.get(k); }
+      }
+    });
+  }
+  function model(key, take) {
+    return (
+      models[key] ||
+      (models[key] = (async () => {
+        const buf = await b64(take());
+        await breathe(true);
+        const g = await parse(buf);
+        shareTextures(g, buf);
+        await breathe(true);
+        return prepare(g);
+      })().catch((e) => {
+        delete models[key];
+        throw e;
+      }))
+    );
+  }
 
-    const group = new T.Group();
-    const SCALE = opts.scale || 1.08;
+  // ================= הכנת מודל =================
+  const kindOf = (n) =>
+    /eyebrow/i.test(n) ? 'brow' : /eyelash/i.test(n) ? 'lash' : /moustache/i.test(n) ? 'mous' : /beard/i.test(n) ? 'beard' : /low-poly/i.test(n) ? 'eye'
+      : /short0|bob0|ponytail|long0/i.test(n) ? 'hair' : /shoes/i.test(n) ? 'shoes' : /_top$/i.test(n) ? 'top' : /_bottom$/i.test(n) ? 'bottom' : /body$/i.test(n) ? 'body' : 'cloth';
+  // בחולצות הנשים נשארו פיסות בד מנותקות על החזה — משאירים רק את הבגד עצמו (הגוף שמתחת נצבע בצבע החולצה)
+  function mainPieces(geo) {
+    const p = geo.attributes.position, ix = geo.index.array, id = new Map(), up = [], rep = new Int32Array(p.count);
+    const find = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
+    for (let i = 0; i < p.count; i++) {
+      const k = Math.round(p.getX(i) * 2e4) + ',' + Math.round(p.getY(i) * 2e4) + ',' + Math.round(p.getZ(i) * 2e4);
+      if (!id.has(k)) { id.set(k, up.length); up.push(up.length); }
+      rep[i] = id.get(k);
+    }
+    for (let i = 0; i < ix.length; i += 3) { const a = find(rep[ix[i]]); up[find(rep[ix[i + 1]])] = a; up[find(rep[ix[i + 2]])] = a; }
+    const n = new Map();
+    for (let i = 0; i < ix.length; i += 3) { const r = find(rep[ix[i]]); n.set(r, (n.get(r) || 0) + 1); }
+    const min = Math.max(...n.values()) * 0.12, out = [];
+    for (let i = 0; i < ix.length; i += 3) if (n.get(find(rep[ix[i]])) >= min) out.push(ix[i], ix[i + 1], ix[i + 2]);
+    geo.setIndex(out);
+  }
+  // נורמלים חלקים גם לאורך תפרי המרקם (קודקודים כפולים באותו מקום)
+  function smoothNormals(geo) {
+    geo.computeVertexNormals();
+    const p = geo.attributes.position, n = geo.attributes.normal, m = new Map();
+    const key = (i) => Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4);
+    for (let i = 0; i < p.count; i++) { const k = key(i), a = m.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); m.set(k, a); }
+    for (let i = 0; i < p.count; i++) { const a = m.get(key(i)), l = Math.hypot(a[0], a[1], a[2]) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
+  }
+  async function prepare(g) {
+    await breathe(true);
+    const root = g.scene, bones = {}, parts = [];
+    let sk = null;
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (o.isBone) bones[o.name.toLowerCase()] = o;
+      if (o.isSkinnedMesh) { sk = sk || o.skeleton; parts.push({ kind: kindOf(o.material.name), name: o.material.name, geo: o.geometry, map: o.material.map, normalMap: o.material.normalMap, color: o.material.color.clone() }); }
+    });
+    const N = NAMES.length, V = () => new T.Vector3(), wp = (n) => bones[n].getWorldPosition(V());
+    const ankleBind = wp('foot_l').y;
+    // יישור הגפיים לתנוחת המנוחה של האנימציות (עמוד השדרה, הראש וכפות הרגליים נשארים ביציבה של הדמות)
+    for (const n of NAMES) {
+      if (/^(pelvis|spine_|neck|head|foot|ball)/.test(n) || !REST_DIR[n]) continue;
+      const d = bones[n], kid = /^hand/.test(n) ? 'middle_01' + n.slice(-2) : REST_DIR[n][0];
+      if (!bones[kid]) continue;
+      const to = /^hand/.test(n) ? SREST[kid].clone().sub(SREST[n]).normalize() : REST_DIR[n][1];
+      const w = d.getWorldQuaternion(new T.Quaternion()).premultiply(new T.Quaternion().setFromUnitVectors(wp(kid).sub(wp(n)).normalize(), to));
+      d.quaternion.copy(d.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(w));
+      d.updateMatrixWorld(true);
+    }
+    for (const s of ['l', 'r']) {
+      // כף הרגל שטוחה כמו במודל, אחרי שהשוק הסתובב
+      const f = bones['foot_' + s], inv = sk.boneInverses[sk.bones.indexOf(f)].clone().invert(), q = new T.Quaternion(), a = V(), b = V();
+      inv.decompose(a, q, b);
+      f.quaternion.copy(f.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q));
+      f.updateMatrixWorld(true);
+    }
+    const RP = new Float32Array(N * 3), OFF = new Float32Array(N * 3), order = sk.bones.map((b) => IX[b.name.toLowerCase()]);
+    NAMES.forEach((n, i) => { const p = wp(n); RP.set([p.x, p.y, p.z], i * 3); });
+    for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) OFF[i * 3 + c] = RP[i * 3 + c] - (PAR[i] < 0 ? 0 : RP[PAR[i] * 3 + c]);
+    // C: מצב הצמדה -> מנוחה סביב העצם. עצמות שאין להן אנימציה (שורש) נצמדות לאגן
+    const C = sk.bones.map((b, i) => {
+      const o = order[i] === undefined ? 0 : order[i];
+      return new T.Matrix4().makeTranslation(-RP[o * 3], -RP[o * 3 + 1], -RP[o * 3 + 2]).multiply(b.matrixWorld).multiply(sk.boneInverses[i]).elements.slice();
+    });
+    const by = (k) => parts.filter((p) => p.kind === k), body = by('body')[0].geo, eyeG = by('eye')[0].geo.attributes.position, bp = body.attributes.position, uv = body.attributes.uv;
+    await breathe(true);
+    // ---------- פנים: עיניים, פה וציר הלסת, לפי הרשת עצמה ----------
+    const eb = new T.Box3();
+    for (let i = 0; i < eyeG.count; i++) if (eyeG.getX(i) > 0) eb.expandByPoint(V().fromBufferAttribute(eyeG, i));
+    const eye = eb.getCenter(V()), R = (eb.max.y - eb.min.y) / 2;
+    eye.z = eb.max.z - R;
+    let mu = null, ml = null, du = 1e9, dl = 1e9;
+    for (let i = 0; i < bp.count; i++) {
+      const u = uv.getX(i), v = uv.getY(i) - 0.5168, a = Math.hypot(u - 0.9066, v), b = Math.hypot(u - 0.9116, v);
+      if (a < du) { du = a; mu = V().fromBufferAttribute(bp, i); }
+      if (b < dl) { dl = b; ml = V().fromBufferAttribute(bp, i); }
+    }
+    const mouthY = (mu.y + ml.y) / 2, mouthZ = (mu.z + ml.z) / 2, hingeY = eye.y - 0.028, hingeZ = eye.z - 0.075, faceH = eye.y - mouthY;
+    for (const p of parts) {
+      if (!/body|beard|mous|lash/.test(p.kind)) continue;
+      await breathe();
+      const q = p.geo.attributes.position, f = new Float32Array(q.count * 3), u = p.geo.attributes.uv;
+      for (let i = 0; i < q.count; i++) {
+        const x = q.getX(i), y = q.getY(i), z = q.getZ(i), ax = Math.abs(x);
+        if (y < mouthY - 0.14 || z < hingeZ - 0.01 || ax > 0.1) continue;
+        // לסת: מתחת לקו השפתיים, דועכת אל האוזן ואל הצוואר
+        const below = mouthY - y, front = sm(hingeZ, hingeZ + 0.055, z);
+        let j = 0;
+        if (p.kind === 'body') {
+          const lower = Math.abs(u.getY(i) - 0.5168) < 0.045 && ax < 0.034 && Math.abs(below) < 0.012 ? (u.getX(i) > 0.9086 ? 1 : 0) : sm(-0.002, 0.004, below);
+          j = lower * front * (1 - sm(0.045, 0.085, below)) * Math.max(1 - sm(0.012, 0.032, ax), sm(0.004, 0.026, below));
+        } else if (p.kind === 'beard') j = sm(0.0, 0.012, below) * front * Math.max(1 - sm(0.012, 0.032, ax), sm(0.004, 0.026, below));
+        f[i * 3] = j;
+        if (p.kind === 'body' && ax < 0.034 && u.getY(i) > 0.89 && Math.abs(below) < 0.05 && z < mouthZ) f[i * 3 + 2] = 1;
+        // עפעף עליון: זווית סביב מרכז גלגל העין
+        const dx = ax - eye.x, dy = y - eye.y, dz = z - eye.z, r = Math.hypot(dx, dy, dz), th = Math.atan2(dy, dz);
+        if (p.kind === 'lash') f[i * 3 + 1] = dy > -0.001 ? 1 : 0;
+        else if (p.kind === 'body' && r < R * 1.55 && dz > 0 && th > 0) f[i * 3 + 1] = (1 - sm(0.75, 1.35, th)) * (1 - sm(1.2, 1.5, r / R));
+      }
+      p.geo.setAttribute('aFace', new T.BufferAttribute(f, 3));
+    }
+    // גבות: הקצה הפנימי עולה מעט — מבט נינוח במקום כועס
+    for (const p of by('brow')) {
+      const q = p.geo.attributes.position;
+      let mx = 0;
+      for (let i = 0; i < q.count; i++) mx = Math.max(mx, Math.abs(q.getX(i)));
+      for (let i = 0; i < q.count; i++) { const t = Math.abs(q.getX(i)) / mx; q.setY(i, q.getY(i) + 0.0026 * (1 - t) * (1 - t) - 0.0012 * t); }
+    }
+    let belt = 0;
+    const woman = by('top').length && by('bottom').length && /^(w_|maya)/.test(by('top')[0].name);
+    if (woman) {
+      await breathe(true);
+      mainPieces(by('top')[0].geo);
+      await breathe(true);
+      // לבוש צנוע ורפוי: חזית החולצה ישרה מעצם הבריח עד המותן, בלי הדגשה של הגוף
+      const tg = by('top')[0].geo, tp = tg.attributes.position, yn = RP[IX.neck_01 * 3 + 1] - 0.03, yw = RP[IX.spine_01 * 3 + 1] + 0.01;
+      let zn = -1, zw = -1;
+      for (let i = 0; i < tp.count; i++) {
+        const y = tp.getY(i), ax = Math.abs(tp.getX(i));
+        if (ax < 0.05 && Math.abs(y - yn + 0.035) < 0.02) zn = Math.max(zn, tp.getZ(i));
+        if (ax < 0.05 && Math.abs(y - yw) < 0.025) zw = Math.max(zw, tp.getZ(i));
+      }
+      const flat = (q, body) => {
+        for (let i = 0; i < q.count; i++) {
+          const x = q.getX(i), y = q.getY(i), z = q.getZ(i), ax = Math.abs(x), t = (yn - y) / (yn - yw);
+          if (t < 0 || t > 1.35 || ax > 0.2) continue;
+          const c = Math.min(1, t), lim = G.lerp(zn, zw, c) + 0.030 * Math.sin(c * Math.PI) - Math.max(0, ax - 0.05) * 0.42, side = (1 - sm(0.07, 0.17, ax)) * sm(0.0, 0.05, z) * (1 - sm(1.1, 1.35, t));
+          // משטח חלק אחד מהצוואר למותן: גם הבליטה וגם השקע שמתחתיה נעלמים
+          if (body) { if (z > 0) q.setZ(i, Math.min(z - 0.012 * side, G.lerp(z, lim - 0.016, side))); }
+          else q.setZ(i, G.lerp(z, lim, side));
+          // רפוי במותן
+          if (!body) { const k = 1 + 0.13 * Math.exp(-Math.pow((t - 0.95) / 0.3, 2)); q.setX(i, q.getX(i) * k); q.setZ(i, 0.03 + (q.getZ(i) - 0.03) * k); }
+        }
+      };
+      flat(tp, false);
+      flat(bp, true);
+      await breathe(true);
+      smoothNormals(tg);
+      await breathe(true);
+      // החצאית: המותן נצמד לחולצה, והגזרה ישרה יותר
+      const q = by('bottom')[0].geo.attributes.position;
+      let top = -1e9, bot = 1e9;
+      for (let i = 0; i < q.count; i++) { top = Math.max(top, q.getY(i)); bot = Math.min(bot, q.getY(i)); }
+      for (let i = 0; i < q.count; i++) {
+        const t = (top - q.getY(i)) / (top - bot), k = t < 0.12 ? G.lerp(0.98, 0.95, t / 0.12) : G.lerp(0.95, 0.78, sm(0.12, 0.45, t)) + 0.06 * sm(0.6, 1, t);
+        q.setX(i, q.getX(i) * k);
+        q.setZ(i, 0.02 + (q.getZ(i) - 0.02) * (k + 0.04));
+      }
+      smoothNormals(by('bottom')[0].geo);
+      belt = top - 0.002;
+    }
+    await breathe(true);
+    // סוליה: גובה הקרסול מעל הקרקע
+    let sole = 1e9, toe = -1e9, heel = 1e9;
+    for (const p of by('shoes')) { const q = p.geo.attributes.position; for (let i = 0; i < q.count; i++) { sole = Math.min(sole, q.getY(i)); toe = Math.max(toe, q.getZ(i)); heel = Math.min(heel, q.getZ(i)); } }
+    await breathe(true);
+    // נקודות הראש (גולגולת ושיער) — לכובע, לכיפה ולמשקפיים
+    const headPts = [], skull = [];
+    for (const p of parts) if (p.kind === 'body' || p.kind === 'hair') { const q = p.geo.attributes.position; for (let i = 0; i < q.count; i++) if (q.getY(i) > eye.y - 0.03) { const v = V().fromBufferAttribute(q, i); headPts.push(v); if (p.kind === 'body') skull.push(v); } }
+    const sphere = new T.Sphere(new T.Vector3(0, 0.9, 0), 1.75);
+    for (const p of parts) p.geo.boundingSphere = sphere;
+    return { parts, RP, OFF, C, order, eye, R, mouthY, mouthZ, hingeY, hingeZ, faceH, ankle: ankleBind - sole, toe, heel, headPts, skull, woman, belt, H: Math.max(...headPts.map((p) => p.y)) - sole, sole };
+  }
+
+  // ================= חומרים =================
+  // למברט עם תוספות: עור רך ומעט מבריק, בד עם ברק עדין בשוליים (חליפה שחורה לא ״נבלעת״), שיער ולבד.
+  const SU = G.STREET ? G.STREET.U : { uHor: { value: new T.Color(0xd8ecf8) }, uTop: { value: new T.Color(0x5fa8e0) }, uSunV: { value: new T.Vector3(0, 1, 0) }, uSunC: { value: new T.Color(0xffffff) } };
+  const VERT = `
+    #ifdef HAS_FACE
+    attribute vec3 aFace;
+    #endif
+    varying float vIn;
+    uniform vec4 uEye, uJaw, uFace; uniform vec3 uSunV; varying vec3 vB;
+    vec2 rotYZ(vec2 p, float a) { float s = sin(a), c = cos(a); return vec2(p.x * c - p.y * s, p.x * s + p.y * c); }
+  `;
+  const VBODY = `
+    vB = position; vIn = 0.0;
+    #ifdef HAS_FACE
+    vIn = aFace.z;
+    if (aFace.x > 0.0) transformed.yz = uJaw.xy + rotYZ(transformed.yz - uJaw.xy, uFace.x * aFace.x);
+    if (aFace.y > 0.0) {
+      vec3 c = vec3(position.x > 0.0 ? uEye.x : -uEye.x, uEye.y, uEye.z), d = transformed - c;
+      d.yz = rotYZ(d.yz, uFace.y * aFace.y);
+      float l = length(d); d *= max(l, uEye.w * mix(1.0, 1.06, smoothstep(0.1, 0.5, uFace.y))) / l;
+      transformed = c + d;
+    }
+    #endif
+    #ifdef IS_BROW
+    transformed.y += uJaw.z;
+    #endif
+    #ifdef IS_EYE
+    { vec3 c = vec3(position.x > 0.0 ? uEye.x : -uEye.x, uEye.y, uEye.z), d = transformed - c;
+      d.yz = rotYZ(d.yz, uFace.w); float s = sin(uFace.z), k = cos(uFace.z); d.xz = vec2(d.x * k + d.z * s, d.z * k - d.x * s); transformed = c + d; }
+    #endif
+  `;
+  const FHEAD = `
+    uniform vec3 uHor, uSunV, uSunC, uTone, uDecA, uDecB; uniform vec4 uCut, uDec, uEye; varying vec3 vB; varying float vIn;
+    float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float nn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
+  `;
+  const COL = {
+    skin: `
+      { float f = smoothstep(uEye.y - 0.16, uEye.y - 0.12, vB.y), l = dot(diffuseColor.rgb, vec3(0.33));
+        // לחיים, אף ואוזניים חמים מעט
+        vec2 ck = vec2(abs(vB.x) - 0.04, vB.y - uEye.y + 0.04);
+        diffuseColor.rgb *= 1.0 + f * (vec3(0.05, -0.035, -0.03) * (1.0 - smoothstep(0.2, 1.0, length(ck / vec2(0.03, 0.028)))) + vec3(0.05, -0.04, -0.03) * smoothstep(0.066, 0.078, abs(vB.x)));
+        // מתחת למטפחת: הרקות מכוסות (כיסוי פנימי בגוון כהה של המטפחת)
+        if (uCut.w < 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTone * 0.8, smoothstep(0.0, 0.004, vB.y - uEye.y - 0.004 + 0.55 * min(0.0, vB.z - uEye.z + 0.045)) * smoothstep(-0.040, -0.044, vB.z - uEye.z + 0.25 * max(0.0, vB.y - uEye.y - 0.02)) * smoothstep(0.0765, 0.0745, abs(vB.x)));
+        // פנים הפה חשוך
+        diffuseColor.rgb *= mix(1.0, 0.28, smoothstep(0.3, 1.0, vIn));
+        // בגד מתחת לפתח הצוואר וגרביונים: שום עור לא נראה מתחת לבגדים
+        if (uDec.x > 0.0 && abs(vB.x) < 0.24 * uDec.y) { float a = smoothstep(uDec.x + 0.002, uDec.x - 0.002, vB.y); diffuseColor.rgb = mix(diffuseColor.rgb, vB.y < uDec.x * 0.62 ? uDecB : uDecA, a); } }`,
+    cloth: `
+      { float l = dot(diffuseColor.rgb, vec3(0.33));
+        // מבפנים (צווארון פתוח, גוף ראשון) הבד מוצל
+        if (!gl_FrontFacing) diffuseColor.rgb *= 0.45;
+        vec2 w = vB.xy * 1500.0 + vB.zz * 1100.0; float fw = fwidth(w.x) + fwidth(w.y);
+        float weave = (sin(w.x + w.y) * sin(w.x - w.y)) * (1.0 - smoothstep(0.8, 2.6, fw));
+        diffuseColor.rgb *= 1.0 + 0.06 * weave;
+        diffuseColor.rgb *= 0.95 + 0.10 * nn(vB.xy * 9.0 + vB.z * 7.0);
+        // שחור אמיתי של בד אינו אפס
+        diffuseColor.rgb += (1.0 - smoothstep(0.02, 0.22, l)) * vec3(0.036, 0.038, 0.045);
+        // שאריות העניבה שהוסרה מהדגם — חלק מצווארון החולצה
+        if (uDec.x < -0.5) { float k = smoothstep(0.045, 0.036, abs(vB.x)) * step(0.0, vB.z) * smoothstep(uJaw0 - 0.115, uJaw0 - 0.10, vB.y) * smoothstep(0.35, 0.2, l); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.93, 0.92), k); }
+        // שולי החולצה נבלעים בחצאית — קו מותן ישר
+        if (uDec.x > 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, uDecA + 0.02, smoothstep(uDec.y + 0.001, uDec.y - 0.001, vB.y));
+        // סינר ורצועות תיק מצוירים על הבגד עצמו — לא חודרים את הגוף
+        if (uDec.x > 0.5 && uDec.x < 1.5) { float fr = smoothstep(0.0, 0.03, vB.z), y = (vB.y - uCut.z) / uDec.y;
+          float hw = mix(0.155, 0.085, smoothstep(0.66, 0.74, y)) * uDec.z, e = 0.004;
+          float ap = smoothstep(hw + e, hw - e, abs(vB.x)) * smoothstep(0.36, 0.365, y) * smoothstep(0.80, 0.795, y) * fr;
+          float st = smoothstep(0.012, 0.009, abs(abs(vB.x) - mix(0.085, 0.06, smoothstep(0.8, 0.86, y)) * uDec.z)) * step(0.79, y) * fr;
+          float ed = smoothstep(hw - 0.012, hw - 0.009, abs(vB.x)) * 0.25 + smoothstep(0.004, 0.0, abs(abs(vB.x) - 0.05) ) * smoothstep(0.012, 0.0, abs(y - 0.55)) * 0.3;
+          diffuseColor.rgb = mix(diffuseColor.rgb, uDecA * (0.94 + 0.08 * weave) * (1.0 - ed), max(ap, st)); }
+        if (uDec.w > 0.5) { float y = (vB.y - uCut.z) / uDec.y, st = smoothstep(0.021, 0.018, abs(abs(vB.x) - 0.105 * uDec.z - 1.1 * max(0.0, 0.73 - y) * step(0.0, vB.z))) * smoothstep(0.60, 0.61, y) * step(y, 0.9);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uDecB * 0.8 * (1.0 + 0.2 * weave), st); } }`,
+    skirt: `
+      { float a = atan(vB.x, vB.z - 0.02), t = smoothstep(1.05, 0.5, (vB.y - uCut.z) / uDec.y * 1.8);
+        float pl = sin(a * 15.0 + 1.2 * sin(a * 4.0)); diffuseColor.rgb *= 1.0 + 0.13 * pl * t;
+        vec2 w = vec2(a * 260.0, vB.y * 520.0); float fw = fwidth(w.x) + fwidth(w.y);
+        diffuseColor.rgb *= 1.0 + 0.08 * sin(w.x) * sin(w.y) * (1.0 - smoothstep(0.6, 2.2, fw));
+        diffuseColor.rgb += (1.0 - smoothstep(0.02, 0.2, dot(diffuseColor.rgb, vec3(0.33)))) * vec3(0.022, 0.024, 0.03); }`,
+    hair: `
+      { float l = dot(diffuseColor.rgb / max(diffuse, vec3(0.02)), vec3(0.33)); diffuseColor.rgb = diffuse * mix(0.62, 1.35, smoothstep(0.02, 0.55, l)) + 0.012; }`,
+    eye: `
+      { vec2 d = vec2(abs(vB.x) - uEye.x, vB.y - uEye.y) / uEye.w; float r = length(d);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTone, (1.0 - smoothstep(0.40, 0.44, r)) * smoothstep(0.17, 0.21, r) * 0.7);
+        diffuseColor.rgb *= vec3(0.92, 0.90, 0.88) * (1.0 - 0.45 * smoothstep(0.05, 0.62, d.y)); }`,
+    acc: '',
+  };
+  const TAIL = {
+    skin: `
+      { float nl = dot(wN, uSunV);
+        // האור חודר מעט לעור: שוליים אדמדמים במעבר לצל, וברק עדין
+        gl_FragColor.rgb += diffuseColor.rgb * vec3(0.09, 0.026, 0.014) * smoothstep(-0.45, 0.05, nl) * (1.0 - smoothstep(0.05, 0.55, nl)) * uSunC;
+        vec3 hv = normalize(uSunV + wV); gl_FragColor.rgb += uSunC * 0.05 * pow(max(dot(wN, hv), 0.0), 22.0) * smoothstep(0.0, 0.3, nl);
+        gl_FragColor.rgb += diffuseColor.rgb * uHor * 0.16 * pow(1.0 - nv, 2.5); }`,
+    cloth: `
+      { float up = 0.45 + 0.55 * wN.y; gl_FragColor.rgb += uHor * (0.055 * up + 0.012) * pow(1.0 - nv, 2.2);
+        gl_FragColor.rgb += diffuseColor.rgb * 0.05 + vec3(0.010, 0.011, 0.015) * (0.35 + pow(1.0 - nv, 2.0) * 1.6);
+        gl_FragColor.rgb += (uHor * 0.10 + uSunC * 0.10 * max(dot(wN, uSunV), 0.0)) * diffuseColor.rgb * pow(1.0 - nv, 1.5); }`,
+    hair: `
+      { vec3 t = normalize(vec3(0.0, 1.0, 0.0) - wN * wN.y + 1e-4), hv = normalize(uSunV + wV); float th = dot(t, hv);
+        gl_FragColor.rgb += (uSunC * 0.35 * pow(max(1.0 - th * th, 0.0), 24.0) * max(dot(wN, uSunV) + 0.2, 0.0) + uHor * 0.10 * pow(1.0 - nv, 2.0)) * (diffuseColor.rgb + 0.05); }`,
+    eye: `
+      { vec3 rf = reflect(-wV, wN); float hl = smoothstep(0.955, 0.985, dot(rf, normalize(vec3(uSunV.x * 0.5, 0.75, uSunV.z * 0.5) + wV * 0.9)));
+        gl_FragColor.rgb += (uHor * 0.5 + 0.12) * hl; }`,
+    acc: `gl_FragColor.rgb += (uHor * 0.05 * (0.5 + 0.5 * wN.y) + 0.02) * pow(1.0 - nv, 2.4) + 0.004;`,
+  };
+  COL.shoes = '{ float l = dot(diffuseColor.rgb, vec3(0.4, 0.4, 0.2)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l * 1.15, l * 1.02, l * 0.95), uDec.x) + 0.012; }';
+  TAIL.skirt = TAIL.shoes = TAIL.cloth;
+  const white1 = (() => { const t = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
+  function mat(kind, U, o) {
+    const m = new T.MeshLambertMaterial({ color: o.color !== undefined ? o.color : 0xffffff, map: o.map === undefined ? white1 : o.map, normalMap: o.normalMap || null, side: o.side || T.FrontSide, vertexColors: !!o.vc, alphaTest: o.alpha || 0 });
+    const uni = Object.assign({ uTone: { value: new T.Color(o.tone || 0x6b4a2c) }, uDec: { value: o.dec || new T.Vector4() }, uDecA: { value: new T.Color(o.decA || 0) }, uDecB: { value: new T.Color(o.decB || 0) } }, U);
+    const cut = o.cut || 'none', def = (o.face ? '#define HAS_FACE\n' : '') + (kind === 'eye' ? '#define IS_EYE\n' : '') + (o.brow ? '#define IS_BROW\n' : '');
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, uni, { uHor: SU.uHor, uSunV: SU.uSunV, uSunC: SU.uSunC });
+      sh.vertexShader = def + VERT + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VBODY)
+        // הצל שנופל על הדמות נדגם מעט לכיוון השמש: מוצלת כשעומדים בצל בית, בלי כתמים של הצל העצמי
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.xyz += uSunV * 2.1;\n#endif');
+      // uCut: x — מה מעל הצוואר מוסתר (גוף ראשון), y — הכול מוסתר (הצל נשאר), w — קו השיער מתחת לכובע
+      const hide = o.head || /^(hair|eye)$/.test(kind) ? 'if (uCut.x > 0.5) discard;\n' : 'if (uCut.y > 0.5 || (uCut.x > 0.5 && vB.y > uJaw0 - 0.10 && abs(vB.x) < 0.13)) discard;\n';
+      const trim = cut === 'hat' ? 'if (vB.y > uCut.w + (uEye.z - 0.05 - vB.z) * -0.12) discard;\n' : cut === 'fringe' ? 'if (vB.z > uEye.z - 0.05 && abs(vB.x) < 0.078 && vB.y < uEye.y + 0.032 + 0.005 * nn(vec2(vB.x * 420.0, 0.0)) - 1.1 * max(abs(vB.x) - 0.05, 0.0)) discard;\n' : cut === 'bob' ? 'if (vB.z > uEye.z - 0.02 && abs(vB.x) < 0.052 && vB.y < uEye.y + 0.032 + 0.005 * nn(vec2(vB.x * 420.0, 0.0)) + 0.5 * max(abs(vB.x) - 0.042, 0.0)) discard;\n' : '';
+      sh.fragmentShader = def + FHEAD + 'uniform float uJaw0;\n' + sh.fragmentShader
+        .replace('void main() {', 'void main() {\n' + hide + trim)
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + COL[kind])
+        .replace('#include <fog_fragment>', '{ vec3 wV = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz), wN = normalize((vec4(normal, 0.0) * viewMatrix).xyz); float nv = clamp(dot(wV, wN), 0.0, 1.0);\n' + TAIL[kind] + '}\n#include <fog_fragment>');
+      if (o.soft) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'if (diffuseColor.a < mix(0.10, 0.62, fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))))) discard;');
+    };
+    m.customProgramCacheKey = () => 'rc' + kind + cut + def + (o.head ? 'h' : '') + (o.soft ? 's' : '');
+    return m;
+  }
+
+  // ================= אביזרים =================
+  const M4 = new T.Matrix4(), Q1 = new T.Quaternion(), EU = new T.Euler();
+  // כמה צורות -> רשת אחת עם צבעי קודקודים: [גאומטריה, צבע, x, y, z, rx, ry, rz, sx, sy, sz]
+  function fuse(list) {
+    const P = [], N = [], C = [], c = new T.Color();
+    for (const [g0, col, x, y, z, rx, ry, rz, sx, sy, sz] of list) {
+      const g = g0.index ? g0.toNonIndexed() : g0.clone();
+      g.applyMatrix4(M4.compose(new T.Vector3(x || 0, y || 0, z || 0), Q1.setFromEuler(EU.set(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx || 1, sy || 1, sz || 1)));
+      c.set(col);
+      const p = g.attributes.position.array, n = g.attributes.normal.array;
+      for (let i = 0; i < p.length; i++) { P.push(p[i]); N.push(n[i]); }
+      for (let i = 0; i < p.length; i += 3) C.push(c.r, c.g, c.b);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array((P.length / 3) * 2), 2));
+    return g;
+  }
+  // משטח מטבעות של נקודות: rows[r][k] = [x, y, z]
+  function sheet(rows, closed) {
+    const P = [], I = [], K = rows[0].length;
+    for (const r of rows) for (const p of r) P.push(p[0], p[1], p[2]);
+    for (let r = 0; r < rows.length - 1; r++) for (let k = 0; k < (closed ? K : K - 1); k++) { const a = r * K + k, b = r * K + ((k + 1) % K), c = a + K, d = b + K; I.push(a, b, c, b, d, c); }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    return g;
+  }
+  const rbox = (w, h, d, r) => {
+    const g = new T.BoxGeometry(w, h, d, 6, 6, 6), p = g.attributes.position, n = g.attributes.normal, v = new T.Vector3(), c = new T.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      c.set(G.clamp(v.x, r - w / 2, w / 2 - r), G.clamp(v.y, r - h / 2, h / 2 - r), G.clamp(v.z, r - d / 2, d / 2 - r));
+      v.sub(c);
+      if (v.lengthSq() < 1e-9) v.fromBufferAttribute(n, i);
+      v.normalize();
+      n.setXYZ(i, v.x, v.y, v.z);
+      p.setXYZ(i, c.x + v.x * r, c.y + v.y * r, c.z + v.z * r);
+    }
+    return g;
+  };
+  // המרחק ממרכז הראש אל פני הראש (כולל השיער) בכל כיוון — כיפה ומטפחת נצמדות לצורה האמיתית
+  function headField(m, pts) {
+    const c = new T.Vector3(0, m.eye.y + 0.035, m.eye.z - 0.075), L = pts.map((p) => { const d = p.clone().sub(c), l = d.length(); return [d.x / l, d.y / l, d.z / l, l]; });
+    return { c, r(x, y, z) { let a = 0, w = 0; for (const e of L) { const d = e[0] * x + e[1] * y + e[2] * z - 0.972; if (d > 0) { const k = d * d * (e[3] > 0.07 ? 1 : 0.05); a += e[3] * k; w += k; } } return w ? a / w : 0.1; } };
+  }
+  function headRing(m) {
+    let top = -1e9;
+    for (const p of m.headPts) if (p.y > top) top = p.y;
+    const b = new T.Box3();
+    for (const p of m.headPts) if (p.y > top - 0.085 && p.y < top - 0.055) b.expandByPoint(p);
+    return { top, cx: (b.min.x + b.max.x) / 2, cz: (b.min.z + b.max.z) / 2, rx: (b.max.x - b.min.x) / 2, rz: (b.max.z - b.min.z) / 2 };
+  }
+  // כובע חב״די: לבד שחור, כתר מעוגל עם שקע לאורך וצביטות מלפנים, שוליים רחבים שיורדים מעט מלפנים, וסרט.
+  // homburg — כתר נמוך ומעוגל, שוליים צרים ומקופלים (חרדי אחר)
+  function hatGeo(m, style) {
+    const h = headRing(m), hb = style === 'homburg', K = 40, rx = h.rx + 0.007, rz = h.rz + 0.008, CH = hb ? 0.104 : 0.122, BR = hb ? 0.047 : 0.066, felt = 0x17181b;
+    const ring = (sc, y, top) => {
+      const o = [];
+      for (let k = 0; k < K; k++) {
+        const a = (k / K) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), fr = Math.max(0, c), v = Math.min(1, Math.max(0, y / CH));
+        let x = s * rx * sc, z = c * rz * sc, yy = y;
+        if (!hb) {
+          x *= 1 - 0.34 * fr * fr * Math.pow(v, 1.6); // צביטה
+          yy += (0.013 * c - 0.006) * v * v;
+        }
+        if (top) { const u = Math.min(1, Math.abs(x) / (rx * 0.62)), dz = z / rz; yy -= (hb ? 0.014 : 0.036) * (1 - u * u) * (1 - 0.6 * Math.max(0, -dz)) * (1 - 0.45 * dz * dz); }
+        o.push([x, yy, z]);
+      }
+      return o;
+    };
+    const crown = sheet([ring(1, 0.002), ring(0.985, CH * 0.3), ring(hb ? 0.965 : 0.94, CH * 0.6), ring(hb ? 0.93 : 0.885, CH * 0.82), ring(hb ? 0.87 : 0.83, CH * 0.95), ring(hb ? 0.77 : 0.755, CH * 1.0, 1), ring(0.55, CH * 1.0, 1), ring(0.28, CH * 1.0, 1), ring(0.02, CH * 1.0, 1)], true);
+    const brim = (t, off) => {
+      const o = [];
+      for (let k = 0; k < K; k++) {
+        const a = (k / K) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), e = t * BR;
+        const lift = hb ? 0.032 * t * t : t * t * (0.016 - 0.036 * Math.max(0, c) + 0.004 * Math.max(0, -c));
+        o.push([s * (rx - 0.002 + e), lift + off, c * (rz - 0.002 + e)]);
+      }
+      return o;
+    };
+    const T0 = [0, 0.25, 0.5, 0.75, 0.93, 1];
+    const band = sheet([ring(1.012, 0.002), ring(1.012, 0.018), ring(1.008, 0.031), ring(0.985, 0.033)], true);
+    const g = fuse([[crown, felt], [sheet(T0.map((t) => brim(t, 0.0035 * (1 - t * 0.4))).concat(T0.slice().reverse().map((t) => brim(t, -0.001))), true), felt], [band, 0x050506], [rbox(0.007, 0.021, 0.03, 0.003), 0x050506, rx * 1.012, 0.0165, 0.006]]);
+    // הכובע יושב מעל הגבות, נטוי מעט לאחור
+    g.applyMatrix4(M4.compose(new T.Vector3(h.cx, h.top - 0.068, h.cz), Q1.setFromEuler(EU.set(-0.045, 0, 0)), new T.Vector3(1, 1, 1)));
+    return { geo: g, line: h.top - 0.050 };
+  }
+  // כיפה: קליפה שנצמדת לראש בחלק האחורי־עליון. סרוגה — טבעות ופס בהיר בשוליים
+  function kippahGeo(m, col, plain, size) {
+    const f = headField(m, m.headPts), R = 0.052 * (size || 1) * (plain ? 1.12 : 1), rows = [], K = 28, base = new T.Color(col), P = [], tilt = -0.42;
+    const ax = new T.Vector3(0, Math.cos(tilt), Math.sin(tilt)), bx = new T.Vector3(1, 0, 0), bz = new T.Vector3().crossVectors(bx, ax), v = new T.Vector3();
+    const L = plain ? 7 : 9;
+    for (let r = 0; r <= L; r++) {
+      const an = (Math.min(1, r / (L - 1)) * R) / 0.098, row = [];
+      for (let k = 0; k < K; k++) {
+        const a = (k / K) * Math.PI * 2;
+        v.copy(ax).multiplyScalar(Math.cos(an)).addScaledVector(bx, Math.sin(an) * Math.cos(a)).addScaledVector(bz, Math.sin(an) * Math.sin(a));
+        let d = 0;
+        for (const [ox, oz] of [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]]) { const l = Math.hypot(v.x + ox, v.y, v.z + oz); d += f.r((v.x + ox) / l, v.y / l, (v.z + oz) / l); }
+        d = Math.max(d / 5, f.r(v.x, v.y, v.z)) + (r === L ? -0.004 : r === L - 1 ? 0.002 : 0.0045);
+        row.push([f.c.x + v.x * d, f.c.y + v.y * d, f.c.z + v.z * d]);
+      }
+      rows.push(row);
+    }
+    const g = sheet(rows, true), n = g.attributes.normal, p = g.attributes.position, C = [], c = new T.Color(), lt = new T.Color(0xf0ece0);
+    for (let i = 0; i < p.count; i++) {
+      const r = (i / K) | 0;
+      if (n.getX(i) * (p.getX(i) - f.c.x) + n.getY(i) * (p.getY(i) - f.c.y) + n.getZ(i) * (p.getZ(i) - f.c.z) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+      c.copy(base);
+      if (!plain) { if (r === L - 2 || r === L - 4) c.lerp(lt, r === L - 2 ? 0.85 : i % 2 ? 0.6 : 0); else c.multiplyScalar(r % 2 ? 0.9 : 1.08); }
+      else c.multiplyScalar(((i % K) % 7 === 0 ? 0.8 : 1));
+      C.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(p.count * 2), 2));
+    return g;
+  }
+  // מטפחת (טיכל): מכסה את כל השיער, נפח וקשר מאחור, קפלים רכים; הפנים, האוזניים והצוואר גלויים
+  function tichelGeo(m, col) {
+    const f = headField(m, m.skull.filter((p) => Math.abs(p.x) < 0.074)), K = 40, rows = [], v = new T.Vector3(), ax = new T.Vector3(0, Math.cos(-0.5), Math.sin(-0.5)), bx = new T.Vector3(1, 0, 0), bz = new T.Vector3().crossVectors(bx, ax);
+    for (let r = 0; r <= 12; r++) {
+      const row = [];
+      for (let k = 0; k < K; k++) {
+        const a = (k / K) * Math.PI * 2, front = Math.max(0, -Math.sin(a) * (bz.z < 0 ? 1 : -1)), back = Math.max(0, Math.sin(a) * (bz.z < 0 ? 1 : -1));
+        const lim = 1.60 + 0.20 * front * front + 0.26 * back * back + 0.21 * Math.abs(Math.cos(a)), an = Math.min(1, r / 11) * lim;
+        v.copy(ax).multiplyScalar(Math.cos(an)).addScaledVector(bx, Math.sin(an) * Math.cos(a)).addScaledVector(bz, Math.sin(an) * Math.sin(a));
+        const bk = Math.max(0, -v.z - 0.15), fold = Math.sin(a * 9 + an * 5) * 0.0018 + Math.sin(a * 5 - an * 9) * 0.0016;
+        const d = f.r(v.x, v.y, v.z) + (r === 12 ? 0.001 : 0.009) + 0.030 * bk * bk * Math.sin(Math.min(Math.PI, an * 1.7)) + fold * Math.min(1, r / 3);
+        row.push([f.c.x + v.x * d, f.c.y + v.y * d, f.c.z + v.z * d]);
+      }
+      rows.push(row);
+    }
+    const nz = f.c.z - f.r(0, -0.35, -0.93) * 0.95 - 0.008, ny = f.c.y - 0.05, c2 = new T.Color(col).multiplyScalar(0.86).getHex();
+    return fuse([[sheet(rows, true), col], [new T.SphereGeometry(0.021, 12, 8), c2, 0, ny, nz, 0, 0, 0, 1.2, 0.9, 0.8], [rbox(0.036, 0.15, 0.008, 0.0035), col, 0.016, ny - 0.085, nz + 0.012, -0.1, 0, 0.12], [rbox(0.034, 0.13, 0.008, 0.0035), c2, -0.017, ny - 0.075, nz + 0.008, -0.1, 0, -0.14]]);
+  }
+  function capGeo(m, col) {
+    const h = headRing(m), K = 32, rx = h.rx + 0.007, rz = h.rz + 0.007, H = 0.092, rows = [], y0 = h.top - 0.085;
+    for (const [s, y] of [[1, 0], [1.005, 0.25], [0.97, 0.5], [0.87, 0.74], [0.68, 0.9], [0.4, 0.985], [0.03, 1]]) { const o = []; for (let k = 0; k < K; k++) { const a = (k / K) * Math.PI * 2; o.push([h.cx + Math.sin(a) * rx * s, y0 + y * H + Math.max(0, -Math.cos(a)) * -0.006 * (1 - y), h.cz + Math.cos(a) * rz * s]); } rows.push(o); }
+    // מצחייה מקומרת
+    const vis = [], c2 = new T.Color(col).multiplyScalar(0.82).getHex();
+    for (const off of [0.002, -0.0025]) { const L = off > 0 ? [0, 0.3, 0.6, 0.85, 1] : [1, 0.85, 0.6, 0.3, 0]; for (const t of L) { const o = []; for (let k = 0; k <= 16; k++) { const a = (k / 16 - 0.5) * 2.05, u = k / 8 - 1, len = 0.08 * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(u), 3.2))); o.push([h.cx + Math.sin(a) * (rx - 0.002 + t * len * 0.35), y0 + 0.004 + off - 0.018 * u * u * t - 0.014 * t, h.cz + Math.cos(a) * (rz - 0.002) + t * len]); } vis.push(o); } }
+    return { geo: fuse([[sheet(rows, true), col], [sheet(vis, false), c2], [new T.SphereGeometry(0.006, 8, 6), c2, h.cx, y0 + H + 0.001, h.cz, 0, 0, 0, 1, 0.6, 1]]), line: y0 + 0.012 };
+  }
+  function glassesGeo(m) {
+    const e = m.eye, R = 0.0205, X = e.x + 0.001, z = e.z + m.R + 0.013, TH = 0.0013, c = 0x23242a, L = [];
+    let wide = 0.066;
+    for (const p of m.skull) if (Math.abs(p.y - e.y) < 0.01 && p.z < e.z - 0.02 && p.z > e.z - 0.07) wide = Math.max(wide, Math.abs(p.x));
+    wide = Math.min(wide, 0.082);
+    for (const s of [-1, 1]) {
+      L.push([new T.TorusGeometry(R, TH, 6, 28), c, s * X, e.y - 0.002, z - 0.001, 0, s * 0.1, 0, 1.08, 0.86, 1]);
+      const x0 = s * (X + R * 1.06), x1 = s * (wide + 0.002), z1 = e.z - 0.078, len = Math.hypot(x1 - x0, z - z1);
+      L.push([new T.BoxGeometry(TH * 1.6, TH * 2, len), c, (x0 + x1) / 2, e.y + 0.004, (z + z1) / 2 - 0.002, 0, Math.atan2(x0 - x1, z - z1), 0]);
+    }
+    L.push([new T.TorusGeometry(0.0115, TH, 5, 12, Math.PI), c, 0, e.y + 0.0005, z, 0, 0, 0, 1, 0.55, 1]);
+    return fuse(L);
+  }
+  function headphonesGeo(m) {
+    const h = headRing(m), r = h.rx + 0.016, y = m.eye.y - 0.012, H = h.top - y + 0.008, L = [[new T.TorusGeometry(1, 0.075, 8, 28, Math.PI), 0x26272b, h.cx, y, h.cz - 0.005, 0, 0, 0, r, H, 0.11]];
+    for (const s of [-1, 1]) L.push([new T.CylinderGeometry(0.036, 0.040, 0.026, 20), 0xc8402f, h.cx + s * (r + 0.004), y, h.cz - 0.005, 0, 0, (-s * Math.PI) / 2], [new T.CylinderGeometry(0.041, 0.041, 0.016, 20), 0x1b1c1f, h.cx + s * (r - 0.012), y, h.cz - 0.005, 0, 0, Math.PI / 2]);
+    return fuse(L);
+  }
+  // ציציות: ארבע פינות, שמונה חוטים וקשרים בכל אחת. aT = מרחק מנקודת התלייה (לנפנוף בשיידר)
+  function tzitzitGeo(band, y, len) {
+    const list = [], cx = (band.min.x + band.max.x) / 2, cz = (band.min.z + band.max.z) / 2, hx = (band.max.x - band.min.x) / 2 + 0.004, dz = (band.max.z - band.min.z) * 0.24;
+    const st = new T.CylinderGeometry(0.0021, 0.0017, 1, 4, 5);
+    st.translate(0, -0.5, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = cx + sx * hx, z = cz + sz * dz;
+      for (let k = 0; k < 8; k++) list.push([st, k % 3 ? 0xf3f1e8 : 0xe6e2d4, x + ((k % 2) - 0.5) * 0.006, y - 0.05, z + ((k >> 1) - 1.5) * 0.0055, ((k >> 1) - 1.5) * 0.026, 0, ((k % 2) - 0.5) * 0.03, 1, len * (0.82 + ((k * 37) % 10) / 55), 1]);
+      for (let k = 0; k < 5; k++) list.push([new T.SphereGeometry(0.0062, 7, 5), 0xf6f4ec, x, y - 0.006 - k * 0.0105, z, 0, 0, 0, 1, 0.85, 1.1]);
+    }
+    const g = fuse(list), p = g.attributes.position, t = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) t[i] = Math.max(0, y - p.getY(i));
+    g.setAttribute('aT', new T.BufferAttribute(t, 1));
+    return g;
+  }
+  // נקודות הבגד ששייכות לגוף ולירכיים (בלי שרוולים) בטווח גובה
+  function bandOf(m, geo, y0, y1, re) {
+    const p = geo.attributes.position, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, v = new T.Vector3(), b = new T.Box3();
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      if (y < y0 || y > y1) continue;
+      let bi = si.getX(i), bw = sw.getX(i);
+      if (sw.getY(i) > bw) { bi = si.getY(i); bw = sw.getY(i); }
+      if (sw.getZ(i) > bw) { bi = si.getZ(i); bw = sw.getZ(i); }
+      if (sw.getW(i) > bw) bi = si.getW(i);
+      if (re.test(NAMES[m.order[bi]] || '')) b.expandByPoint(v.fromBufferAttribute(p, i));
+    }
+    return b;
+  }
+  // חזית חולצה לבנה: בדגם הוסרה העניבה ונשאר פתח בחזה. משטח מקומר עם פס כפתורים, מוצמד לעצמות של דש החליפה
+  function shirtFront(m, suit) {
+    const p = suit.attributes.position, si = suit.attributes.skinIndex, sw = suit.attributes.skinWeight, nk = m.RP[IX.neck_01 * 3 + 1], y1 = nk + 0.022, y0 = nk - 0.31, NX = 12, NY = 18, P = [], C = [], SI = [], SW = [], I = [];
+    const F = [];
+    for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0.02 && Math.abs(p.getX(i)) < 0.14 && p.getY(i) < y1 + 0.05 && p.getY(i) > y0 - 0.05) F.push(i);
+    const front = (x, y) => { let z = -1; for (const i of F) if (Math.abs(p.getX(i) - x) < 0.014 && Math.abs(p.getY(i) - y) < 0.016) z = Math.max(z, p.getZ(i)); return z; };
+    for (let r = 0; r <= NY; r++) {
+      const t = r / NY, y = y0 + (y1 - y0) * t, w = 0.012 + 0.053 * sm(0, 0.85, t);
+      let zl = -1;
+      for (const x of [w, -w, w + 0.012, -w - 0.012]) zl = Math.max(zl, front(x, y));
+      if (zl < 0) zl = P.length ? P[P.length - 1] - 0.004 : 0.1;
+      for (let k = 0; k <= NX; k++) {
+        const u = (k / NX) * 2 - 1, x = u * w;
+        P.push(x, y, zl - 0.006 + 0.005 * (1 - u * u) - 0.016 * u * u * u * u);
+        const d = Math.abs(x), btn = (t * 6.2) % 1;
+        const s = d < 0.0035 && btn > 0.42 && btn < 0.62 ? 0.62 : Math.abs(d - 0.016) < 0.003 ? 0.86 : 0.95;
+        C.push(s, s, s * 0.985);
+        let bi = 0, bd = 1e9;
+        for (const i of F) { const e = (p.getX(i) - x) ** 2 + (p.getY(i) - y) ** 2; if (e < bd) { bd = e; bi = i; } }
+        SI.push(si.getX(bi), si.getY(bi), si.getZ(bi), si.getW(bi));
+        SW.push(sw.getX(bi), sw.getY(bi), sw.getZ(bi), sw.getW(bi));
+        if (r && k) { const a = (r - 1) * (NX + 1) + k - 1; I.push(a, a + 1, a + NX + 1, a + 1, a + NX + 2, a + NX + 1); }
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array((P.length / 3) * 2), 2));
+    g.setAttribute('skinIndex', new T.Uint16BufferAttribute(SI, 4));
+    g.setAttribute('skinWeight', new T.Float32BufferAttribute(SW, 4));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    g.boundingSphere = new T.Sphere(new T.Vector3(0, 0.9, 0), 1.75);
+    return g;
+  }
+
+  // ================= דמות =================
+  const once = (m, k, f) => (m.memo || (m.memo = {}))[k] || (m.memo[k] = f());
+  // מאגרי עבודה משותפים (כל דמות מחושבת לבד, אחת אחרי השנייה)
+  let N = 0, LR, D, PO;
+  const TMP = new Float32Array(4), VA = new Float32Array(3), VB = new Float32Array(3), VC = new Float32Array(3), BQ = new Float32Array(4), WQ = new Float32Array(4);
+  const LOCO = ['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'];
+
+  async function buildChar(m, opts) {
+    N = NAMES.length;
+    if (!LR) { LR = new Float32Array(N * 4); D = new Float32Array(N * 4); PO = new Float32Array(N * 3); }
+    const SCALE = opts.scale || 1.08, group = new T.Group(), root = new T.Group();
     root.scale.setScalar(SCALE);
+    root.position.y = 0.012; // סוליה מעל פני הריצוף (שכבות הקרקע מונחות מילימטרים מעל 0)
     group.add(root);
-    let cur = null, curName = '';
-    function play(name, ts) {
-      const a = acts[name] || acts.Idle_Loop;
-      a.timeScale = ts || 1;
-      if (curName === name) return;
-      a.reset().setEffectiveWeight(1).fadeIn(0.18).play();
-      if (cur) cur.fadeOut(0.18);
-      cur = a;
-      curName = name;
+    const U = {
+      uEye: { value: new T.Vector4(m.eye.x, m.eye.y, m.eye.z, m.R) }, uJaw: { value: new T.Vector4(m.hingeY, m.hingeZ, 0, 0) }, uFace: { value: new T.Vector4() },
+      uCut: { value: new T.Vector4(0, 0, m.sole, 9) }, uJaw0: { value: m.RP[IX.neck_01 * 3 + 1] + 0.005 }, uSwing: { value: new T.Vector2() },
+    };
+    const bones = m.order.map(() => new T.Bone()), sk = new T.Skeleton(bones, bones.map(() => new T.Matrix4()));
+    sk.computeBoneTexture();
+    const BM = sk.boneMatrices;
+    sk.update = () => {}; // המטריצות נכתבות כאן ישירות
+    const meshes = [], add = (geo, mt, shadow) => {
+      const o = new T.SkinnedMesh(geo, mt);
+      o.bindMode = 'detached';
+      o.bind(sk, new T.Matrix4());
+      o.matrixAutoUpdate = false;
+      o.castShadow = !!shadow;
+      o.receiveShadow = true;
+      root.add(o);
+      meshes.push(o);
+      return o;
+    };
+    // ---------- צבעים ----------
+    const has = (k) => opts[k] !== undefined && opts[k] !== null;
+    const hairC = has('hair') ? opts.hair : has('beard') ? opts.beard : 0x4a3323, beardC = has('beard') ? opts.beard : hairC, covered = opts.hat || has('cap');
+    // גוון עור: היעד חלקי הצבע הממוצע של המרקם, כדי שעור כהה ייצא חום ולא כתום
+    const skinC = new T.Color(0xffffff);
+    if (has('skin')) { const c = new T.Color(opts.skin), l = (c.r + c.g + c.b) / 3; c.lerp(new T.Color(l, l * 0.97, l * 0.93), 0.12); skinC.setRGB(Math.min(1.08, c.r / 0.91), Math.min(1.08, c.g / 0.735), Math.min(1.08, c.b / 0.60)); }
+    let hatLine = 9, headGeo = null, extra = [];
+    if (opts.hat) { const h = once(m, 'hat' + opts.hat, () => hatGeo(m, opts.hat)); headGeo = h.geo; hatLine = h.line; }
+    else if (has('cap')) { const h = once(m, 'cap' + opts.cap, () => capGeo(m, opts.cap)); headGeo = h.geo; hatLine = h.line; }
+    else if (has('tichel')) headGeo = once(m, 'ti' + opts.tichel, () => tichelGeo(m, opts.tichel));
+    else if (has('kippah')) headGeo = once(m, 'kp' + [opts.kippah, opts.kippahPlain, opts.kippahSize], () => kippahGeo(m, opts.kippah, opts.kippahPlain, opts.kippahSize));
+    U.uCut.value.w = has('tichel') ? -1 : hatLine;
+    if (opts.glasses) extra.push(once(m, 'gl', () => glassesGeo(m)));
+    if (opts.headphones) extra.push(once(m, 'hp', () => headphonesGeo(m)));
+    const topPart = m.parts.find((p) => p.kind === 'top'), botPart = m.parts.find((p) => p.kind === 'bottom');
+    const topC = topPart ? new T.Color(has('top') ? opts.top : topPart.color) : null, botC = botPart ? new T.Color(has('bottom') ? opts.bottom : botPart.color) : null;
+    const soft = (c, k) => { const l = (c.r + c.g + c.b) / 3; return c.lerp(new T.Color(l, l, l), k); };
+    if (topC) soft(topC, m.woman ? 0.18 : 0.32);
+    if (botC) soft(botC, 0.12);
+    // בד כהה חלק: לא יורד לשחור מוחלט
+    for (const c of [topC, botC]) if (c) c.setRGB(Math.max(c.r, 0.095), Math.max(c.g, 0.098), Math.max(c.b, 0.11));
+    const wide = m.H / 1.75, apron = has('apron'), pack = has('backpack');
+    const dec = new T.Vector4(apron ? 1 : opts.shirtFront ? -1 : 0, m.H, wide, pack ? 1 : 0);
+    const cover = m.woman ? m.RP[IX.neck_01 * 3 + 1] - 0.004 : topC ? m.RP[IX.neck_01 * 3 + 1] - 0.075 : 0;
+    let cloth = null;
+    for (const p of m.parts) {
+      const tex = { map: p.map || null, normalMap: p.normalMap };
+      if (p.map) p.map.encoding = T.LinearEncoding;
+      if (p.map) p.map.anisotropy = 4;
+      if (p.kind === 'body') add(p.geo, mat('skin', U, { ...tex, tone: has('tichel') ? opts.tichel : 0, color: skinC, face: 1, dec: new T.Vector4(cover, wide, m.mouthY, m.mouthZ), decA: topC || 0, decB: botC ? botC.clone().multiplyScalar(0.45) : 0 }), true);
+      else if (p.kind === 'brow') add(p.geo, mat('hair', U, { map: p.map, color: new T.Color(hairC).lerp(new T.Color(0x3a2a20), 0.25), soft: 1, side: T.DoubleSide, brow: 1 }));
+      else if (p.kind === 'lash') add(p.geo, mat('hair', U, { map: p.map, color: 0x17110d, alpha: 0.5, side: T.DoubleSide, face: 1 }));
+      else if (p.kind === 'eye') add(p.geo, mat('eye', U, { map: p.map, tone: opts.eyes || [0x5b3a20, 0x4a3420, 0x6a5232, 0x55663f, 0x4a6478][(hairC >> 3) % 5] }));
+      else if (p.kind === 'beard' || p.kind === 'mous') { if (!opts.noBeard) add(p.geo, mat('hair', U, { map: p.map, color: beardC, side: T.DoubleSide, face: 1, soft: 1 }), p.kind === 'beard'); }
+      else if (p.kind === 'hair') { if (!has('tichel')) add(p.geo, mat('hair', U, { map: p.map, color: hairC, alpha: 0.45, side: T.DoubleSide, cut: covered ? 'hat' : /short03/i.test(p.name) ? 'fringe' : /bob0/i.test(p.name) ? 'bob' : 'none' }), true); }
+      else if (p.kind === 'shoes') { const lt = has('shoes'); add(p.geo, mat('shoes', U, { map: lt ? null : p.map, normalMap: p.normalMap, dec: new T.Vector4(/shoes06/.test(p.name) ? 1 : 0, 0, 0, 0), color: lt ? opts.shoes : /shoes06/.test(p.name) ? 0x5a5656 : /shoes03/.test(p.name) ? 0xbcbcbc : 0x8a8a8a }), true); }
+      else if (p.kind === 'bottom' && m.woman) add(p.geo, mat('skirt', U, { map: null, color: botC, side: T.DoubleSide, dec: new T.Vector4(0, m.H, 0, 0) }), true);
+      else {
+        const c = p.kind === 'top' ? topC : p.kind === 'bottom' ? botC : /suit0/.test(p.name) && opts.suitTone ? new T.Color(opts.suitTone) : new T.Color(0xffffff);
+        // חליפה כהה עם גוון (למשל כחול): המרקם שחור, לכן מכפילים בגוון בהיר
+        add(p.geo, mat('cloth', U, { ...tex, color: c, dec: m.woman ? new T.Vector4(2, m.belt, 0, 0) : dec, decA: m.woman ? botC : apron ? opts.apron : 0, decB: pack ? opts.backpack : 0, side: T.DoubleSide }), true);
+        if (p.kind !== 'bottom') cloth = p.geo;
+      }
     }
-    // סיבוב עצם סביב ציר בעולם, ואימות איבר לכיוון נקודה — לתנועות שאין בקליפים (טלפון, ראש בקצב)
-    const qa = new T.Quaternion(), qb = new T.Quaternion(), va = new T.Vector3(), vb = new T.Vector3(), vc = new T.Vector3();
-    function turn(bone, q) {
-      bone.getWorldQuaternion(qa).premultiply(q);
-      bone.parent.getWorldQuaternion(qb).invert();
-      bone.quaternion.copy(qb.multiply(qa));
-      bone.updateMatrixWorld(true);
+    await breathe(true);
+    const suit = m.parts.find((p) => /elegantsuit01/.test(p.name) && p.kind === 'cloth');
+    if (opts.shirtFront && suit) add(once(m, 'shirt', () => shirtFront(m, suit.geo)), mat('cloth', U, { color: 0xffffff, vc: true, side: T.DoubleSide }));
+    await breathe(true);
+    // ---------- חלקים שצמודים לעצם אחת ----------
+    const hooks = [];
+    const hook = (bone, geo, kind, o, shadow) => {
+      const mt = mat(kind, U, Object.assign({ vc: true, side: T.DoubleSide }, o)), me = new T.Mesh(geo, mt);
+      geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0.9, 0), 1.75);
+      me.matrixAutoUpdate = false;
+      me.castShadow = !!shadow;
+      me.receiveShadow = true;
+      root.add(me);
+      hooks.push([IX[bone], me]);
+      return me;
+    };
+    const isKip = !opts.hat && !has('cap');
+    if (headGeo) hook('head', headGeo, isKip ? 'cloth' : 'acc', { head: 1 }, true);
+    for (const g of extra) hook('head', g, 'acc', { head: 1 });
+    if (pack) {
+      const y = m.RP[IX.spine_03 * 3 + 1] - 0.02, b = bandOf(m, cloth, y - 0.12, y + 0.12, /^spine_0/), c = opts.backpack, c2 = new T.Color(c).multiplyScalar(0.72).getHex();
+      const z = b.min.z - 0.062;
+      hook('spine_03', once(m, 'bag' + c, () => fuse([[rbox(0.29, 0.41, 0.15, 0.055), c, 0, y - 0.03, z], [rbox(0.23, 0.19, 0.055, 0.026), c2, 0, y - 0.11, z - 0.078], [rbox(0.21, 0.008, 0.008, 0.003), 0xc9c5ba, 0, y - 0.022, z - 0.098], [new T.TorusGeometry(0.028, 0.006, 6, 12, Math.PI), c2, 0, y + 0.17, z + 0.03]])), 'cloth', {}, true);
     }
-    function aim(bone, kid, target) {
-      bone.getWorldPosition(va);
-      kid.getWorldPosition(vb);
-      vb.sub(va).normalize();
-      vc.copy(target).sub(va).normalize();
-      turn(bone, new T.Quaternion().setFromUnitVectors(vb, vc));
+    if (opts.phone) {
+      const h = IX.hand_r * 3, k = IX.middle_01_r * 3, i1 = IX.index_01_r * 3, i4 = IX.pinky_01_r * 3, R = m.RP;
+      const f = new T.Vector3(R[k] - R[h], R[k + 1] - R[h + 1], R[k + 2] - R[h + 2]).normalize(), s = new T.Vector3(R[i1] - R[i4], R[i1 + 1] - R[i4 + 1], R[i1 + 2] - R[i4 + 2]).normalize(), n = new T.Vector3().crossVectors(s, f).normalize();
+      const g = fuse([[rbox(0.072, 0.15, 0.009, 0.004), 0x101114], [rbox(0.066, 0.138, 0.002, 0.0009), 0x2a3444, 0, 0, 0.005]]);
+      s.crossVectors(f, n).normalize();
+      g.applyMatrix4(new T.Matrix4().makeBasis(s, f, n).setPosition(R[k] + n.x * 0.03, R[k + 1] + n.y * 0.03, R[k + 2] + n.z * 0.03));
+      hook('hand_r', g, 'acc', {});
     }
-    play('Idle_Loop');
-    // כל דמות מתחילה בנקודה אחרת באנימציה — לא כולם זזים יחד
-    mixer.update(Math.random() * 3);
+    let tz = null;
+    if (opts.tzitzit) {
+      const src = cloth || m.parts.find((p) => p.kind === 'body').geo, y = m.sole + m.H * (suit ? 0.475 : 0.53), re = /^(pelvis|spine_0[12]|thigh_)/;
+      let b = bandOf(m, src, y - 0.02, y + 0.06, re);
+      if (botPart) b.union(bandOf(m, botPart.geo, y - 0.02, y + 0.06, re));
+      if (b.isEmpty()) b.set(new T.Vector3(-0.17, 0, -0.1), new T.Vector3(0.17, 0, 0.1));
+      tz = hook('pelvis', once(m, 'tz', () => tzitzitGeo(b, y, m.H * 0.2)), 'acc', {});
+      const base = tz.material.onBeforeCompile;
+      tz.material.onBeforeCompile = (sh) => { base(sh); sh.uniforms.uSwing = U.uSwing; sh.vertexShader = 'attribute float aT; uniform vec2 uSwing;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz += uSwing * aT; transformed.y += aT * (1.0 - 1.0 / sqrt(1.0 + dot(uSwing, uSwing)));'); };
+      tz.material.customProgramCacheKey = () => 'rcTz';
+    }
+    await breathe(true);
+
+    // ================= תנועה =================
+    const RP = m.RP, OFF = m.OFF, KP = RP[1 + IX.pelvis * 3] / SK, BASE = -(RP[IX.foot_l * 3 + 1] - m.ankle);
+    const len = (a, b) => Math.hypot(RP[a * 3] - RP[b * 3], RP[a * 3 + 1] - RP[b * 3 + 1], RP[a * 3 + 2] - RP[b * 3 + 2]);
+    const LEG = ['l', 'r'].map((s) => ({ a: IX['thigh_' + s], b: IX['calf_' + s], c: IX['foot_' + s], ball: IX['ball_' + s] })), ARM = ['l', 'r'].map((s) => ({ a: IX['upperarm_' + s], b: IX['lowerarm_' + s], c: IX['hand_' + s], mid: IX['middle_01_' + s], idx: IX['index_01_' + s], pin: IX['pinky_01_' + s], cl: IX['clavicle_' + s] }));
+    for (const L of LEG.concat(ARM)) {
+      L.l1 = len(L.a, L.b);
+      L.l2 = len(L.b, L.c);
+      const arm = L.mid !== undefined, q = (a, b) => { const o = new Float32Array(4), pz = arm ? -1 : 1; basisQ(o, 0, RP[b * 3] - RP[a * 3], RP[b * 3 + 1] - RP[a * 3 + 1], RP[b * 3 + 2] - RP[a * 3 + 2], 0, arm ? -0.25 : 0, pz); conj(o, 0); return o; };
+      L.q1 = q(L.a, L.b);
+      L.q2 = q(L.b, L.c);
+      if (arm) {
+        // כיוון האצבעות, כיוון האגודל ומרכז האחיזה בכף היד
+        const h = L.c * 3, f = [0, 1, 2].map((c) => RP[L.mid * 3 + c] - RP[h + c]), t = [0, 1, 2].map((c) => RP[L.idx * 3 + c] - RP[L.pin * 3 + c]);
+        L.qh = new Float32Array(4);
+        basisQ(L.qh, 0, f[0], f[1], f[2], t[0], t[1], t[2]);
+        conj(L.qh, 0);
+        L.hl = Math.hypot(...f);
+      }
+    }
+    // IK לשני מקטעים: קובע את D של שני העצמות כך שהשלישית תגיע ל-(x,y,z); (px,py,pz) = לאן פונה הברך/המרפק
+    function limb(L, x, y, z, px, py, pz) {
+      const a = L.a * 3;
+      let dx = x - PO[a], dy = y - PO[a + 1], dz = z - PO[a + 2], d = Math.hypot(dx, dy, dz) || 1e-4;
+      const mx = (L.l1 + L.l2) * 0.9995;
+      dx /= d; dy /= d; dz /= d;
+      d = Math.min(mx, Math.max(Math.abs(L.l1 - L.l2) + 0.01, d));
+      const c = (L.l1 * L.l1 + d * d - L.l2 * L.l2) / (2 * L.l1 * d), s = Math.sqrt(Math.max(0, 1 - c * c));
+      let k = px * dx + py * dy + pz * dz;
+      px -= k * dx; py -= k * dy; pz -= k * dz;
+      k = 1 / (Math.hypot(px, py, pz) || 1);
+      px *= k; py *= k; pz *= k;
+      const ux = dx * c + px * s, uy = dy * c + py * s, uz = dz * c + pz * s, b = L.b * 3, e = L.c * 3;
+      basisQ(D, L.a * 4, ux, uy, uz, px, py, pz);
+      qmul(D, L.a * 4, D, L.a * 4, L.q1, 0);
+      PO[b] = PO[a] + ux * L.l1; PO[b + 1] = PO[a + 1] + uy * L.l1; PO[b + 2] = PO[a + 2] + uz * L.l1;
+      const vx = PO[a] + dx * d - PO[b], vy = PO[a + 1] + dy * d - PO[b + 1], vz = PO[a + 2] + dz * d - PO[b + 2];
+      basisQ(D, L.b * 4, vx, vy, vz, px, py, pz);
+      qmul(D, L.b * 4, D, L.b * 4, L.q2, 0);
+      const l = L.l2 / (Math.hypot(vx, vy, vz) || 1);
+      PO[e] = PO[b] + vx * l; PO[e + 1] = PO[b + 1] + vy * l; PO[e + 2] = PO[b + 2] + vz * l;
+    }
+    await breathe(true);
+    // תנוחת עמידה: גוף ישר, ידיים תלויות לצד הגוף עם כיפוף קל, אצבעות רפויות
+    const STAND = new Float32Array(N * 4), GRIP = CLIPS.Driving_Loop, IDLE = CLIPS.Idle_Loop;
+    for (let i = 0; i < N; i++) STAND[i * 4 + 3] = 1;
+    ARM.forEach((L, k) => {
+      const s = k ? -1 : 1, fat = Math.max(0, bandOf(m, cloth || m.parts.find((p) => p.kind === 'body').geo, m.sole + m.H * 0.5, m.sole + m.H * 0.62, /^(pelvis|spine_)/).max.x - 0.15);
+      const n3 = (x, y, z) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; }, dir = (a, b) => n3(RP[b * 3] - RP[a * 3], RP[b * 3 + 1] - RP[a * 3 + 1], RP[b * 3 + 2] - RP[a * 3 + 2]);
+      const du = new Float32Array([0, 0, 0, 1]), dl = new Float32Array(4), dh = new Float32Array(4), t = new Float32Array(4), v = new Float32Array(3), r1 = dir(L.a, L.b), r2 = dir(L.b, L.c), r3 = dir(L.c, L.mid);
+      const w1 = n3(s * ((m.woman ? 0.10 : 0.13) + fat * 0.9), -0.98, m.woman ? 0.09 : -0.02), w2 = n3(s * (0.02 + fat * 0.4), -0.97, 0.22), w3 = n3(-s * 0.02, -0.985, 0.13);
+      arcL(du, 0, ...r1, ...w1);
+      dl.set(du);
+      vrot(v, 0, du, 0, r2, 0);
+      arcL(dl, 0, v[0], v[1], v[2], ...w2);
+      dh.set(dl);
+      vrot(v, 0, dl, 0, r3, 0);
+      arcL(dh, 0, v[0], v[1], v[2], ...w3);
+      STAND.set(du, L.a * 4);
+      t.set(du); conj(t, 0); qmul(STAND, L.b * 4, t, 0, dl, 0);
+      t.set(dl); conj(t, 0); qmul(STAND, L.c * 4, t, 0, dh, 0);
+      const side = k ? '_r' : '_l';
+      NAMES.forEach((nm, i) => { if (/^(index|middle|ring|pinky|thumb)/.test(nm) && nm.endsWith(side)) qmix(STAND, i * 4, IDLE.rot, i * 4, /^index/.test(nm) ? 0.22 : /^thumb/.test(nm) ? 0.3 : 0.32); });
+    });
+    const FING = NAMES.map((n) => /^(index|middle|ring|pinky|thumb)/.test(n)), LEGB = NAMES.map((n) => /^(pelvis|thigh|calf|foot|ball)/.test(n)), ARMB = NAMES.map((n) => /^(clavicle|upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)/.test(n));
+    const sd = Math.random() * 100, w = { loco: 0, sit: 0, ride: 0, air: 0, talk: 0, phone: 0, walk: 1, jog: 0, run: 0 };
+    let ph = Math.random(), v = 0, tt = sd, lx = 0, lz = 0, lr = 0, first = true, yawR = 0, look = [0, 0], eyes = [0, 0], sac = [0, 0], sacT = 0, blinkT = 1 + Math.random() * 3, blink = 0, jaw = 0, jawT = 0, swing = [0, 0], shuffle = 0, brow = 0, clipT = Math.random() * 3;
+
+    function sample(c, t, k, sel) {
+      const R0 = c.rot, f = (((t % 1) + 1) % 1) * c.F, a = Math.floor(f) % c.F, b = (a + 1) % c.F, u = f - Math.floor(f);
+      for (let i = 0; i < N; i++) {
+        if (sel && !sel[i]) continue;
+        const o = i * 4;
+        // ממוצע שתי תמונות סמוכות וערבוב לתוך התנוחה, בלי הקצאות
+        const j = (a * N + i) * 4, l = (b * N + i) * 4, z = R0[j] * R0[l] + R0[j + 1] * R0[l + 1] + R0[j + 2] * R0[l + 2] + R0[j + 3] * R0[l + 3] < 0 ? -u : u, y = 1 - u;
+        const qx = R0[j] * y + R0[l] * z, qy = R0[j + 1] * y + R0[l + 1] * z, qz = R0[j + 2] * y + R0[l + 2] * z, qw = R0[j + 3] * y + R0[l + 3] * z;
+        const g = LR[o] * qx + LR[o + 1] * qy + LR[o + 2] * qz + LR[o + 3] * qw < 0 ? -k : k, h = 1 - k;
+        LR[o] = LR[o] * h + qx * g; LR[o + 1] = LR[o + 1] * h + qy * g; LR[o + 2] = LR[o + 2] * h + qz * g; LR[o + 3] = LR[o + 3] * h + qw * g;
+        qnorm(LR, o);
+      }
+      VA[0] = c.pel[a * 3]; VA[1] = c.pel[a * 3 + 1]; VA[2] = c.pel[a * 3 + 2];
+      return VA;
+    }
+    // FK מעצם אחת והלאה (הסדר: אב לפני בן)
+    function fk(from, only) {
+      for (let i = from; i < N; i++) {
+        const p = PAR[i];
+        if (only && !only(i)) continue;
+        if (p < 0) { D[0] = LR[0]; D[1] = LR[1]; D[2] = LR[2]; D[3] = LR[3]; continue; }
+        qmul(D, i * 4, D, p * 4, LR, i * 4);
+        vrot(PO, i * 3, D, p * 4, OFF, i * 3, PO, p * 3);
+      }
+    }
+    const inHand = NAMES.map((n) => (/^(index|middle|ring|pinky|thumb)/.test(n) ? (n.endsWith('_l') ? 1 : 2) : 0));
+    const LX = new T.Vector3();
+
+    // st: { moving, spd, jy, sit, seat, ride, talk, look: {x,y,z}|null, eyeOnly, bop, phoneUp }
+    function update(dt, st) {
+      const g = group.parent || group, gx = g.position.x, gz = g.position.z, yaw = g.rotation.y;
+      tt += dt;
+      if (first) { lx = gx; lz = gz; lr = yaw; }
+      // מהירות אמיתית לפי הדרך שנעשתה: כף הרגל לא מחליקה גם ליד קיר או בקצב תמונות נמוך
+      const mv = Math.hypot(gx - lx, gz - lz);
+      if (dt > 1e-3) {
+        const vn = mv / dt > 16 ? v : mv / dt, dy = G.wrapAngle(yaw - lr);
+        v += (vn - v) * ease(st.moving === false ? 16 : 9, dt);
+        yawR += (Math.min(6, Math.abs(dy) / dt) - yawR) * ease(10, dt);
+        lx = gx; lz = gz; lr = yaw;
+      }
+      const to = (k, x, r) => (w[k] = first ? x : w[k] + (x - w[k]) * ease(r, dt));
+      const ride = !!st.ride, sit = !ride && !!st.sit, air = !ride && !sit && st.jy > 0.05, go = !ride && !sit && v > 0.15;
+      shuffle += ((!go && !ride && !sit && yawR > 0.7 ? 1 : 0) - shuffle) * ease(8, dt);
+      to('ride', ride ? 1 : 0, 9);
+      to('sit', sit ? 1 : 0, 6);
+      to('air', air ? 1 : 0, 12);
+      to('loco', go ? 1 : 0, 9);
+      to('talk', st.talk && !go && !ride ? 1 : 0, 4);
+      to('phone', st.phoneUp ? 1 : 0, 5);
+      const vs = v / SCALE / KP / SK, CW = CLIPS.Walk_Loop, CJ = CLIPS.Jog_Fwd_Loop, CS = CLIPS.Sprint_Loop; // מהירות ביחידות אורך רגל
+      const wj = sm(2.0, 3.3, v), wr = sm(6.8, 9, v);
+      to('walk', 1 - wj, 8);
+      to('jog', wj * (1 - wr), 8);
+      to('run', wj * wr, 8);
+      first = false;
+      const amp = G.clamp(v / 1.15, 0.45, 1), str = (w.walk * CW.v0 * CW.dur * amp + w.jog * CJ.v0 * CJ.dur + w.run * CS.v0 * CS.dur) || 1;
+      ph = (ph + (vs * dt) / str + shuffle * dt * 0.95) % 1;
+
+      // ---------- ערבוב הקליפים ----------
+      LR.set(STAND);
+      let py = 0, px = 0, pz = 0;
+      const wl = Math.max(w.loco * (1 - w.ride) * (1 - w.sit), 0), wm = wl + shuffle * 0.32 * (1 - wl);
+      if (wm > 0.01) {
+        let acc = 0;
+        const ws = [w.walk, w.jog, w.run];
+        for (let i = 0; i < 3; i++) {
+          if (ws[i] < 0.02) continue;
+          acc += ws[i];
+          const c = CLIPS[LOCO[i]], q = sample(c, ph + c.ph, wl > 0.02 && acc > ws[i] ? ws[i] / acc : 1);
+          px = acc > ws[i] ? G.lerp(px, q[0], ws[i] / acc) : q[0]; py = acc > ws[i] ? G.lerp(py, q[1], ws[i] / acc) : q[1]; pz = acc > ws[i] ? G.lerp(pz, q[2], ws[i] / acc) : q[2];
+        }
+        // הליכה איטית = צעד קצר יותר; אצבעות רפויות במקום אגרוף
+        const k = wm * (w.walk > 0.5 ? amp : 1);
+        for (let i = 0; i < N; i++) { const kk = FING[i] ? k * 0.35 : k; if (kk < 0.999) qmix(LR, i * 4, STAND, i * 4, 1 - kk); }
+        px *= k; py *= k; pz *= k;
+      }
+      clipT += dt;
+      if (w.air > 0.02) { const c = CLIPS.Jump_Loop, q = sample(c, clipT / c.dur, w.air); py = G.lerp(py, q[1], w.air); }
+      if (w.sit > 0.02) { const c = CLIPS.Sitting_Idle_Loop; sample(c, clipT / c.dur, w.sit); }
+      if (w.talk > 0.02) { const c = CLIPS.Idle_Talking_Loop; sample(c, clipT / c.dur, w.talk * 0.85, ARMB); }
+      if (w.ride > 0.02) { for (let i = 0; i < N; i++) qmix(LR, i * 4, FING[i] ? GRIP.rot : STAND, i * 4, w.ride); }
+
+      // ---------- נשימה, העברת משקל ונטיות ----------
+      const still = (1 - wl) * (1 - w.ride), br = Math.sin(tt * (1.55 + wl)) , sh = Math.sin(tt * 0.37 + sd) * 0.6 + Math.sin(tt * 0.21 + sd * 2) * 0.4, sw = G.clamp(sh * 1.7, -1, 1) * still * (1 - w.sit);
+      const I0 = IX.pelvis * 4, S1 = IX.spine_01 * 4, S2 = IX.spine_02 * 4, S3 = IX.spine_03 * 4;
+      turnL(LR, I0, 0, sw * 0.05, sw * 0.035);
+      turnL(LR, S1, 0, -sw * 0.03, -sw * 0.03);
+      turnL(LR, S2, -0.010 * br - 0.01 * still, 0, -sw * 0.02);
+      turnL(LR, S3, -0.012 * br, Math.sin(tt * 0.31 + sd) * 0.03 * still, 0);
+      turnL(LR, IX.clavicle_l * 4, 0, 0, 0.012 * br);
+      turnL(LR, IX.clavicle_r * 4, 0, 0, -0.012 * br);
+      let R = ride ? st.ride : null, lean = R ? R.lean || 0 : 0;
+      if (w.ride > 0.02) {
+        const b = (R && R.bend) || 0.12, k = w.ride;
+        turnL(LR, I0, -0.10 * k, 0, 0);
+        turnL(LR, S1, (b * 0.6 + 0.05) * k, 0, -lean * 0.12 * k);
+        turnL(LR, S2, b * 0.5 * k, 0, -lean * 0.12 * k);
+        turnL(LR, S3, b * 0.3 * k, 0, 0);
+      }
+      if (st.talk) { turnL(LR, S3, 0.02 * Math.sin(tt * 2.1), 0.05 * Math.sin(tt * 0.9), 0); }
+
+      // ---------- מבט ----------
+      let ty = 0, tp = 0;
+      if (st.look) {
+        const s = Math.sin(yaw), c = Math.cos(yaw), dx = st.look.x - gx, dz = st.look.z - gz, hy = (RP[IX.head * 3 + 1] + 0.1) * SCALE, d = Math.hypot(dx, dz) || 1;
+        ty = Math.atan2(dx * c - dz * s, dx * s + dz * c);
+        tp = -Math.atan2((st.look.y || 1.65) - hy, d);
+        if (Math.abs(ty) > 1.9) ty = tp = 0; // מאחורי הגב — לא מסובבים את הראש
+      }
+      if ((sacT -= dt) < 0) { sacT = 0.7 + Math.random() * 2.4; const k = st.look ? 0.05 : 0.22; sac[0] = (Math.random() - 0.5) * k * 2; sac[1] = (Math.random() - 0.5) * k; }
+      if (!st.look && still > 0.5 && !st.talk) { ty = Math.sin(tt * 0.23 + sd * 3) * 0.35 * Math.max(0, Math.sin(tt * 0.11 + sd)); tp = 0.04 * Math.sin(tt * 0.31); }
+      const hyw = G.clamp(ty, -1.05, 1.05), hp = G.clamp(tp, -0.4, 0.45);
+      look[0] += (hyw - look[0]) * ease(5, dt);
+      look[1] += (hp - look[1]) * ease(5, dt);
+      eyes[0] += (G.clamp(ty - look[0], -0.4, 0.4) + sac[0] - eyes[0]) * ease(22, dt);
+      eyes[1] += (G.clamp(tp - look[1], -0.2, 0.2) + sac[1] - eyes[1]) * ease(22, dt);
+
+      // ---------- FK של הגוף ----------
+      const base = BASE + py * KP, hipX = px * KP + sw * 0.022, hipZ = pz * KP;
+      let hy = RP[1] + base - 0.006 * (1 - wl), hx = RP[0] + hipX, hz = RP[2] + hipZ;
+      if (w.sit > 0.02) hy = G.lerp(hy, (st.seat || 0.57) / SCALE, w.sit);
+      if (w.ride > 0.02 && R) { hx = G.lerp(hx, 0, w.ride); hy = G.lerp(hy, (R.seat[1] - root.position.y) / SCALE, w.ride); hz = G.lerp(hz, R.seat[2] / SCALE, w.ride); }
+      PO[0] = hx; PO[1] = hy; PO[2] = hz;
+      fk(0);
+      // הראש פונה ליעד: שליש בצוואר ושני שלישים בראש, מתוקן לנטיית הגו
+      const NK = IX.neck_01, HD = IX.head;
+      let hr = -lean * 0.55 * w.ride + (st.bop ? Math.sin(tt * 7) * 0.12 : 0), nod = 0;
+      if (st.bop) nod = Math.abs(Math.sin(tt * 7)) * 0.08;
+      if (st.talk) { nod += Math.sin(tt * 3.3 + sd) * 0.045 + Math.sin(tt * 5.1) * 0.02; hr += Math.sin(tt * 1.7) * 0.03; }
+      else if (st.listen) nod += Math.max(0, Math.sin(tt * 1.1 + sd)) * Math.sin(tt * 6.5) * 0.05;
+      // כמה הגו נוטה קדימה (ריצה, רכיבה) — הראש מתיישר
+      const s3 = IX.spine_03 * 4, tilt = Math.asin(G.clamp(2 * (D[s3 + 3] * D[s3] + D[s3 + 1] * D[s3 + 2]), -1, 1));
+      const fixN = G.clamp(tilt, -0.6, 0.9) * 0.4, sy = Math.atan2(2 * (D[s3 + 3] * D[s3 + 1] + D[s3] * D[s3 + 2]), 1 - 2 * (D[s3] * D[s3] + D[s3 + 1] * D[s3 + 1]));
+      const wantY = look[0] - sy * (w.loco > 0.5 ? 0.8 : 0.5);
+      turnL(D, NK * 4, -fixN + look[1] * 0.35 + nod * 0.4, wantY * 0.38, hr * 0.4);
+      vrot(PO, HD * 3, D, NK * 4, OFF, HD * 3, PO, NK * 3);
+      qmul(D, HD * 4, D, NK * 4, LR, HD * 4);
+      turnL(D, HD * 4, -fixN * 0.9 + look[1] * 0.65 + nod, wantY * 0.62, hr * 0.6);
+
+      // ---------- רגליים ----------
+      if (w.ride > 0.02 && R) {
+        const kr = w.ride;
+        for (let s = 0; s < 2; s++) {
+          const L = LEG[s], F = R.foot[s], f = L.c * 3, sg = s ? -1 : 1, pit = F[3] || 0;
+          // F = הנקודה מתחת לכרית כף הרגל; הקרסול נגזר מזווית כף הרגל
+          qeuler(pit, sg * 0.10, 0); WQ.set(E4);
+          VB[0] = RP[f] - RP[L.ball * 3]; VB[1] = RP[f + 1] - (RP[f + 1] - m.ankle); VB[2] = RP[f + 2] - RP[L.ball * 3 + 2];
+          vrot(VA, 0, WQ, 0, VB, 0);
+          limb(L, G.lerp(PO[f], F[0] / SCALE + VA[0], kr), G.lerp(PO[f + 1], (F[1] - root.position.y) / SCALE + VA[1], kr), G.lerp(PO[f + 2], F[2] / SCALE + VA[2], kr), sg * (R.knee || 0.12), 0.5, 1);
+          qmix(D, L.c * 4, WQ, 0, kr);
+          D.set(D.subarray(L.c * 4, L.c * 4 + 4), L.ball * 4);
+          vrot(PO, L.ball * 3, D, L.c * 4, OFF, L.ball * 3, PO, f);
+        }
+      } else if (w.sit > 0.02) {
+        for (let s = 0; s < 2; s++) {
+          const L = LEG[s], f = L.c * 3, sg = s ? -1 : 1;
+          limb(L, G.lerp(PO[f], sg * 0.10 + (s ? 0 : 0.012), w.sit), G.lerp(PO[f + 1], m.ankle, w.sit), G.lerp(PO[f + 2], hz + 0.43 * KP * SK + (s ? 0.05 : -0.02), w.sit), sg * 0.12, 0.5, 1);
+          qeuler(0, sg * 0.14, 0); qmix(D, L.c * 4, E4, 0, w.sit);
+          D.set(D.subarray(L.c * 4, L.c * 4 + 4), L.ball * 4);
+          vrot(PO, L.ball * 3, D, L.c * 4, OFF, L.ball * 3, PO, f);
+        }
+      } else if (w.air < 0.5) {
+        const plant = (1 - wm) * (1 - w.air);
+        if (plant > 0.01) for (let s = 0; s < 2; s++) {
+          // עמידה: כפות הרגליים נטועות מתחת לירכיים, אחת מעט קדימה, בהונות מעט החוצה
+          const L = LEG[s], f = L.c * 3, sg = s ? -1 : 1, fx = sg * (m.woman ? 0.075 : 0.098), fz = RP[f + 2] + (s ? -0.012 : 0.028) * (sd % 2 > 1 ? 1 : -1);
+          const free = Math.max(0, -sg * sw) * 0.35; // הרגל הנחה מכופפת מעט
+          limb(L, G.lerp(PO[f], fx, plant), G.lerp(PO[f + 1], m.ankle + free * 0.012, plant), G.lerp(PO[f + 2], fz + free * 0.03, plant), sg * 0.16, 0, 1);
+          qeuler(free * 0.16, sg * 0.15, 0); qmix(D, L.c * 4, E4, 0, plant);
+          D.set(D.subarray(L.c * 4, L.c * 4 + 4), L.ball * 4);
+          vrot(PO, L.ball * 3, D, L.c * 4, OFF, L.ball * 3, PO, f);
+        }
+        if (wm > 0.01) {
+          // הנמוכה מבין העקב והבהונות של שתי הרגליים נוגעת בקרקע (בריצה יש שלב באוויר — רק לא שוקעים)
+          let lo = 9;
+          for (const L of LEG) {
+            const f = L.c * 3, b = L.ball * 3;
+            VB[0] = 0; VB[1] = -m.ankle; VB[2] = m.heel + 0.02 - RP[f + 2];
+            vrot(VA, 0, D, L.c * 4, VB, 0, PO, f);
+            lo = Math.min(lo, VA[1]);
+            VB[1] = -(RP[b + 1] - (RP[f + 1] - m.ankle)); VB[2] = Math.max(0.03, m.toe - RP[b + 2] - 0.03);
+            vrot(VA, 0, D, L.ball * 4, VB, 0, PO, b);
+            lo = Math.min(lo, VA[1]);
+          }
+          const fix = lo < 0 ? -lo : -lo * w.walk * wm;
+          for (let i = 0; i < N; i++) PO[i * 3 + 1] += fix;
+        }
+      }
+
+      // ---------- ידיים ----------
+      if (w.ride > 0.02 && R && R.grip) {
+        for (let s = 0; s < 2; s++) {
+          const L = ARM[s], H = R.grip[s], sg = s ? -1 : 1, a = R.steer || 0, h = L.c * 3, ca = Math.cos(a), sa = Math.sin(a);
+          // האצבעות קדימה ולמטה מעל הידית, האגודל פונה פנימה לאורך הציר
+          basisQ(BQ, 0, sa * 0.9 - sg * ca * 0.10, -0.42, ca * 0.9 + sg * sa * 0.10, -sg * ca, 0.10, sg * sa);
+          qmul(WQ, 0, BQ, 0, L.qh, 0);
+          VB[0] = 0; VB[1] = 0; VB[2] = 0;
+          for (let c = 0; c < 3; c++) VB[c] = -(RP[L.mid * 3 + c] - RP[h + c]) * 0.62;
+          vrot(VA, 0, WQ, 0, VB, 0);
+          limb(L, G.lerp(PO[h], H[0] / SCALE + VA[0], w.ride), G.lerp(PO[h + 1], (H[1] - root.position.y + 0.032) / SCALE + VA[1], w.ride), G.lerp(PO[h + 2], H[2] / SCALE + VA[2], w.ride), sg * 0.62, -0.75, -0.35);
+          qmix(D, L.c * 4, WQ, 0, w.ride);
+          fk(0, (i) => inHand[i] === s + 1);
+        }
+      } else if (w.phone > 0.02) {
+        // טלפון לאוזן: מרפק למטה ולצד, המכשיר מקביל ללחי
+        const L = ARM[1], h = L.c * 3;
+        VB[0] = -0.105; VB[1] = m.eye.y - 0.055 - RP[HD * 3 + 1]; VB[2] = 0.03;
+        vrot(VA, 0, D, HD * 4, VB, 0, PO, HD * 3);
+        limb(L, G.lerp(PO[h], VA[0] - 0.005, w.phone), G.lerp(PO[h + 1], VA[1] - 0.125, w.phone), G.lerp(PO[h + 2], VA[2] + 0.02, w.phone), -0.55, -0.8, 0.25);
+        basisQ(BQ, 0, 0.10, 0.93, -0.28, -0.05, 0.28, 0.95);
+        qmul(WQ, 0, BQ, 0, L.qh, 0);
+        qmix(D, L.c * 4, WQ, 0, w.phone);
+        fk(0, (i) => inHand[i] === 2);
+      }
+
+      // ---------- מטריצות העצמות ----------
+      for (let i = 0; i < m.order.length; i++) {
+        const o = m.order[i] === undefined ? 0 : m.order[i], q = o * 4, C = m.C[i], k = i * 16, x = D[q], y = D[q + 1], z = D[q + 2], u = D[q + 3];
+        const a = 1 - 2 * (y * y + z * z), b = 2 * (x * y - z * u), c = 2 * (x * z + y * u), d = 2 * (x * y + z * u), e = 1 - 2 * (x * x + z * z), f = 2 * (y * z - x * u), g1 = 2 * (x * z - y * u), h = 2 * (y * z + x * u), j = 1 - 2 * (x * x + y * y);
+        for (let n = 0; n < 16; n += 4) {
+          const X = C[n], Y = C[n + 1], Z = C[n + 2];
+          BM[k + n] = a * X + b * Y + c * Z;
+          BM[k + n + 1] = d * X + e * Y + f * Z;
+          BM[k + n + 2] = g1 * X + h * Y + j * Z;
+          BM[k + n + 3] = 0;
+        }
+        BM[k + 12] += PO[o * 3]; BM[k + 13] += PO[o * 3 + 1]; BM[k + 14] += PO[o * 3 + 2]; BM[k + 15] = 1;
+      }
+      sk.boneTexture.needsUpdate = true;
+      for (const [i, me] of hooks) {
+        Q1.set(D[i * 4], D[i * 4 + 1], D[i * 4 + 2], D[i * 4 + 3]);
+        me.matrix.makeRotationFromQuaternion(Q1);
+        VB[0] = -RP[i * 3]; VB[1] = -RP[i * 3 + 1]; VB[2] = -RP[i * 3 + 2];
+        vrot(VA, 0, D, i * 4, VB, 0, PO, i * 3);
+        me.matrix.elements[12] = VA[0]; me.matrix.elements[13] = VA[1]; me.matrix.elements[14] = VA[2];
+        // בישיבה וברכיבה הציציות עולות אל צד הירך
+        if (me === tz) { const k = Math.max(w.sit, w.ride); me.matrix.elements[13] += 0.115 * k; me.matrix.elements[14] += 0.03 * k; for (let c = 0; c < 3; c++) me.matrix.elements[c] *= 1 + 0.28 * k; }
+        me.matrixWorldNeedsUpdate = true;
+      }
+      if (tz) {
+        // החוטים תלויים כלפי מטה גם כשהאגן נוטה, ומתנדנדים עם הצעד
+        E5[0] = -D[0]; E5[1] = -D[1]; E5[2] = -D[2]; E5[3] = D[3];
+        VB[0] = -lean * w.ride; VB[1] = -1; VB[2] = 0;
+        vrot(VA, 0, E5, 0, VB, 0);
+        const k = 1 / Math.max(0.35, -VA[1]), sx = VA[0] * k + Math.sin(ph * 12.566) * 0.03 * wl, sz = VA[2] * k - Math.min(0.55, v * 0.05) * wl + Math.sin(ph * 12.566 + 1) * 0.10 * wl;
+        swing[0] += (sx - swing[0]) * ease(9, dt);
+        swing[1] += (sz - swing[1]) * ease(9, dt);
+        U.uSwing.value.set(swing[0], swing[1]);
+      }
+      // ---------- פנים: מצמוץ, עיניים, גבות ולסת ----------
+      if ((blinkT -= dt) < 0) { blinkT = Math.random() < 0.15 ? 0.25 : 2 + Math.random() * 4; blink = 1; }
+      if (blink > 0) blink = Math.max(0, blink - dt / 0.17);
+      const cl = blink > 0 ? Math.sin(blink * Math.PI) : 0;
+      if (st.talk) {
+        // הברות: פתיחה וסגירה לא סדירות, וקצת חיזוק בתחילת כל מילה (voice.js)
+        if ((jawT -= dt) < 0) { jawT = 0.07 + Math.random() * 0.09; jaw = jaw > 0.45 ? 0.08 + Math.random() * 0.2 : 0.55 + Math.random() * 0.45; }
+      } else jaw = 0;
+      const F = U.uFace.value;
+      F.x += (jaw * 0.13 - F.x) * ease(24, dt);
+      F.y = Math.max(cl * 0.92, 0.05 + G.clamp(eyes[1], -0.05, 0.2) * 0.5);
+      F.z = eyes[0];
+      F.w = eyes[1];
+      brow += ((st.talk ? 0.0012 + 0.0016 * Math.max(0, Math.sin(tt * 1.3 + sd)) : 0) - brow) * ease(6, dt);
+      U.uJaw.value.z = brow - cl * 0.0008;
+    }
+    update(0, {});
+    first = true;
+    let fp = null;
     return {
-      group,
-      hipSit: hip.sit * SCALE,
-      hipDrive: hip.drive * SCALE,
+      group, update,
       // איפה אנחנו במחזור ההליכה (0..1) — לתזמון קול הצעדים
-      gait: () => (cur ? (cur.time / cur.getClip().duration) % 1 : 0),
-      // st: { moving, spd, jy, sit, ride, talk }
-      update(dt, st) {
-        if (st.ride) play('Driving_Loop');
-        else if (st.sit) play('Sitting_Idle_Loop');
-        else if (st.jy > 0.05) play('Jump_Loop');
-        else if (st.moving) {
-          const s = st.spd || 6;
-          if (s > 8) play('Sprint_Loop', G.clamp(s / 8.5, 0.8, 1.4));
-          else if (s > 3.5) play('Jog_Fwd_Loop', G.clamp(s / 4.6, 0.8, 1.5));
-          else play('Walk_Loop', G.clamp(s / 1.6, 0.6, 1.6));
-        } else play(st.talk ? 'Idle_Talking_Loop' : 'Idle_Loop');
-        mixer.update(dt);
-        retarget();
-        if (st.bop) {
-          group.getWorldDirection(vc);
-          turn(head, new T.Quaternion().setFromAxisAngle(vc, Math.sin(st.t * 7) * 0.14));
-        }
-        if (st.phoneUp) {
-          // יד לאוזן: מרפק למטה והחוצה, אמה אל הצד של הראש
-          const fwd = group.getWorldDirection(new T.Vector3()), side = new T.Vector3(0, 1, 0).cross(fwd).normalize();
-          const sh = byName.upperarm_r.getWorldPosition(new T.Vector3()), ear = head.getWorldPosition(new T.Vector3()).addScaledVector(side, -0.11).addScaledVector(fwd, 0.03);
-          aim(byName.upperarm_r, byName.lowerarm_r, sh.clone().addScaledVector(side, -0.14).addScaledVector(fwd, 0.1).add(new T.Vector3(0, -0.3, 0)));
-          aim(byName.lowerarm_r, byName.hand_r, ear);
-        }
+      gait: () => ph,
+      get speed() { return v; },
+      // גוף ראשון: 'head' — הראש והכובע מוסתרים, 'all' — הכול מוסתר אבל הצל נשאר על הקרקע
+      firstPerson(m1) {
+        if (fp === m1) return;
+        fp = m1;
+        U.uCut.value.x = m1 ? 1 : 0;
+        U.uCut.value.y = m1 === 'all' ? 1 : 0;
+        for (const [, me] of hooks) me.visible = m1 !== 'all' || me.castShadow;
       },
+      textures: () => { const s = new Set(); for (const o of meshes) for (const k of ['map', 'normalMap']) if (o.material[k]) s.add(o.material[k]); return [...s]; },
+      dispose() { sk.boneTexture.dispose(); for (const o of meshes) o.material.dispose(); for (const [, me] of hooks) me.material.dispose(); },
+      debug: { U, sk, w, m },
     };
   }
 
   // השליח (השחקן)
   G.loadRealChar = function (ver, onReady, onFail) {
     anims(ver)
-      .then((an) => {
-        const buf = b64(window.SHALIACH_GLB);
+      .then(() => model('shaliach', () => window.SHALIACH_GLB))
+      .then((m) => {
         window.SHALIACH_GLB = null;
-        return buildChar(buf, an, { hat: 'chabad', tzitzit: true, shirtFront: true });
+        return buildChar(m, { hat: 'chabad', tzitzit: true, shirtFront: true, hair: 0x3f2c1e, beard: 0x38271b });
       })
+      .then(warm)
       .then(onReady)
       .catch((e) => {
         console.error('realchar', e);
@@ -515,12 +1225,27 @@
   };
   // דמות ברחוב: key = moshe | haredi | suit | worker | dati | striped | secular1 | secular2 (קובץ data/npc_<key>.js)
   G.loadNPCChar = function (ver, key, opts, onReady, onFail) {
-    Promise.all([anims(ver), loadScript('data/npc_' + key + '.js?v=' + ver)])
-      .then(([an]) => buildChar(b64(window.NPC_GLB[key]), an, opts))
+    Promise.all([anims(ver), models[key] ? 0 : loadScript('data/npc_' + key + '.js?v=' + ver)])
+      .then(() => model(key, () => window.NPC_GLB[key]))
+      .then((m) => {
+        if (window.NPC_GLB) window.NPC_GLB[key] = null;
+        return buildChar(m, opts);
+      })
+      .then(warm)
       .then(onReady)
       .catch((e) => {
         console.error('npcchar', key, e);
         if (onFail) onFail(e);
       });
   };
+  // המרקמים עולים לכרטיס המסך אחד־אחד לפני שהדמות מופיעה, ולא כולם באותה תמונה
+  async function warm(rc) {
+    if (G.renderer) for (const t of rc.textures()) {
+      if (t.userData_up) continue;
+      t.userData_up = true;
+      G.renderer.initTexture(t);
+      await breathe(true);
+    }
+    return rc;
+  }
 })();

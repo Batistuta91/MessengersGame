@@ -192,7 +192,7 @@
   // ================= שיידר =================
   const uTime = { value: 0 }, uSunW = { value: new T.Vector3(0, 1, 0) };
   const VHEAD = `
-    attribute vec4 aLimb, aLook, iTop, iBot, iHair, iSkin, iAcc, iAct;
+    attribute vec4 aLimb, aLook, iTop, iBot, iHair, iSkin, iAcc, iAct, iArm;
     uniform float uTime;
     #define TAU 6.2831853
     float hasB(float m, float b) { return mod(floor(m / b + 0.001), 2.0); }
@@ -256,6 +256,8 @@
         sh = mix(sh, 0.45 + 0.12 * sin(uTime * 2.3 + sd * 9.0 + R), g); el = mix(el, 1.35 + 0.35 * sin(uTime * 3.1 + sd * 17.0 + R * 2.0), g); yw = mix(yw, 0.25 + 0.3 * sin(uTime * 1.9 + sd * 5.0), g);
         float hl = R * step(0.5, iAct.y);
         sh = mix(sh, iAct.y > 1.5 ? 0.35 : 0.55, hl); el = mix(el, iAct.y > 1.5 ? 1.95 : 1.62, hl); yw = mix(yw, iAct.y > 1.5 ? 0.15 : 0.62, hl);
+        // תנוחה מפורשת (ריקוד, נשיאה, כידון): זווית כתף לכל יד, הרחקה מהגוף וכיפוף מרפק
+        sh = mix(sh, R > 0.5 ? iArm.y : iArm.x, iArm.w); el = mix(el, 0.42, iArm.w); yw = mix(yw, 0.0, iArm.w); ab = mix(ab, iArm.z, iArm.w);
         vec3 e = vec3(sg * 0.222, 1.13, 0.0), s0 = vec3(sg * 0.19, 1.40, 0.0);
         p -= e; p.yz = fw(p.yz, el * w.y); n.yz = fw(n.yz, el * w.y);
         p.xz = ry(p.xz, -sg * yw * w.y); n.xz = ry(n.xz, -sg * yw * w.y);
@@ -381,7 +383,7 @@
     depth.customProgramCacheKey = () => 'crowdDepth';
     return (mats = { main, depth });
   }
-  const DN = 24; // מספרים לכל אדם (שישה vec4)
+  const DN = 28; // מספרים לכל אדם (שבעה vec4)
   function makeMesh(woman, near, cap) {
     const b = buildBody(woman, near), g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(b.P, 3));
@@ -391,7 +393,7 @@
     g.setIndex(b.I);
     const ib = new T.InstancedInterleavedBuffer(new Float32Array(cap * DN), DN);
     ib.setUsage(T.DynamicDrawUsage);
-    ['iTop', 'iBot', 'iHair', 'iSkin', 'iAcc', 'iAct'].forEach((n, i) => g.setAttribute(n, new T.InterleavedBufferAttribute(ib, 4, i * 4)));
+    ['iTop', 'iBot', 'iHair', 'iSkin', 'iAcc', 'iAct', 'iArm'].forEach((n, i) => g.setAttribute(n, new T.InterleavedBufferAttribute(ib, 4, i * 4)));
     const M = materials(), im = new T.InstancedMesh(g, M.main, cap);
     im.instanceMatrix.setUsage(T.DynamicDrawUsage);
     im.customDepthMaterial = M.depth;
@@ -493,7 +495,7 @@
     const { scene, W, player, vehicles, npcs, isTouch } = api;
     if (!W.pathsNear || !W.paths || !W.paths.length || !W.nearestRoad) return null;
     const rnd = G.rng(52613), pick = (a) => a[(rnd() * a.length) | 0];
-    const MAXP = isTouch ? 20 : 84, OUT = 140, NEAR = isTouch ? 14 : 30, CAP = MAXP + 48; // + מחליפים להולכי הרגל הקלאסיים
+    const MAXP = isTouch ? 20 : 84, OUT = 140, NEAR = isTouch ? 14 : 30, CAP = MAXP + 110; // + מחליפים לדמויות הקלאסיות (עוברי אורח, משימות, אירועים)
     // אוכלוסייה לפי העיר
     const mix = { pt: [0.24, 0.2, 0.18, 0.2], rh: [0.26, 0.24, 0.08, 0.22] }[W.cityId] || [0.34, 0.17, 0.08, 0.13];
     const adult = () => {
@@ -1026,9 +1028,11 @@
 
     // ---------- כתיבה למאגרי הציור ----------
     const cnt = [0, 0, 0, 0];
+    let LASTM = null; // המאגר שאליו נכתב האדם האחרון
     function write(o, d, x, z, h, sc, dist, nearR) {
       const i = (dist < nearR ? 0 : 2) + (o.woman ? 1 : 0), im = IM[i], n = cnt[i];
-      if (n >= CAP) return;
+      if (n >= CAP) return -1;
+      LASTM = im.instanceMatrix.array;
       cnt[i]++;
       const c = Math.cos(h) * sc, s = Math.sin(h) * sc, a = im.instanceMatrix.array, k = n * 16;
       a[k] = c; a[k + 1] = 0; a[k + 2] = -s; a[k + 3] = 0;
@@ -1041,39 +1045,101 @@
         b[j] = w; b[j + 1] = 0; b[j + 2] = 0; b[j + 3] = 0; b[j + 4] = 0; b[j + 5] = 1; b[j + 6] = 0; b[j + 7] = 0;
         b[j + 8] = 0; b[j + 9] = 0; b[j + 10] = w; b[j + 11] = 0; b[j + 12] = x + Math.sin(h) * f; b[j + 13] = 0.055; b[j + 14] = z + Math.cos(h) * f; b[j + 15] = 1;
       }
+      return k;
     }
 
-    // הולכי הרגל הקלאסיים (אלה שאפשר לומר להם שלום): אותו אדם ואותן פעולות, בגוף החדש
-    const stand = new Map();
-    function standIn(w, dt, hide) {
-      let s = stand.get(w);
-      if (!s) {
-        s = { d: new Float32Array(DN), ph: 0, amp: 0, px: w.x, pz: w.z };
-        const L = w.look || w.p.look0 || {}, r = G.rng(700 + stand.size), kind = L.tichel !== undefined ? 'modest' : /^w_|^maya$/.test(w.rcKey || '') ? 'woman' : L.hat ? 'haredi' : L.kippah !== undefined ? 'dati' : 'man';
-        Object.assign(s, makeLook(r, kind, s.d));
-        const rgb = (o, h) => { if (h !== undefined) { s.d[o] = ((h >> 16) & 255) / 255; s.d[o + 1] = ((h >> 8) & 255) / 255; s.d[o + 2] = (h & 255) / 255; } };
-        rgb(4, L.pants);
-        rgb(8, L.beard !== undefined ? L.beard : L.hair);
-        if (kind === 'dati') rgb(16, L.kippah);
-        if (kind === 'modest') rgb(16, L.tichel);
-        if (L.cap !== undefined) { s.d[3] |= B.CAP; rgb(16, L.cap); }
-        else if (kind === 'man') s.d[3] &= ~B.CAP;
-        // החולצות הקלאסיות צעקניות: מרככים את הצבע
-        if (kind !== 'haredi' && L.shirt !== undefined) { rgb(0, L.shirt); const g = (s.d[0] + s.d[1] + s.d[2]) / 3; for (let i = 0; i < 3; i++) s.d[i] = G.lerp(s.d[i], g, 0.35) * 0.92; }
-        stand.set(w, s);
+    // כל דמות שנבנתה ב־G.makePerson (שחקן, דמויות משימה, עוברי אורח, רוקדים וילדים) מצוירת כאן בגוף המעוגל
+    // כל עוד אין לה דמות מציאותית מוכנה. ב״דמויות: קלאסיות״ חוזרים החלקים המקוריים.
+    function standLook(p) {
+      const s = { d: new Float32Array(DN), ph: 0, amp: 0, px: 1e9, pz: 0, scale: 1 }, L = p.look || {}, r = G.rng(700 + ((p.id * 37) % 9973));
+      const woman = p.woman || (L.tichel !== undefined), kind = L.tichel !== undefined ? 'modest' : woman ? 'woman' : L.hat ? 'haredi' : L.kippah !== undefined ? 'dati' : 'man';
+      Object.assign(s, makeLook(r, kind, s.d));
+      s.scale = 1.02;
+      const rgb = (o, h) => { if (h !== undefined) { s.d[o] = ((h >> 16) & 255) / 255; s.d[o + 1] = ((h >> 8) & 255) / 255; s.d[o + 2] = (h & 255) / 255; } };
+      let m = s.d[3];
+      const flag = (b, on) => (m = on ? m | b : m & ~b);
+      rgb(4, L.pants);
+      rgb(8, L.hair !== undefined && L.beard === undefined ? L.hair : L.beard !== undefined ? L.beard : L.hair);
+      if (!woman) {
+        flag(B.BEARD, L.beard !== undefined);
+        flag(B.SHORTS, !!L.shorts);
+        flag(B.TZITZIT, !!L.tzitzit);
+        flag(B.JACKET, L.jacket !== undefined);
+        flag(B.PACK, L.backpack !== undefined);
+        flag(B.CAP, L.cap !== undefined);
+        flag(B.BAG | B.STRIPES, false);
+        if (L.jacket !== undefined) flag(B.SHORT, false);
+      } else flag(B.SKIRT, true), flag(B.SHORT, false);
+      flag(B.GLASSES, !!L.glasses);
+      if (kind === 'haredi') { flag(B.HAT, true); flag(B.SKIRT, false); }
+      if (kind === 'dati') { flag(B.KIPPAH, true); rgb(16, L.kippah); }
+      if (kind === 'modest') rgb(16, L.tichel);
+      if (L.backpack !== undefined) rgb(16, L.backpack);
+      if (L.cap !== undefined) rgb(16, L.cap);
+      // עור: גוונים טבעיים במקום הכתום הקלאסי; החולצות הצעקניות מרוככות
+      if (L.skin !== undefined) { rgb(12, L.skin); for (let i = 0; i < 3; i++) s.d[12 + i] *= [0.93, 0.92, 0.93][i]; }
+      rgb(0, L.jacket !== undefined ? L.jacket : L.shirt);
+      const g = (s.d[0] + s.d[1] + s.d[2]) / 3;
+      for (let i = 0; i < 3; i++) s.d[i] = G.lerp(s.d[i], g, 0.3) * 0.93;
+      for (let i = 0; i < 6; i++) { const k = i < 3 ? i : i + 1; s.d[k] = Math.max(s.d[k], i % 3 === 2 ? 0.085 : 0.075); } // שחור של בד אינו אפס
+      s.d[3] = m;
+      return s;
+    }
+    const PV = new T.Vector3();
+    function person(p, dt, classic, cp, persp, px, pz) {
+      const g = p.group;
+      if (!g.parent || !g.visible) return;
+      const own = classic || !!p.real;
+      if (p.crowdOn !== !own || p.wasReal !== !!p.real) {
+        p.crowdOn = !own;
+        p.wasReal = !!p.real;
+        for (const o of p.parts) o.visible = classic;
       }
-      s.hidden = hide;
-      s.x = w.x;
-      s.z = w.z;
-      s.h = w.rot;
-      const mv = Math.hypot(w.x - s.px, w.z - s.pz);
-      s.px = w.x;
-      s.pz = w.z;
+      if (own) { if (p.real && p.real !== 'far') blob(g.position.x, g.position.z, p.riding ? 0 : 1); return; }
+      const top = g.parent.type === 'Scene', x = top ? g.position.x : PV.setFromMatrixPosition(g.matrixWorld).x, z = top ? g.position.z : PV.z;
+      const dx = x - (persp ? cp.x : px), dz = z - (persp ? cp.z : pz), dist = Math.hypot(dx, dz);
+      if (dist > 170 || (persp && dist > 16 && dx * camD.x + dz * camD.z < -4)) return;
+      const s = p.stand || (p.stand = standLook(p)), d = s.d, sc = s.scale * g.scale.x;
+      s.woman = !!s.woman;
+      // ההליכה לפי הדרך שנעשתה בפועל
+      const mv = Math.hypot(x - s.px, z - s.pz);
+      s.px = x;
+      s.pz = z;
+      const sit = p.riding || (p.legL.rotation.x < -1.2 && p.legR.rotation.x < -1.2) ? 1 : 0;
       if (dt > 0) {
-        const v = mv > 2 ? 0 : mv / dt, A = G.clamp(0.35 + v * 0.5, 0, 1.3) * G.clamp(v * 3, 0, 1);
+        const v = mv > 2 ? 0 : mv / dt / Math.max(0.4, g.scale.x), A = sit ? 0 : G.clamp(0.35 + v * 0.5, 0, 1.3) * G.clamp(v * 3, 0, 1);
         s.amp += (A - s.amp) * (1 - Math.exp(-8 * dt));
-        if (mv < 2 && s.amp > 0.05) s.ph = (s.ph + mv / (1.2 * Math.max(s.amp, 0.3) * s.scale)) % 1;
+        if (mv < 2 && s.amp > 0.05) s.ph = (s.ph + mv / (1.2 * Math.max(s.amp, 0.3) * sc)) % 1;
       }
+      d[7] = s.ph;
+      d[11] = s.amp;
+      d[15] = sit;
+      d[20] = p.talking ? 1 : 0;
+      d[21] = p.look && p.look.phone && p.armR.rotation.x < -2 ? 1 : 0;
+      const al = -p.armL.rotation.x, ar = -p.armR.rotation.x, arm = !d[21] && (Math.abs(al) > 0.75 || Math.abs(ar) > 0.75) && !(sit && !p.riding);
+      d[24] = al;
+      d[25] = ar;
+      d[26] = 0.08 + Math.abs(p.armL.rotation.z);
+      d[27] = arm ? 1 : 0;
+      if (g.matrixAutoUpdate) g.updateMatrix();
+      const k = write(s, d, x, z, 0, sc, dist, NEAR);
+      if (k < 0) return;
+      // מטריצה מלאה: גם נטייה על הקטנוע, קפיצה בריקוד וילדים קטנים
+      const a = LASTM, e = top ? g.matrix.elements : g.matrixWorld.elements;
+      for (let i = 0; i < 12; i++) a[k + i] = e[i] * s.scale;
+      a[k + 12] = e[12];
+      a[k + 13] = e[13] - (p.riding ? 0 : p.bob || 0) + (sit && !p.riding ? 0.44 : 0) + 0.03;
+      a[k + 14] = e[14];
+    }
+    function blob(x, z, w) {
+      if (!w || ui >= CAP) return;
+      const b = blobs.instanceMatrix.array, j = ui++ * 16;
+      b.fill(0, j, j + 16);
+      b[j] = b[j + 10] = w;
+      b[j + 5] = b[j + 15] = 1;
+      b[j + 12] = x;
+      b[j + 13] = 0.055;
+      b[j + 14] = z;
     }
 
     function update(dt, c) {
@@ -1159,6 +1225,14 @@
           d[23] += ((p.phone ? -0.42 : 0) - d[23]) * e;
         }
       }
+      C0 = c;
+    }
+    // נקרא בסוף התמונה, אחרי שכל הדמויות זזו
+    let C0 = null;
+    function draw(dt, classic) {
+      const c = C0;
+      if (!c) return;
+      const px = c.x, pz = c.z;
       // ---------- ציור ----------
       cnt[0] = cnt[1] = cnt[2] = cnt[3] = ui = 0;
       let nu = 0;
@@ -1182,12 +1256,7 @@
           a[j + 14] = p.z - s * lx + k * lz;
         }
       }
-      for (const s of stand.values()) {
-        if (s.hidden) continue;
-        s.d[7] = s.ph;
-        s.d[11] = s.amp;
-        one(s, s.d, s.x, s.z, s.h, s.scale);
-      }
+      for (const p of G.persons) person(p, dt, classic, cp, persp, px, pz);
       IM.forEach((im, i) => {
         im.count = cnt[i];
         im.visible = cnt[i] > 0;
@@ -1200,7 +1269,7 @@
       if (nu) umbs.instanceMatrix.needsUpdate = true;
     }
     return {
-      update, standIn, ppl, units,
+      update, draw, ppl, units,
       setScale(k) { crowdScale = k; },
       get active() { return active; },
       stats: () => ({ tris: IM.map((m) => m.userData.tris), counts: IM.map((m) => m.count) }),

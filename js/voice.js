@@ -105,7 +105,12 @@
       u.pitch = Math.max(0.1, Math.min(2, pitch));
       u.rate = p.rate;
       u.volume = 1;
-      u.onstart = () => (V.speaking = true);
+      // who: מי מדבר עכשיו (לתנועת הפה והידיים של הדמות), beat: תחילת המילה האחרונה
+      u.onstart = () => {
+        V.speaking = true;
+        V.who = speaker;
+      };
+      u.onboundary = () => (V.beat = (V.beat || 0) + 1);
       u.onend = u.onerror = () => (V.speaking = synth.speaking);
       synth.speak(u);
     },
