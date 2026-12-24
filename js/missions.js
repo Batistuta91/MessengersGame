@@ -1154,6 +1154,8 @@
           }
           if (a === 'm2') {
             for (const id of PASS) if (st.pass[id] === 'volunteer' && st.elapsed >= st.eta[id]) arriveM2(id);
+            // שמירה שנטענה בדיוק כששני הנוסעים נכנסו לבית הכנסת — שניהם כבר ״הגיעו״ ואין מי שיסיים
+            if (st.status === 'active' && PASS.every((p) => st.pass[p] === 'arrived')) completeM2('done');
             if (st.timeLeft <= 0 && q('m2').status === 'active') {
               api.toast('השמש שוקעת...', 'gold');
               completeM2('time');
@@ -1274,6 +1276,8 @@
       if (done('m3') && NEEDED.filter((x) => q('m3').delivered[x]).length >= 3) W.dormTable.visible = true;
       const s4 = q('m4');
       if (s4.status === 'active' && ['ceremony', 'arriving', 'wait'].includes(s4.step)) s4.step = 'fix';
+      // נסגר בזמן שיחת התקלה: בלי זה אין שום פעולה אפשרית והמשימה תקועה
+      if (s4.status === 'active' && s4.step === 'fault') s4.step = 'light';
       if (q('secret').status === 'calling') q('secret').status = 'idle';
       resetM4Visuals();
       applyVisibility();

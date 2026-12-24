@@ -933,12 +933,13 @@
             if (gathered >= 0 && !st.fixed[gathered]) {
               // התרחקתם מהבניין בלי לקבוע — השכנים חוזרים הביתה
               const b = BLD[gathered];
-              if (Math.hypot(b.door.x - p.x, b.door.z - p.z) > 45) {
+              if (Math.hypot(b.door.x - p.x, b.door.z - p.z) > Math.max(45, Math.hypot(b.door.x - b.zone.x, b.door.z - b.zone.z) + 20)) {
                 neighbors.forEach((m) => setOn(m, false));
                 gathered = -1;
               }
             } else if (cheerT <= 0) {
-              const i = BLD.findIndex((b, k) => !st.fixed[k] && Math.hypot(b.door.x - p.x, b.door.z - p.z) < 26);
+              // גם מי שעצר בטבעת: יש בניין שהכביש הקרוב אליו במרחק 50 מ׳ מהדלת, ושם לא קרה כלום
+              const i = BLD.findIndex((b, k) => !st.fixed[k] && (Math.hypot(b.door.x - p.x, b.door.z - p.z) < 26 || Math.hypot(b.zone.x - p.x, b.zone.z - p.z) < b.zone.r));
               if (i >= 0) gatherAt(i);
             }
           }
@@ -1081,6 +1082,8 @@
     (function resume() {
       BLD.forEach((b, i) => (mezMeshes[i].visible = !!q('rh1').fixed[i]));
       const a = activeId();
+      // כל המזוזות כבר נקבעו, והמשחק נסגר רגע לפני מסך הסיום
+      if (a === 'rh1' && BLD.length && BLD.every((b, i) => q('rh1').fixed[i])) setTimeout(() => completeRh1('done'), 2500);
       if (a === 'rh2' && q('rh2').step !== 'collect') q('rh2').step = 'collect';
       if (a === 'rh3') {
         q('rh3').step = 'march';

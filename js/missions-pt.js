@@ -858,9 +858,8 @@
           }
         }
         if (a !== 'ptS') yoel.hidden = !done('ptS');
-        if (a !== 'pt2') {
-          father.hidden = !(q('pt2').status === 'active' && q('pt2').step === 'meet');
-        }
+        // בכל תמונה, גם באמצע המשימה: אחרי טעינת שמירה בשלב הפגישה יגאל נשאר מוסתר
+        father.hidden = !(a === 'pt2' && q('pt2').step === 'meet');
       },
       visuals(dt, t) {
         // מראים איפה לעצור רק כשבאמת צריך לעצור שם עם הטנק
