@@ -271,11 +271,16 @@
         cars.push({ bus, model, tint, e: null, t: 0, v: 0, x: 0, z: 0, h: 0, stuck: 0, ghost: 0, wait: 0, len: G.VEH.info(model).L, info: G.VEH.info(model) });
       }
       const byModel = {};
-      for (const c of cars) (byModel[c.model] || (byModel[c.model] = [])).push(c);
-      for (const k in byModel) {
-        const list = byModel[k];
+      let nBus = 0;
+      for (const c of cars) {
+        // לכל אוטובוס מספר קו משלו
+        const key = c.model === 'r_bus' && G.VEH.busGeo ? 'r_bus:' + (nBus++ % G.VEH.routes) : c.model;
+        (byModel[key] || (byModel[key] = [])).push(c);
+      }
+      for (const key in byModel) {
+        const list = byModel[key], k = list[0].model;
         // אותה גאומטריה כמו ברכבים החונים, ובנוסף מצב לכל רכב: בלם, איתות, סיבוב גלגלים, היגוי
-        let geo = G.VEH.geo(k), sig = null;
+        let geo = key !== k ? G.VEH.busGeo(+key.slice(6)) : G.VEH.geo(k), sig = null;
         if (G.VEH.trafficMat) {
           const src = geo;
           geo = new T.BufferGeometry();

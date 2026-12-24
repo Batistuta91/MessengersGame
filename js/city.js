@@ -929,7 +929,7 @@
     }
 
     const B = [];
-    for (const d of D.buildings) {
+    for (const d of LM ? D.buildings.concat(LM.extra(W.cityId)) : D.buildings) {
       const p = d.p.slice();
       const n = p.length / 2;
       if (n < 3) continue;
@@ -952,8 +952,8 @@
       const b = { p, n, area: Math.abs(A), cx, cz, minx, maxx, minz, maxz, kind: d.k, name: d.n, amen: d.a, lv: d.l, hm: d.h, used: false, idx: B.length };
       b.levels = levelsFor(b);
       b.h = b.levels * 3.2;
-      b.office = d.k === 'office' || (b.levels >= 6 && rnd() < 0.4);
-      b.tint = new T.Color(pick(PLASTER));
+      b.office = d.k === 'office' || (!d.fix && b.levels >= 6 && rnd() < 0.4);
+      b.tint = new T.Color(d.fix ? PLASTER[0] : pick(PLASTER));
       B.push(b);
       gridAdd(cellItem({ t: 3, b }), minx, minz, maxx, maxz);
       for (let i = 0; i < n; i++) addSeg(p[i * 2], p[i * 2 + 1], p[((i + 1) % n) * 2], p[((i + 1) % n) * 2 + 1]);
@@ -1615,14 +1615,22 @@
       // ---------- מרכז שניידר לרפואת ילדים ----------
       {
         const hb = findB(/שניידר/) || buildingNear(-2069, -188);
-        const HS = frontOf(hb);
+        // הכניסה הראשית היא בבניין האבן; בלעדיו — החזית של בניין הזכוכית, עם שלט וגגון פשוטים
+        const st = B.find((b) => b.land === 'schS'), old = frontOf(hb);
+        let HS = old, dz = 1.4;
+        if (st) {
+          const e = st.edges.reduce((a, q) => (q.nx > 0.7 && (!a || q.L > a.L) ? q : a), null);
+          HS = { x: e.mx, z: e.mz, ang: Math.atan2(e.nx, e.nz), w: e.L, b: st, road: nearestRoad(e.mx + e.nx * 12, e.mz + e.nz * 12, 60) || old.road };
+          st.used = true;
+          dz = 2.6;
+        }
         const hG = grp(HS);
-        sign('מרכז שניידר', 4, 0.8, 0, 3.6, 0.06, { w: 128, h: 26, size: 16, bg: '#ffffff', fg: '#1b6fd8', border: '#1b6fd8', lit: true }, hG);
-        boxMesh(4.2, 0.12, 2.2, lam(0xdfe8f0), 0, 2.8, 1.1, hG);
-        for (const sx of [-2, 2]) boxMesh(0.12, 2.8, 0.12, lam(0xbfc8d0), sx, 1.4, 2.1, hG);
-        W.placeLights.hosp = makeLights([-2, 2.7, 2.1], [2, 2.7, 2.1], 9, hG);
+        if (!st) sign('מרכז שניידר', 4, 0.8, 0, 3.6, 0.06, { w: 128, h: 26, size: 16, bg: '#ffffff', fg: '#1b6fd8', border: '#1b6fd8', lit: true }, hG);
+        if (!st) boxMesh(4.2, 0.12, 2.2, lam(0xdfe8f0), 0, 2.8, 1.1, hG);
+        if (!st) for (const sx of [-2, 2]) boxMesh(0.12, 2.8, 0.12, lam(0xbfc8d0), sx, 1.4, 2.1, hG);
+        W.placeLights.hosp = makeLights(st ? [-4.6, 3.9, 1.25] : [-2, 2.7, 2.1], st ? [4.6, 3.9, 1.25] : [2, 2.7, 2.1], 9, hG);
         W.placeLights.hosp.visible = false;
-        SP.hospDoor = spot(HS, 0, 1.4);
+        SP.hospDoor = spot(HS, 0, dz);
         SP.zoneHosp = roadSpot(HS.road, 9);
         placeName('מרכז שניידר לרפואת ילדים', 'Schneider Children\'s Medical Center', HS.x, HS.z, 30);
       }
@@ -3201,7 +3209,7 @@
     };
     if (LM && SX)
       W.landmarks = LM.build({
-        W, scene, dMat, gableMat, glowMat, bulbMat, sign, inst, addSeg, nearestRoad,
+        W, scene, dMat, gableMat, glowMat, bulbMat, sign, inst, addSeg, nearestRoad, tree: addTree,
         free: (x, z, r) => isFree(x, z, r) && !keepPts().some((p) => Math.hypot(p.x - x, p.z - z) < 1.6),
         hard: (p) => gridAdd(cellItem({ t: 5, p }), Math.min(p[0], p[2], p[4], p[6]), Math.min(p[1], p[3], p[5], p[7]), Math.max(p[0], p[2], p[4], p[6]), Math.max(p[1], p[3], p[5], p[7])),
         // מפנה עצים (ואם צריך גם ריהוט רחוב) מהמקום של נקודת ציון, עם ההתנגשות שלהם. tall — רק עצים

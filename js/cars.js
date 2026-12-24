@@ -86,6 +86,8 @@
   const WHEEL = (n) => [560 + n * 292, 1340, 280, 280];
   const PLATE = (n) => [1040 + (n % 4) * 250, 900 + ((n / 4) | 0) * 52, 240, 46];
   const SIGNR = [4, 1690, 520, 90], SIGN2 = [540, 1690, 200, 90], TAXIR = [760, 1690, 240, 90];
+  // קווי האוטובוס: כל שלט באותו גודל ובמרחק קבוע מהראשון, כך שמספיק להזיז את ה־uv של השלטים
+  const ROUTES = [['47', 'תחנה מרכזית', 0, 0], ['7', 'מרכז העיר', 0, 94], ['149', 'תל אביב', 0, 188], ['29', 'אזור התעשייה', 1010, 0], ['82', 'רכבת', 1010, 94], ['561', 'רעננה', 1010, 188]];
   const WHITE = [2030, 2030];
 
   let atlas = null;
@@ -119,8 +121,10 @@
       g.fillText(txt, x + w / 2, y + h / 2 + 3, w - 12);
       g.restore();
     };
-    sign(SIGNR, '47  תחנה מרכזית', 58, '#120d05', '#ffb52a');
-    sign(SIGN2, '47', 72, '#120d05', '#ffb52a');
+    for (const [n, to, dx, dy] of ROUTES) {
+      sign([SIGNR[0] + dx, SIGNR[1] + dy, SIGNR[2], SIGNR[3]], n + '  ' + to, 58, '#120d05', '#ffb52a');
+      sign([SIGN2[0] + dx, SIGN2[1] + dy, SIGN2[2], SIGN2[3]], n, 72, '#120d05', '#ffb52a');
+    }
     sign(TAXIR, 'מונית', 62, '#ffe03a', '#15130a');
     atlas = new T.CanvasTexture(c);
     atlas.anisotropy = low ? 2 : 8;
@@ -1139,6 +1143,23 @@
         if (G.GLSL) G.GLSL.pack(g, ['aPaint', 'aKind', 'aWh']);
       }
       return m.packed;
+    },
+    // אוטובוס עם מספר קו: אותה גאומטריה, רק השלטים מצביעים על שורה אחרת באטלס
+    routes: ROUTES.length,
+    busGeo(n) {
+      const src = this.geo('r_bus'), [, , dx, dy] = ROUTES[n % ROUTES.length], g = new T.BufferGeometry();
+      for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
+      if (src.index) g.setIndex(src.index);
+      g.boundingSphere = src.boundingSphere;
+      if (dx || dy) {
+        const uv = src.attributes.uv.clone(), y1 = 1 - (SIGNR[1] - 1) / AH, y0 = 1 - (SIGNR[1] + SIGNR[3] + 1) / AH, x1 = (SIGN2[0] + SIGN2[2] + 1) / AW;
+        for (let i = 0; i < uv.count; i++) {
+          const u = uv.getX(i), v = uv.getY(i);
+          if (u <= x1 && v >= y0 && v <= y1) uv.setXY(i, u + dx / AW, v - dy / AH);
+        }
+        g.setAttribute('uv', uv);
+      }
+      return g;
     },
     instMat: () => inst || (inst = carMat('static')),
     trafficMat: () => traf || (traf = carMat('traffic')),

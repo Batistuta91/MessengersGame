@@ -18,10 +18,14 @@
   // בניינים שהמודל כאן מחליף: [עיר, x, z, מפתח]. js/city.js לא מצייר אותם (ההתנגשות וקו המתאר נשארים)
   const REPLACE = {
     hod: [[590.4, -347.7, 'poolA'], [565.8, -343.3, 'poolB'], [-221.1, -278.7, 'domeA'], [-234.8, -283.1, 'domeB'], [-509, 15, 'tank']],
-    pt: [[-402.2, -438.1, 'great'], [-389.8, -446, 'apse']],
+    pt: [[-402.2, -438.1, 'great'], [-389.8, -446, 'apse'], [-1995, -225, 'schG'], [-1990, -318, 'schS']],
     rh: [[-120.5, 1520.2, 'afek'], [-1110, -306, 'hall']],
   };
   const CIVIC = { hod: [525.5, -314.9], pt: [-58, -245], rh: [-193, 135] };
+  // בניינים שחסרים בנתוני המפה של המשחק (קו מתאר עם חצר פנימית נפל בהמרה): נקרא מ־OpenStreetMap. fix — בלי צריכת אקראיות
+  const EXTRA = {
+    pt: [{ p: [-2013.7, -361, -1996.3, -358.7, -1995.8, -362.1, -1977.2, -359.6, -1977.5, -356.5, -1951.5, -353.2, -1961, -274.6, -1986.5, -277.8, -1987.1, -273.6, -2007, -276.1, -2006.4, -279.7, -2026.3, -282.5, -2032.8, -289.3, -2028.3, -326.8, -2024.4, -353.4], l: 5, h: null, k: 'hospital', n: 'שניידר — בניין האבן', a: null, fix: 1 }],
+  };
   const at = {};
   function mark(B, id, pip) {
     for (const k in at) delete at[k];
@@ -520,6 +524,144 @@
     for (const s of [-1, 1]) o.glow.push([...((q) => [q[0], 0.5, q[1]])(Q(s * 3.6, 0)), 1.05, tint.cool]);
   }, 10.5);
 
+  // ================= פתח תקווה: מרכז שניידר לרפואת ילדים =================
+  // לפי צילומים (ויקישיתוף) וקווי המתאר במפה. שני בניינים: ״בניין האבן״ — אבן בהירה, שני מגדלי זכוכית עגולים, כניסה מקושתת
+  // וחלונות עגולים; ו״בניין הזכוכית״ — תיבת זכוכית לרחוב, גוף אפור מאחור ופסים צבעוניים בחצר. במקום הסמל — שמש מצוירת
+  const edgesOf = (P) => { let A = 0; const n = P.length, out = []; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; } for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), s = A > 0 ? 1 : -1, nx = ((b[1] - a[1]) / L) * s, nz = (-(b[0] - a[0]) / L) * s, f = FR(a[0], a[1], nx, nz), r = f.ux * (b[0] - a[0]) + f.uz * (b[1] - a[1]) > 0; out.push({ f: r ? f : FR(b[0], b[1], nx, nz), L, i }); } return out; };
+  const flat = (w, P, y, c, kind) => { const v = P.map((q) => V2(...q)), t = []; for (const k of T.ShapeUtils.triangulateShape(v, [])) t.push(...(T.ShapeUtils.area(k.map((i) => v[i])) < 0 ? k : [k[0], k[2], k[1]])); cap(w, P.flat(), t, y, c, kind); };
+  const ptsOf = (b) => { const P = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i], b.p[i + 1]]); return P; };
+  // מגדל זכוכית עגול שבולט מהקיר: פאות זכוכית ורשת לבנה
+  function bow(o, f, x, r, y0, y1, seed, solidTo) {
+    const N = 8, W1 = rgb('#eef0ee'), X = (a, q) => [f.x + f.ux * (x + Math.sin(a) * q) + f.nx * Math.cos(a) * q, f.z + f.uz * (x + Math.sin(a) * q) + f.nz * Math.cos(a) * q], A = (k) => -Math.PI / 2 + (k / N) * Math.PI;
+    for (let k = 0; k < N; k++) {
+      const a = (A(k) + A(k + 1)) / 2, h = (Math.PI / N) / 2, q = X(a, r * Math.cos(h)), nx = f.nx * Math.cos(a) + f.ux * Math.sin(a), nz = f.nz * Math.cos(a) + f.uz * Math.sin(a), e = FR(q[0], q[1], nx, nz), w = r * Math.sin(h);
+      cells(o.w, e, -w, w, 0, y0, y1, { n: 0.25, r: rowsOf(R.CURTAIN), b: y0, k: PANEL, c: WHITE, seed: seed + (k >> 1), lit: 0.6, acc: BL.packC('#a9c3c9') });
+      for (let y = y0; y <= y1 + 0.01; y += 0.8) bx(o.d, e, 0, y, 0.03, w * 2 + 0.02, 0.055, 0.05, W1, 15);
+      bx(o.d, e, w, (y0 + y1) / 2, 0.03, 0.06, y1 - y0, 0.06, W1, 15);
+      if (solidTo) { cells(o.w, e, -w - 0.02, w + 0.02, 0.06, y1, solidTo, { n: 1, k: ASHLAR, c: mul(rgb('#f6ecd8'), 1.1) }); bx(o.d, e, 0, solidTo - 0.3, 0.09, w * 2 + 0.05, 0.16, 0.06, rgb('#4b3730'), 15); cells(o.w, e, -w - 0.02, w + 0.02, 0.06, 0, y0, { n: 1, k: ASHLAR, c: rgb('#f0e6d2') }); }
+    }
+    const top = solidTo || y1; flat(o.w, Array.from({ length: N + 1 }, (_, k) => X(A(k), r + 0.06)), top, rgb('#cfc8ba'), CONC);
+  }
+  // רחבה מרוצפת לאורך חזית, ודקלים אמיתיים מהמנוע (עם התנגשות)
+  const plaza = (o, f, x0, x1, D) => { flat(o.w, [[x0, 0], [x1, 0], [x1, D], [x0, D]].map(([x, z]) => [f.x + f.ux * x + f.nx * z, f.z + f.uz * x + f.nz * z]), 0.06, mul(rgb('#cbbfa8'), 0.62), CONC); };
+  const palm = (o, f, x, z) => { const X = f.x + f.ux * x + f.nx * z, Z = f.z + f.uz * x + f.nz * z; if (o.palm && o.C.free(X, Z, 0.5)) { o.palm(X, Z); o.circle(X, Z, 0.3); } };
+  site('pt', 'schS', -1990, -318, 62, (o) => {
+    const b = at.schS;
+    if (!b) return;
+    const P = ptsOf(b), E = edgesOf(P), c = mul(rgb('#f6ecd8'), 1.12), WB = rgb('#f1efe8'), BR = rgb('#4b3730'), H1 = 4.2, H2 = 7.8, H = 18, HP = 19.2;
+    const main = E.reduce((a, e) => (e.L > a.L ? e : a)), back = E.filter((e) => e.f.nx < -0.7).reduce((a, e) => (e.L > a.L ? e : a)), mid = main.L / 2, TX = 26.5;
+    const face = (f, x0, x1, row, sd) => {
+      if (x1 - x0 < 0.3) return;
+      cells(o.w, f, x0, x1, 0, H1, H2, { k: ASHLAR, c, cw: 3.7, r: rowsOf(row), b: H1 + 0.1, fh: 3.4, seed: sd, lit: 0.6 });
+      cells(o.w, f, x0, x1, 0, H2, H, { k: ASHLAR, c, cw: 3.7, r: rowsOf(row), b: H2 + 0.15, fh: 3.4, seed: sd + 3, lit: 0.62 });
+    };
+    E.forEach((e, i) => o.step(() => {
+      const f = e.f, L = e.L, m = L / 2;
+      if (e === main) {
+        const G4 = [[0, mid - TX - 4.6], [mid - TX + 4.6, mid - 8.6], [mid + 8.6, mid + TX - 4.6], [mid + TX + 4.6, L]];
+        for (const [a, q] of G4) face(f, a, q, R.RES, 21 + a);
+        for (const [a, q] of [[mid - TX - 4.6, mid - TX + 4.6], [mid - 8.6, mid + 8.6], [mid + TX - 4.6, mid + TX + 4.6]]) face(f, a, q, R.BLANK, 5);
+        cells(o.w, f, 0, L, 0, 0, H1, { k: ASHLAR, c: mul(c, 0.97), cw: 4 });
+      } else if (e === back) {
+        face(f, 0, m - 6.2, R.ARCH, 61); face(f, m + 6.2, L, R.RES, 71); face(f, m - 6.2, m + 6.2, R.BLANK, 5);
+        cells(o.w, f, 0, L, 0, 0, H1, { k: ASHLAR, c: mul(c, 0.95), cw: 3.7, r: rowsOf(R.SMALL) });
+      } else { face(f, 0, L, L > 5 ? R.RES : R.BLANK, 31 + i); cells(o.w, f, 0, L, 0, 0, H1, { k: ASHLAR, c: mul(c, 0.95), cw: 3.7, r: L > 5 ? rowsOf(R.SMALL) : BLK }); }
+      cells(o.w, f, 0, L, 0, H, HP, { k: PLASTER, c: WB, cw: 4 });
+      if (L < 1.5) return;
+      bx(o.d, f, m, H1, 0.05, L, 0.42, 0.12, WB, 63); bx(o.d, f, m, H2, 0.05, L, 0.5, 0.12, WB, 63); bx(o.d, f, m, H2 + 0.32, 0.06, L, 0.13, 0.12, BR, 15); bx(o.d, f, m, H + 0.02, 0.06, L, 0.13, 0.12, BR, 15); bx(o.d, f, m, HP, -0.1, L, 0.14, 0.42, WB, 63);
+      for (let x = 4.6; x < L - 2; x += 11.1) { bx(o.d, f, x, H + 0.62, 0.05, 0.62, 0.62, 0.06, BR, 15); bx(o.d, f, x, H2 - 0.02, 0.08, 0.5, 0.5, 0.08, BR, 15); }
+    }));
+    // חזית: מגדלי הזכוכית, חלונות עגולים, מרפסות מעוגלות ואגף הכניסה
+    const f = main.f, disc = (x, y) => { plain(o.d, new T.CircleGeometry(0.78, 22), f, x, y, 0.03, rgb('#33485c')); plain(o.d, new T.RingGeometry(0.74, 0.92, 22), f, x, y, 0.045, WB); bx(o.d, f, x, y, 0.045, 0.05, 1.5, 0.03, WB, 1); };
+    o.step(() => {
+      for (const s of [-1, 1]) { bow(o, f, mid + s * TX, 2.5, 1.2, 17, 41 + s, 18.6); for (const y of [9.6, 13, 16.4]) for (const q of [-3.6, 3.6]) disc(mid + s * TX + q, y); }
+      for (const y of [13, 16.4]) for (const q of [-3.9, 3.9]) disc(mid + q, y);
+      for (const y0 of [11.4, 14.8]) {
+        const S = new T.Shape(); S.moveTo(-1.7, 0); S.lineTo(1.7, 0); S.lineTo(1.7, 2.1); for (let k = 1; k < 9; k++) { const t = 1 - k / 4.5; S.lineTo(1.7 * t, 2.1 + 0.5 * (1 - t * t)); } S.lineTo(-1.7, 2.1);
+        plain(o.d, new T.ShapeGeometry(S), f, mid, y0 + 0.1, 0.03, rgb('#3a4b5a')); bx(o.d, f, mid, y0 + 1.2, 0.05, 0.07, 2.4, 0.05, WB, 15);
+        const hc = new T.CylinderGeometry(1.95, 1.95, 0.75, 18, 1, false, -Math.PI / 2, Math.PI); hc.scale(1, 1, 0.62); solid(o.w, hc, f, mid, y0 - 0.1, 0, c, ASHLAR, { noAO: 1 });
+        for (let k = 0; k <= 10; k++) { const a = -Math.PI / 2 + (k / 10) * Math.PI, X = Math.sin(a) * 1.88, Z = Math.cos(a) * 1.16; bx(o.d, f, mid + X, y0 + 0.72, Z, 0.05, 0.9, 0.05, WB, 47); if (k < 10) { const a2 = a + Math.PI / 10, w = (x, z, y) => [f.x + f.ux * (mid + x) + f.nx * z, y, f.z + f.uz * (mid + x) + f.nz * z]; for (const y of [0.55, 1.18]) rod(o.d, w(X, Z, y0 + y), w(Math.sin(a2) * 1.88, Math.cos(a2) * 1.16, y0 + y), 0.035, WB, 5); } }
+        for (const s of [-1, 1]) for (let k = 0; k < 4; k++) bx(o.d, f, mid + s * 2.15, y0 + 0.35 + k * 0.72, 0.03, 0.4, 0.38, 0.06, BR, 15);
+      }
+    });
+    // מה שחוסם נרשם מיד (השלבים שאחרי זה הם רק ציור)
+    const FL2 = [-12.5, 12.5, 16];
+    o.box(f, mid, 8.5, 0, 1.1);
+    for (const s of [-1, 1]) o.circle(f.x + f.ux * (mid + s * TX), f.z + f.uz * (mid + s * TX), 2.45);
+    for (const x of FL2) o.circle(f.x + f.ux * (mid + x) + f.nx * 2.7, f.z + f.uz * (mid + x) + f.nz * 2.7, 0.25);
+    o.pave(f, mid, mid - 0.4, 0, 3.3);
+    for (const x of [6, 19, main.L - 19, main.L - 6]) palm(o, f, x, 2.1);
+    for (let x = 5; x < main.L; x += 11) palm(o, f, x, 11.4);
+    o.step(() => {
+      // אגף הכניסה: מסגרת לבנה, לוח אבן, קשת רחבה ודלתות זכוכית
+      const D = 1.1, S = new T.Shape(), hw = 8.5, top = 9.9; S.moveTo(-hw, 0); S.lineTo(-4.9, 0); S.lineTo(-4.9, 3.1); for (let k = 1; k < 12; k++) { const t = -1 + k / 6; S.lineTo(4.9 * t, 3.1 + 0.85 * (1 - t * t)); } S.lineTo(4.9, 3.1); S.lineTo(4.9, 0); S.lineTo(hw, 0); S.lineTo(hw, top - 0.7); for (let k = 0; k <= 10; k++) { const t = 1 - k / 5; S.lineTo(hw * t, top - 0.7 + 0.7 * (1 - t * t)); }
+      solid(o.w, new T.ExtrudeGeometry(S, { depth: D, bevelEnabled: false }), f, mid, 0, 0, WB, PLASTER, { seed: 4 });
+      for (const s of [-1, 1]) { solid(o.w, new T.BoxGeometry(2.5, 3.6, 0.12), f, mid + s * 6.7, 7, D, c, ASHLAR, { noAO: 1 }); bx(o.d, f, mid + s * 6.7, 3.0, D + 0.02, 3.5, 0.34, 0.14, BR, 63); bx(o.d, f, mid + s * 6.7, 0.18, D + 0.02, 3.5, 0.36, 0.1, BR, 63); }
+      solid(o.w, new T.BoxGeometry(10.4, 3.6, 0.12), f, mid, 7, D, c, ASHLAR, { noAO: 1 }); bx(o.d, f, mid, 8.95, D + 0.03, 17, 0.12, 0.1, BR, 63);
+      for (const x of [-3.6, -1.2, 1.2, 3.6]) pane(o.w, f, mid + x, 0.05, 0.05, 2.35, 3.0, R.LOBBY, 8 + x, 0.95);
+      // שמש ילדים: לוח תכלת, עיגול צהוב וקרניים צבעוניות
+      const z = D + 0.1, y = 7.15; bx(o.d, f, mid, y, z, 2.7, 2.7, 0.1, rgb('#5bb6e0'), 63);
+      const RAY = ['#f2663c', '#f6c02d', '#ec5f8f', '#6bbf59'].map(rgb); for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU, p = (q, d) => [mid + Math.sin(a + d) * q, y + Math.cos(a + d) * q, z + 0.06]; qd(o.d, f, [p(0.72, -0.13), p(0.72, 0.13), p(1.2, 0.05), p(1.2, -0.05)], RAY[k % 4], true); }
+      plain(o.d, new T.CircleGeometry(0.62, 26), f, mid, y, z + 0.065, rgb('#ffd84a')); for (const s of [-1, 1]) plain(o.d, new T.CircleGeometry(0.07, 10), f, mid + s * 0.2, y + 0.13, z + 0.075, DARK); for (let k = -3; k < 3; k++) { const q = (t) => [mid + Math.sin(t * 0.33) * 0.36, y + 0.06 - Math.cos(t * 0.33) * 0.36], a = q(k), e = q(k + 1); qd(o.d, f, [[a[0], a[1] - 0.03, z + 0.075], [e[0], e[1] - 0.03, z + 0.075], [e[0], e[1] + 0.03, z + 0.075], [a[0], a[1] + 0.03, z + 0.075]], DARK, true); }
+      o.sign('מרכז שניידר לרפואת ילדים בישראל', 9.2, 0.72, f, mid, 4.65, D + 0.02, { bg: '#f1efe8', fg: '#1c3f8f', border: '#f1efe8', lit: true });
+      // קשתות נמוכות משני צדי הכניסה, ומעליהן אדניות
+      for (const s of [-1, 1]) { const x = mid + s * 15.6, Q = new T.Shape(); Q.moveTo(-6.3, 0.2); Q.lineTo(6.3, 0.2); Q.lineTo(6.3, 2.75); for (let k = 1; k < 12; k++) { const t = 1 - k / 6; Q.lineTo(6.3 * t, 2.75 + 0.75 * (1 - t * t)); } Q.lineTo(-6.3, 2.75); plain(o.d, new T.ShapeGeometry(Q), f, x, 0, 0.03, rgb('#2c3338')); for (let k = -2; k <= 2; k++) pane(o.w, f, x + k * 2.45, 0.75, 0.05, 2.3, 2.0, R.LOBBY, 14 + k, 0.7); bx(o.d, f, x, 1.05, 0.12, 12.6, 0.06, 0.06, WB, 63); bx(o.d, f, x, 0.35, 0.3, 12.4, 0.62, 0.5, mul(c, 0.94), 47); for (let k = 0; k < 9; k++) plain(o.d, new T.IcosahedronGeometry(0.4, 1).scale(1, 0.8, 0.7), f, x - 5.6 + k * 1.4, 0.82, 0.32, rgb(k % 2 ? '#4f8a3b' : '#3f7a33')); }
+      for (const x of [-15, -6.7, 0, 6.7, 15]) o.glow.push([f.x + f.ux * (mid + x) + f.nx * (x ? 0.4 : D + 0.2), 2.4, f.z + f.uz * (mid + x) + f.nz * (x ? 0.4 : D + 0.2), 0.75, tint.warm, f.nx, f.nz]);
+      o.glow.push([f.x + f.ux * mid + f.nx * (D + 0.25), 7.1, f.z + f.uz * mid + f.nz * (D + 0.25), 0.6, tint.white, f.nx, f.nz]);
+      plaza(o, f, 0.4, main.L - 0.4, 3.3);
+      for (const x of FL2) flagpole(o.d, f.x + f.ux * (mid + x) + f.nx * 2.7, f.z + f.uz * (mid + x) + f.nz * 2.7, 8.5, Math.atan2(f.nx, f.nz) + 0.4);
+    });
+    // הצד המערבי: מגדל מדרגות עם זכוכית מעוגלת ושלט גדול בראש
+    o.step(() => {
+      const g = back.f, m = back.L / 2, tw = 6, TH = 22.4;
+      solid(o.w, new T.BoxGeometry(tw * 2, TH, 1.2), g, m, TH / 2, 0, c, ASHLAR, { seed: 9 }); bx(o.d, g, m, TH - 0.6, 0.62, tw * 2, 1.5, 0.12, WB, 63); bx(o.d, g, m, 18.6, 0.62, tw * 2, 0.13, 0.06, BR, 15); bx(o.d, g, m, H2 + 0.32, 0.62, tw * 2, 0.13, 0.06, BR, 15);
+      const g2 = FR(g.x + g.nx * 0.6, g.z + g.nz * 0.6, g.nx, g.nz); for (let k = 0; k < 4; k++) bow(o, g2, m, 2.3, 4.7 + k * 3.4, 7.3 + k * 3.4, 80 + k); solid(o.w, new T.CylinderGeometry(2.28, 2.28, 14.6, 16, 1, false, -Math.PI / 2, Math.PI), g2, m, 10.9, 0, WB, PLASTER, { noAO: 1 });
+      for (const s of [-1, 1]) for (let k = 0; k < 4; k++) pane(o.w, g2, m + s * 4, 5.2 + k * 3.4, 0.04, 1.5, 1.5, R.RES, 90 + k, 0.7);
+      o.sign('מרכז שניידר לרפואת ילדים בישראל', 11.4, 1.1, g2, m, TH - 0.6, 0.14, { bg: '#f1efe8', fg: '#1c3f8f', border: '#f1efe8', lit: true });
+    });
+    // גג, שלושת פתחי האור מזכוכית, מתקנים וחנוכייה
+    o.step(() => {
+      flat(o.w, P, H + 0.15, mul(rgb('#cfcac0'), 0.55), CONC);
+      const GL = rgb('#9cc3d2'), sk = [[-1971.9, -336.3], [-1973.6, -314.7], [-1977.2, -292.6]];
+      for (const [X, Z] of sk) { const q = FR(X, Z, f.ux, f.uz), y = H + 0.2; bx(o.d, q, 0, y + 0.35, 0, 6.2, 0.7, 14.4, WB, 47); for (const s of [-1, 1]) { qd(o.d, q, [[s * 3, y + 0.7, -7.1], [s * 3, y + 0.7, 7.1], [0, y + 2, 7.1], [0, y + 2, -7.1]], GL, true); for (let k = -4; k <= 4; k++) { const w = (x, yy, z) => [q.x + q.ux * x + q.nx * z, yy, q.z + q.uz * x + q.nz * z]; rod(o.d, w(s * 3, y + 0.72, k * 1.75), w(0, y + 2.03, k * 1.75), 0.05, WB, 4); } } }
+      for (const [dx, dz, w, h, d] of [[-14, 22, 9, 2.6, 6], [-18, -18, 12, 2.2, 7], [-24, 4, 6, 3, 8]]) bx(o.d, FR(b.cx + dx + 6, b.cz + dz, f.nx, f.nz), 0, H + h / 2, 0, w, h, d, rgb('#d6d4cd'), 47);
+      const T0 = (x, y) => [f.x + f.ux * (mid + x) - f.nx * 0.6, HP + y, f.z + f.uz * (mid + x) - f.nz * 0.6], IR = rgb('#c9ccce'); rod(o.d, T0(0, 0), T0(0, 2.3), 0.05, IR, 5); rod(o.d, T0(-1.1, 1), T0(1.1, 1), 0.035, IR, 4); for (let k = -4; k <= 4; k++) if (k) { rod(o.d, T0(k * 0.27, 1), T0(k * 0.27, 1.9), 0.03, IR, 4); o.bulbs.push([...T0(k * 0.27, 1.96), 0.28]); } o.bulbs.push([...T0(0, 2.38), 0.32]);
+    });
+  });
+
+  site('pt', 'schG', -2012, -225, 66, (o) => {
+    const b = at.schG;
+    if (!b || b.p.length !== 34) return;
+    const P = ptsOf(b), M = [P[0], P[1], P[2], ...P.slice(5)], BX = [P[2], P[3], P[4], P[5]], GR = rgb('#7d8388'), GD = rgb('#5b6167'), CRM = rgb('#e6dfcf'), H = 27, HB = 22.6, rn = G.rng(4711), TEAL = rgb('#b9dcd8');
+    const E = edgesOf(M), yard = E.filter((e) => e.f.nx < -0.7).reduce((a, e) => (e.L > a.L ? e : a));
+    E.forEach((e, i) => o.step(() => {
+      const f = e.f, L = e.L, m = L / 2, inBox = i === 2;
+      if (e === yard) {
+        // חזית החצר: זכוכית כהה עם קווי קומה לבנים ופסים אדומים וצהובים
+        cells(o.w, f, 0, L, 0, 0, H, { k: PANEL, c: WHITE, cw: 3.6, r: rowsOf(R.CURTAIN), fh: 3.6, lit: 0.5, seed: 17, acc: BL.packC('#8398ad') });
+        for (let y = 5.4; y < H; y += 1.8) bx(o.d, f, m, y, 0.08, L, 0.14, 0.12, rgb('#dfe5e8'), 63);
+        const C2 = [rgb('#e5502f'), rgb('#f2bd1d')]; for (let k = 0; k < 34; k++) { const w = 3 + rn() * 7, x = w / 2 + rn() * (L - w), y = 5.4 + Math.floor(rn() * 12) * 1.8; bx(o.d, f, x, y + 0.2, 0.09, w, 0.32, 0.1, C2[k % 2], 63); if (k % 3 === 0) bx(o.d, f, x + w * 0.3, y + 0.42, 0.09, w * 0.4, 0.3, 0.1, C2[k % 2], 63); }
+        bx(o.d, f, m, 4.9, 0.12, L, 0.7, 0.3, CRM, 63); bx(o.d, f, m, H - 0.2, 0.12, L, 0.8, 0.3, CRM, 63);
+      } else {
+        cells(o.w, f, 0, L, 0, inBox ? HB - 0.6 : 0, H, { k: PANEL, c: GR, cw: 3.8, r: L > 6 && !inBox ? rowsOf(R.RIBBON) : BLK, fh: 3.6, lit: 0.4, seed: 23 + i, acc: BL.packC('#7f8f9c') });
+        if (L > 6 && !inBox) for (const x of [1.6, L - 1.6]) bx(o.d, f, x, H / 2, 0.05, 3.2, H, 0.1, GD, 15);
+      }
+      // גריל מתכת סביב מתקני הגג
+      if (L > 3) { for (let k = 0; k < 7; k++) bx(o.d, f, m, H + 0.35 + k * 0.36, -0.5, L - 0.6, 0.14, 0.06, rgb('#a9aeb2'), 63); for (let x = 0.6; x < L; x += 3) bx(o.d, f, x, H + 1.35, -0.56, 0.09, 2.7, 0.09, GD, 47); bx(o.d, f, m, H + 0.06, -0.08, L, 0.2, 0.3, CRM, 63); }
+    }));
+    o.step(() => { flat(o.w, M, H, mul(rgb('#c9c6bf'), 0.55), CONC); for (const [x, z, w, h, d] of [[-2004, -222, 16, 2.6, 22], [-2042, -192, 26, 2.4, 9], [-2036, -258, 24, 2.4, 9]]) bx(o.d, FR(x, z, 0.99, 0.13), 0, H + h / 2, 0, w, h, d, rgb('#bfc2c3'), 47); });
+    // תיבת הזכוכית לרחוב
+    edgesOf(BX).forEach((e, i) => { if (i === 3) return; if (i === 1) { o.pave(e.f, e.L / 2, e.L / 2 - 0.4, 0, 3.3); for (let x = 6; x < e.L; x += 12) palm(o, e.f, x, 11.4); } o.step(() => {
+      const f = e.f, L = e.L, m = L / 2;
+      cells(o.w, f, 0, L, 0, 0, HB, { k: PANEL, c: WHITE, cw: 3.75, r: rowsOf(R.CURTAIN), fh: 3.75, lit: 0.72, seed: 37 + i, acc: BL.packC('#8fc0b6') });
+      for (let y = 0.4; y < HB; y += 0.94) bx(o.d, f, m, y, 0.16, L + 0.3, 0.12, 0.26, TEAL, 63);
+      for (let x = 0; x <= L + 0.01; x += L / Math.round(L / 3.75)) bx(o.d, f, x, HB / 2, 0.05, 0.08, HB, 0.1, rgb('#8fb3b1'), 15);
+      bx(o.d, f, m, HB + 0.1, 0.1, L + 0.5, 0.7, 0.6, CRM, 63);
+      if (i === 1) { plaza(o, f, 0.4, L - 0.4, 3.3); for (const x of [m - 22, m - 9, m + 9, m + 22]) o.glow.push([f.x + f.ux * x + f.nx * 0.5, 3, f.z + f.uz * x + f.nz * 0.5, 0.95, tint.warm, f.nx, f.nz]); }
+    }); });
+    o.step(() => flat(o.w, BX, HB + 0.3, mul(CRM, 0.7), CONC));
+  });
+
   // ================= ראש העין: מגדל אפק (מגדל צדק) =================
   // לפי צילומים (ויקישיתוף, 2017): מבנה אבן בהיר וסגור סביב חצר, גגות שטוחים עם כיפות נמוכות, מעט פתחים לא סדירים,
   // אגף גבוה בפינה, על גבעה יבשה. קו המתאר והשביל לשער מהמפה; המקום המדויק של כל פתח — בערך
@@ -651,6 +793,7 @@
       const o = { C, x: s.x, z: s.z, w: BL.WB(), d: DB(), wat: DB(), tiles: [], signs: [], bulbs: [], glow: [], jets: [], level: 0.4, q: [] };
       o.step = (fn) => o.q.push(fn); // חלק כבד: בזמן משחק נבנה שלב אחד בכל קריאה, בלי קפיצה בתמונה
       o.circle = (x, z, r) => { if (dry) W.addCircle(x, z, r); };
+      o.palm = dry && C.tree ? (x, z) => C.tree(x, z, 1.1, true) : null;
       o.solid = (r) => o.circle(s.x, s.z, r);
       // מלבן מסובב: ארבעה קווי קיר, ועיגולים בפנים כדי שלא ייתקעו באמצע
       o.box = (f, x, hx, z0, z1) => { if (!dry) return; const q = [[x - hx, z0], [x + hx, z0], [x + hx, z1], [x - hx, z1]].map(([a, b]) => [f.x + f.ux * a + f.nx * b, f.z + f.uz * a + f.nz * b]); for (let i = 0; i < 4; i++) C.addSeg(...q[i], ...q[(i + 1) % 4]); const st = Math.max(0.6, Math.min(hx, (z1 - z0) / 2)); for (let a = -hx + st; a <= hx - st + 0.01; a += st * 1.4) for (let b = z0 + st; b <= z1 - st + 0.01; b += st * 1.4) W.addCircle(f.x + f.ux * (x + a) + f.nx * b, f.z + f.uz * (x + a) + f.nz * b, st - 0.05); };
@@ -743,5 +886,5 @@
     };
     return api;
   }
-  G.LANDMARKS = { mark, build, skipRoad: (r) => r.n === 'גשר המיתרים' };
+  G.LANDMARKS = { mark, build, extra: (id) => EXTRA[id] || [], skipRoad: (r) => r.n === 'גשר המיתרים' };
 })();
