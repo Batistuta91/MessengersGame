@@ -4262,6 +4262,7 @@
   let qMode = null;
   function frame(now) {
     requestAnimationFrame(frame);
+    if (renderer.gpuBusy && renderer.gpuBusy()) return; // js/engine.js
     const raw = now - last;
     // ההגדרה יכולה להשתנות מהתפריט או מטעינת שמירה
     if ((S.settings.quality || 'auto') !== qMode) perf.setMode((qMode = S.settings.quality || 'auto'));
@@ -4270,6 +4271,7 @@
     const dt = Math.min(0.05, raw / 1000);
     last = now;
     tick(dt);
+    if (renderer.gpuMark) renderer.gpuMark();
   }
   const pst = {};
   player.p.look3 = { x: 0, y: 1.7, z: 0 };

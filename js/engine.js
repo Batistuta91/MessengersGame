@@ -53,6 +53,21 @@
       if (r.warming) r.warming.push(bag[0]);
     };
   }
+  // לא שולחים לכרטיס המסך יותר משתי תמונות מראש. בלי זה, כשהכרטיס איטי מהמעבד, התור מתארך עד שליש שנייה:
+  // ההיגוי מגיב באיחור, ופעם בשנייה־שתיים הדפדפן עוצר הכול כדי לרוקן אותו. js/game.js מדלג על פריים כש־gpuBusy.
+  function pace(r) {
+    const Q = r.backend.device.queue, wait = [];
+    r.gpuBusy = () => {
+      // תשובה שלא הגיעה אחרי שנייה (לשונית רדומה, התקן שאבד) לא תוקעת את המשחק
+      while (wait.length && performance.now() - wait[0].t > 1000) wait.shift();
+      return wait.length >= 2;
+    };
+    r.gpuMark = () => {
+      const w = { t: performance.now() }, done = () => { const i = wait.indexOf(w); if (i >= 0) wait.splice(i, 1); };
+      wait.push(w);
+      Q.onSubmittedWorkDone().then(done, done);
+    };
+  }
   // אותם שיידרים לכל המצלמות. המנוע בונה סט נפרד למבט המלמעלה (מסך הפתיחה) ולמבט הרגיל, וכך כל העיר
   // נבנתה פעמיים והמשחק קפא בלחיצה על ״שחקו״. אצלנו ההבדל ביניהן ממילא נבדק בזמן ריצה (isOrtho ב־js/glsl.js).
   const persp = new T.PerspectiveCamera();
@@ -195,6 +210,7 @@
       r.isGPU = !!r.backend.isWebGPUBackend;
       if (r.isGPU) background(r);
       shareCameras(r);
+      if (r.isGPU) pace(r);
       groupCull(r);
       if (r.isGPU) stateOnce(r);
       const lost = r.onDeviceLost;
