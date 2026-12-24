@@ -15,38 +15,78 @@
     const pick = (a) => a[(rnd() * a.length) | 0];
 
     // ================= רשת מרחבית: התנגשויות, בניינים, כבישים =================
-    const CELL = 16, cells = new Map();
+    // הלוח המרכזי (‎±8 ק״מ) הוא מערך שטוח — הגישה אליו מהירה בהרבה ממפה; מה שמחוצה לו נשמר במפה
+    const CELL = 16, GW = 1024, flat = new Array(GW * GW).fill(null), cells = new Map();
     const ck = (cx, cz) => (cx + 4096) * 8192 + (cz + 4096);
+    const cellAt = (cx, cz) => {
+      const i = cx + 512, j = cz + 512;
+      return i >= 0 && j >= 0 && i < GW && j < GW ? flat[i * GW + j] : cells.get(ck(cx, cz));
+    };
+    // לכל הפריטים אותו מבנה, בכל הסוגים: כך הדפדפן מריץ את החיפושים הכי מהר
+    const cellItem = (o) => ({ t: o.t, _s: 0, ax: o.ax || 0, az: o.az || 0, bx: o.bx || 0, bz: o.bz || 0, x: o.x || 0, z: o.z || 0, r: o.r || 0, x1: o.x1 || 0, x2: o.x2 || 0, z1: o.z1 || 0, z2: o.z2 || 0, w: o.w || 0, cls: o.cls, rd: o.rd, drive: o.drive, b: o.b, p: o.p, na: undefined, nb: undefined });
     function gridAdd(item, x1, z1, x2, z2) {
       for (let cx = Math.floor(x1 / CELL); cx <= Math.floor(x2 / CELL); cx++)
         for (let cz = Math.floor(z1 / CELL); cz <= Math.floor(z2 / CELL); cz++) {
-          const k = ck(cx, cz);
-          let a = cells.get(k);
-          if (!a) cells.set(k, (a = []));
+          let a = cellAt(cx, cz);
+          if (!a) {
+            a = [];
+            const i = cx + 512, j = cz + 512;
+            if (i >= 0 && j >= 0 && i < GW && j < GW) flat[i * GW + j] = a;
+            else cells.set(ck(cx, cz), a);
+          }
           a.push(item);
         }
     }
-    let stamp = 1;
-    function near(x1, z1, x2, z2, fn) {
+    // רשת נפרדת לכבישים בלבד: רוב החיפושים בבניית העיר הם ״כמה רחוק הכביש״
+    const roadFlat = new Array(GW * GW).fill(null);
+    function roadAdd(o, x1, z1, x2, z2) {
+      gridAdd(o, x1, z1, x2, z2);
+      for (let i = Math.max(0, Math.floor(x1 / CELL) + 512); i <= Math.min(GW - 1, Math.floor(x2 / CELL) + 512); i++)
+        for (let j = Math.max(0, Math.floor(z1 / CELL) + 512); j <= Math.min(GW - 1, Math.floor(z2 / CELL) + 512); j++) {
+          const k = i * GW + j;
+          if (roadFlat[k]) roadFlat[k].push(o);
+          else roadFlat[k] = [o];
+        }
+    }
+    function nearRoads(x1, z1, x2, z2, fn) {
       stamp++;
-      for (let cx = Math.floor(x1 / CELL); cx <= Math.floor(x2 / CELL); cx++)
-        for (let cz = Math.floor(z1 / CELL); cz <= Math.floor(z2 / CELL); cz++) {
-          const a = cells.get(ck(cx, cz));
+      const i0 = Math.max(0, Math.floor(x1 / CELL) + 512), i1 = Math.min(GW - 1, Math.floor(x2 / CELL) + 512), j0 = Math.max(0, Math.floor(z1 / CELL) + 512), j1 = Math.min(GW - 1, Math.floor(z2 / CELL) + 512);
+      for (let i = i0; i <= i1; i++)
+        for (let j = j0; j <= j1; j++) {
+          const a = roadFlat[i * GW + j];
           if (!a) continue;
-          for (const it of a) {
+          for (let q = 0; q < a.length; q++) {
+            const it = a[q];
             if (it._s === stamp) continue;
             it._s = stamp;
-            fn(it);
+            if (fn(it) === true) return;
           }
         }
     }
-    W.addBox = (x1, x2, z1, z2) => gridAdd({ t: 0, x1, x2, z1, z2 }, x1, z1, x2, z2);
+    let stamp = 1;
+    // הפונקציה יכולה להחזיר true כדי לעצור את החיפוש
+    function near(x1, z1, x2, z2, fn) {
+      stamp++;
+      const i0 = Math.floor(x1 / CELL), i1 = Math.floor(x2 / CELL), j0 = Math.floor(z1 / CELL), j1 = Math.floor(z2 / CELL);
+      for (let cx = i0; cx <= i1; cx++)
+        for (let cz = j0; cz <= j1; cz++) {
+          const a = cellAt(cx, cz);
+          if (!a) continue;
+          for (let q = 0; q < a.length; q++) {
+            const it = a[q];
+            if (it._s === stamp) continue;
+            it._s = stamp;
+            if (fn(it) === true) return;
+          }
+        }
+    }
+    W.addBox = (x1, x2, z1, z2) => gridAdd(cellItem({ t: 0, x1, x2, z1, z2 }), x1, z1, x2, z2);
     W.addCircle = (x, z, r) => {
-      const o = { t: 1, x, z, r };
+      const o = cellItem({ t: 1, x, z, r });
       gridAdd(o, x - r, z - r, x + r, z + r);
       return o;
     };
-    const addSeg = (ax, az, bx, bz) => gridAdd({ t: 2, ax, az, bx, bz }, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
+    const addSeg = (ax, az, bx, bz) => gridAdd(cellItem({ t: 2, ax, az, bx, bz }), Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
     W.collide = function (x, z, r, dyn) {
       let hit = false;
       for (let it = 0; it < 2; it++) {
@@ -127,7 +167,7 @@
     function isFree(x, z, r) {
       let free = true;
       near(x - r, z - r, x + r, z + r, (o) => {
-        if (!free) return;
+        if (!free) return true;
         if (o.t === 3) {
           if (pip(x, z, o.b.p)) free = false;
         } else if (o.t === 2) {
@@ -199,7 +239,7 @@
       roads.push(rd);
       for (let i = 0; i < pts.length - 1; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
-        const item = { t: 4, ax, az, bx, bz, w, cls, rd, drive: cls !== 'path' };
+        const item = cellItem({ t: 4, ax, az, bx, bz, w, cls, rd, drive: cls !== 'path' });
         if (item.drive) {
           // גרף הכבישים לניווט (GPS)
           const na = gnode(ax, az), nb = gnode(bx, bz);
@@ -212,15 +252,15 @@
           item.na = na;
           item.nb = nb;
         }
-        gridAdd(item, Math.min(ax, bx) - w, Math.min(az, bz) - w, Math.max(ax, bx) + w, Math.max(az, bz) + w);
+        roadAdd(item, Math.min(ax, bx) - w, Math.min(az, bz) - w, Math.max(ax, bx) + w, Math.max(az, bz) + w);
       }
     }
     // הנקודה הקרובה ביותר על כביש (לנסיעה)
     function nearestRoad(x, z, maxR, pred) {
       let best = null, bd = 1e9;
       for (let R = 16; R <= (maxR || 120) && !best; R *= 2)
-        near(x - R, z - R, x + R, z + R, (o) => {
-          if (o.t !== 4 || !o.drive || (pred && !pred(o))) return;
+        nearRoads(x - R, z - R, x + R, z + R, (o) => {
+          if (!o.drive || (pred && !pred(o))) return;
           const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez;
           let t = L2 ? ((x - o.ax) * ex + (z - o.az) * ez) / L2 : 0;
           t = G.clamp(t, 0, 1);
@@ -446,11 +486,10 @@
         const B = to || buf;
         // תמיד עם הפנים למעלה
         const up = (P[1][1] - P[0][1]) * (P[2][0] - P[0][0]) - (P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) > 0;
-        for (const k of up ? [0, 1, 2] : [0, 2, 1]) {
-          B.pos.push(P[k][0], y, P[k][1]);
-          B.uv.push(U[k][0], U[k][1]);
-          B.hw.push(0);
-        }
+        const b = up ? 1 : 2, c = 3 - b;
+        B.pos.push(P[0][0], y, P[0][1], P[b][0], y, P[b][1], P[c][0], y, P[c][1]);
+        B.uv.push(U[0][0], U[0][1], U[b][0], U[b][1], U[c][0], U[c][1]);
+        B.hw.push(0, 0, 0);
       };
       const dir = (i) => Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
       for (let i = 1; i < pts.length - 1; i++) {
@@ -492,17 +531,12 @@
         const sx = ax - ux * ext, sz = az - uz * ext, ex = bx + ux * ext, ez = bz + uz * ext;
         const o = sideOffset || 0;
         const h = w / 2;
-        const p = [
-          [sx + nx * (o - h), sz + nz * (o - h)], [sx + nx * (o + h), sz + nz * (o + h)],
-          [ex + nx * (o + h), ez + nz * (o + h)], [ex + nx * (o - h), ez + nz * (o - h)],
-        ];
+        const lo = o - h, hi = o + h, x0 = sx + nx * lo, z0 = sz + nz * lo, x1 = sx + nx * hi, z1 = sz + nz * hi, x2 = ex + nx * hi, z2 = ez + nz * hi, x3 = ex + nx * lo, z3 = ez + nz * lo;
         const v0 = (acc - ext) / vLen, v1 = (acc + L + ext) / vLen;
-        const uvs = [[0, v0], [uScale, v0], [uScale, v1], [0, v1]];
-        for (const k of [0, 1, 2, 0, 2, 3]) {
-          buf.pos.push(p[k][0], y, p[k][1]);
-          buf.uv.push(uvs[k][0], uvs[k][1]);
-          buf.hw.push(capBuf ? w / 2 : 0); // חצי רוחב — לעקבות הגלגלים באספלט
-        }
+        const hw = capBuf ? w / 2 : 0; // חצי רוחב — לעקבות הגלגלים באספלט
+        buf.pos.push(x0, y, z0, x1, y, z1, x2, y, z2, x0, y, z0, x2, y, z2, x3, y, z3);
+        buf.uv.push(0, v0, uScale, v0, uScale, v1, 0, v0, uScale, v1, 0, v1);
+        buf.hw.push(hw, hw, hw, hw, hw, hw);
         acc += L;
       }
     }
@@ -605,7 +639,7 @@
           z1 = Math.min(z1, a.p[i + 1]);
           z2 = Math.max(z2, a.p[i + 1]);
         }
-        gridAdd({ t: 5, p: a.p }, x1, z1, x2, z2);
+        gridAdd(cellItem({ t: 5, p: a.p }), x1, z1, x2, z2);
       }
     }
     for (const k in areaBufs) {
@@ -919,7 +953,7 @@
       b.office = d.k === 'office' || (b.levels >= 6 && rnd() < 0.4);
       b.tint = new T.Color(pick(PLASTER));
       B.push(b);
-      gridAdd({ t: 3, b }, minx, minz, maxx, maxz);
+      gridAdd(cellItem({ t: 3, b }), minx, minz, maxx, maxz);
       for (let i = 0; i < n; i++) addSeg(p[i * 2], p[i * 2 + 1], p[((i + 1) % n) * 2], p[((i + 1) % n) * 2 + 1]);
     }
     W.B = B;
@@ -2343,11 +2377,11 @@
     }
     if (PK)
       PK.plan({
-        W, D, scene, TILE, HALF: W.HALF, pip, near, isFree, addSeg, addCircle: W.addCircle, tileAt, decal: W.decal, areaAt: (x, z) => W.areaAt(x, z),
+        W, D, scene, TILE, HALF: W.HALF, pip, near, nearRoads, isFree, addSeg, addCircle: W.addCircle, tileAt, decal: W.decal, areaAt: (x, z) => W.areaAt(x, z),
         clear: (x, z, d) => !keepPts().some((p) => Math.hypot(p.x - x, p.z - z) < d),
         tree: (x, z, s, palm) => addTree(x, z, s, palm),
         lamp: (x, z, a) => { tileAt(x, z).lamps.push([x, z, a]); lamps.push([x, z, a]); },
-        hard: (a) => gridAdd({ t: 5, p: a.p }, a.x1, a.z1, a.x2, a.z2),
+        hard: (a) => gridAdd(cellItem({ t: 5, p: a.p }), a.x1, a.z1, a.x2, a.z2),
       });
     const col = new T.Color();
     const trunkGeo = new T.CylinderGeometry(0.17, 0.24, 1.6, 6), trunkMat = lam(0x6b4a2b);
@@ -2555,7 +2589,7 @@
         if (!P) continue;
         s.ap = P;
         const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]);
-        gridAdd({ t: 5, p: P.flat() }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
+        gridAdd(cellItem({ t: 5, p: P.flat() }), Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
       }
     }
     const apronMat = W.decal(RDS ? RDS.pave(lam(0xf4ece0, { map: RDS.slabTex() })) : lam(0xffffff, { map: texPave }));

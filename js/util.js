@@ -4,6 +4,13 @@
   const G = (window.G = window.G || {});
   const T = THREE;
 
+  // Math.hypot המובנה איטי ומקצה זיכרון בכל קריאה; במרחקים של עיר אין צורך בהגנה שלו מגלישה
+  const hyp = Math.hypot;
+  Math.hypot = function (a, b, c) {
+    const n = arguments.length;
+    return n === 2 ? Math.sqrt(a * a + b * b) : n === 3 ? Math.sqrt(a * a + b * b + c * c) : hyp.apply(Math, arguments);
+  };
+
   G.rng = function (seed) {
     return function () {
       seed |= 0;

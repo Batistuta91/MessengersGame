@@ -429,15 +429,21 @@
           q[j].x = q[j].z = 1e7;
           q[j] = W.addCircle(x, z, 1);
         }
-        const k = Math.floor(q[0] / 12) + ',' + Math.floor(q[1] / 12);
-        if (!cell.has(k)) cell.set(k, []);
-        cell.get(k).push(q);
+        const k = (Math.floor(q[0] / 12) + 8192) * 16384 + Math.floor(q[1] / 12) + 8192, o = { q, x: q[0], z: q[1], s: Math.sin(q[2]), c: Math.cos(q[2]), bad: false }, L = cell.get(k);
+        if (L) L.push(o);
+        else cell.set(k, [o]);
       }
       const bad = new Set(), test = (x, z, dx, dz) => {
         const ci = Math.floor(x / 12), cj = Math.floor(z / 12);
-        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of cell.get(ci + i + ',' + (cj + j)) || []) {
-          const rx = x - q[0], rz = z - q[1], s = Math.sin(q[2]), c = Math.cos(q[2]), k = Math.abs(dx * c - dz * s);
-          if (Math.abs(rx * c - rz * s) < 1.9 + k * 1.1 && Math.abs(rx * s + rz * c) < 3.1) bad.add(q);
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+          const L = cell.get((ci + i + 8192) * 16384 + cj + j + 8192);
+          if (!L) continue;
+          for (let m = 0; m < L.length; m++) {
+            const o = L[m], rx = x - o.x, rz = z - o.z;
+            if (o.bad || Math.abs(rx * o.s + rz * o.c) >= 3.1 || Math.abs(rx * o.c - rz * o.s) >= 1.9 + Math.abs(dx * o.c - dz * o.s) * 1.1) continue;
+            o.bad = true;
+            bad.add(o.q);
+          }
         }
       };
       const probe = { turnD: 5.5 };

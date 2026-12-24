@@ -290,6 +290,12 @@
     noise(t, 0.08, 700, 1.5, 0.12);
     blip(110, t + 0.02, 0.12, 'square', 0.08, sfx);
   };
+  // להקת יונים מתעופפת: רצף נפנופים מהיר שנחלש
+  A.flutter = function (d) {
+    if (!A.live()) return;
+    const t = ctx.currentTime, g = 0.1 * Math.max(0.15, 1 - d / 28);
+    for (let i = 0; i < 16; i++) noise(t + i * 0.052 + Math.random() * 0.03, 0.06, 900 + Math.random() * 900, 0.8, g * (1 - i / 18));
+  };
   A.bell = function () {
     if (!A.live()) return;
     const t = ctx.currentTime;

@@ -474,6 +474,8 @@
   const lampRig = SKY.makeLamps(scene, W, isTouch), rainRig = SKY.makeRain(scene, isTouch);
   // ציפורים, אבק מהגלגלים וניצוצות (js/fx.js)
   const FX = G.makeFX ? G.makeFX(scene, isTouch) : null;
+  // יונים וחתולי רחוב (js/critters.js)
+  const CR = G.makeCritters ? G.makeCritters({ scene, W, isTouch, sound: (d) => A.flutter(d) }) : null, crO = {};
 
   // ================= מצב המשחק =================
   const TARGET_IDS = ['yossi', 'cohen', 'daniel', 'roi', 'ido'];
@@ -2634,8 +2636,16 @@
   // ================= מסך פתיחה =================
   // העיר נבנתה — הכפתור (שהציג ״טוען״) מוכן ללחיצה
   // הכפתור נפתח כשכרטיס המסך סיים להכין את מה שנראה (ולכל היותר אחרי 25 שניות)
+  let bootMax = 1, bootPct = 0;
   const bootT = performance.now(), bootReady = () => {
-    if ((!renderer.ready || frameNo < 3 || renderer.pending > 0) && performance.now() - bootT < 25000) return setTimeout(bootReady, 120);
+    if ((!renderer.ready || frameNo < 3 || renderer.pending > 0) && performance.now() - bootT < 25000) {
+      // כמה מהשיידרים כבר מוכנים — האחוז רק עולה
+      const left = renderer.pending || 0;
+      bootMax = Math.max(bootMax, left);
+      if (renderer.ready && frameNo > 1 && left) bootPct = Math.max(bootPct, Math.min(99, Math.round(100 * (1 - left / bootMax))));
+      $('btn-play').textContent = bootPct ? 'טוען… ' + bootPct + '%' : 'טוען…';
+      return setTimeout(bootReady, 120);
+    }
     $('btn-play').disabled = false;
     $('btn-play').textContent = saved ? 'המשך מהשמירה' : 'שחקו';
   };
@@ -4234,6 +4244,15 @@
     const rainNow = (M && M.rain) || 0;
     windT += dt * (1 + rainNow * 1.5);
     if (G.NAT) G.NAT.wind.value = windT;
+    if (CR && (mode === 'play' || mode === 'title')) {
+      crO.x = drv ? drv.x : player.x;
+      crO.z = drv ? drv.z : player.z;
+      crO.v = drv ? drv.v : 0;
+      crO.ride = !!drv;
+      crO.run = !drv && player.moving && player.spd > 3.5;
+      crO.day = lastNight < 0.4 && rainNow < 0.3;
+      CR.update(dt, clock, crO);
+    }
     if (FX) FX.update(dt, clock, { cx: camTarget.x, cz: camTarget.z, day: lastNight < 0.3 && rainNow < 0.3, drv: mode === 'play' ? drv : null, night: Math.max(0, lastNight) });
 
     // סמנים
@@ -4294,7 +4313,7 @@
   if (G.debug)
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
-      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CROWD, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
+      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CR, CROWD, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
       player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 

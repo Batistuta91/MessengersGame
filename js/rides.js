@@ -6,26 +6,34 @@
   const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), S = new T.Vector3(), C = new T.Color(), UP = new T.Vector3(0, 1, 0);
   // חלק: [גאומטריה, צבע, x, y, z, rx, ry, rz, sx, sy, sz]
   function fuse(parts) {
-    const pos = [], nor = [], col = [];
+    let N = 0, at = 0;
+    for (const q of parts) N += q[0].index ? q[0].index.count : q[0].attributes.position.count;
+    const pos = new Float32Array(N * 3), nor = new Float32Array(N * 3), col = new Float32Array(N * 3), NM = new T.Matrix3();
     for (const [g, c, x, y, z, rx, ry, rz, sx, sy, sz] of parts) {
-      const k = g.index ? g.toNonIndexed() : g.clone();
       if (rx && rx.isQuaternion) Q.copy(rx);
       else Q.setFromEuler(E.set(rx || 0, ry || 0, rz || 0));
       const qs = rx && rx.isQuaternion;
-      k.applyMatrix4(M.compose(P.set(x || 0, y || 0, z || 0), Q, S.set((!qs && sx) || 1, (!qs && sy) || 1, (!qs && sz) || 1)));
+      M.compose(P.set(x || 0, y || 0, z || 0), Q, S.set((!qs && sx) || 1, (!qs && sy) || 1, (!qs && sz) || 1));
       C.set(c);
-      const p = k.attributes.position, n = k.attributes.normal;
-      for (let i = 0; i < p.count; i++) {
-        pos.push(p.getX(i), p.getY(i), p.getZ(i));
-        nor.push(n.getX(i), n.getY(i), n.getZ(i));
-        col.push(C.r, C.g, C.b);
+      const p = g.attributes.position.array, n = g.attributes.normal.array, ix = g.index && g.index.array, cnt = ix ? ix.length : p.length / 3, m = M.elements, q = NM.getNormalMatrix(M).elements;
+      for (let i = 0; i < cnt; i++, at += 3) {
+        const v = (ix ? ix[i] : i) * 3, a = p[v], b = p[v + 1], d = p[v + 2], e = n[v], f = n[v + 1], h = n[v + 2];
+        pos[at] = m[0] * a + m[4] * b + m[8] * d + m[12];
+        pos[at + 1] = m[1] * a + m[5] * b + m[9] * d + m[13];
+        pos[at + 2] = m[2] * a + m[6] * b + m[10] * d + m[14];
+        const X = q[0] * e + q[3] * f + q[6] * h, Y = q[1] * e + q[4] * f + q[7] * h, Z = q[2] * e + q[5] * f + q[8] * h, l = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1);
+        nor[at] = X * l;
+        nor[at + 1] = Y * l;
+        nor[at + 2] = Z * l;
+        col[at] = C.r;
+        col[at + 1] = C.g;
+        col[at + 2] = C.b;
       }
-      k.dispose();
     }
     const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    g.setAttribute('position', new T.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new T.BufferAttribute(nor, 3));
+    g.setAttribute('color', new T.BufferAttribute(col, 3));
     return g;
   }
   const box = (w, h, d) => new T.BoxGeometry(w, h, d), cyl = (r, h, s, r2) => new T.CylinderGeometry(r2 === undefined ? r : r2, r, h, s || 10), sph = (r) => new T.SphereGeometry(r, 18, 12);
@@ -46,7 +54,7 @@
     m.castShadow = m.receiveShadow = true;
     return m;
   };
-  G.RIDE_KIT = { fuse, rod, mesh, box, cyl, sph, shiny };
+  G.RIDE_KIT = { fuse, loft, rod, mesh, box, cyl, sph, shiny };
   const CH = '#c9ced3', DK = '#1b1c1f', RB = '#121314';
 
   // ידי הרוכב — מוצגות רק במצלמת גוף ראשון (אז הדמות עצמה מוסתרת)

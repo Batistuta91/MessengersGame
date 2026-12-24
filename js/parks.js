@@ -314,8 +314,11 @@
   // רחוק מכבישים ומשבילים קיימים (r = רדיוס הדבר שמציבים)
   function offRoad(x, z, r, noPath) {
     let ok = true;
-    C.near(x - 14, z - 14, x + 14, z + 14, (o) => {
-      if (!ok || o.t !== 4 || (noPath && !o.drive)) return;
+    // כל כביש רשום ברשת עם שוליים ברוחב שלו, לכן מספיק לחפש עד r + 3
+    const R = Math.min(14, r + 3);
+    C.nearRoads(x - R, z - R, x + R, z + R, (o) => {
+      if (!ok) return true;
+      if (noPath && !o.drive) return;
       const ex = o.bx - o.ax, ez = o.bz - o.az, L = ex * ex + ez * ez, t = L ? G.clamp(((x - o.ax) * ex + (z - o.az) * ez) / L, 0, 1) : 0;
       if (Math.hypot(x - o.ax - ex * t, z - o.az - ez * t) < o.w / 2 + r + (o.drive && o.rd.t !== 'service' ? 2.9 : 0.15)) ok = false;
     });
