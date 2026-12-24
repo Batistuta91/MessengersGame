@@ -1,15 +1,25 @@
 // איכות שמתאימה את עצמה: מודדים את זמן התמונה האמיתי, ומורידים או מעלים רמה בהדרגה.
+// csm: כל כמה תמונות לרענן את מפת הצל הרחוקה (0 = מפה אחת), ao: צל פינות מלא, wet: השתקפויות בכביש רטוב, rain: כמות טיפות.
 // הרמות משנות רק דברים שעולים בכרטיס המסך (רזולוציה, זוהר, מראות, צללים, דשא, קהל ואופק).
 (function () {
   'use strict';
   const G = window.G;
   G.PERF_LEVELS = [
-    { name: 'גבוהה', scale: 1, fx: 1, mirrors: 1, shadowEvery: 1, grass: 1, crowd: 1, far: 850 },
-    { name: 'גבוהה פחות', scale: 0.86, fx: 1, mirrors: 0, shadowEvery: 2, grass: 1, crowd: 1, far: 850 },
-    { name: 'בינונית', scale: 0.72, fx: 1, mirrors: 0, shadowEvery: 2, grass: 1, crowd: 0.7, far: 650 },
-    { name: 'חסכונית', scale: 0.62, fx: 0, mirrors: 0, shadowEvery: 3, grass: 0, crowd: 0.5, far: 480 },
-    { name: 'מינימלית', scale: 0.5, fx: 0, mirrors: 0, shadowEvery: 4, grass: 0, crowd: 0.3, far: 360 },
+    { name: 'גבוהה', scale: 1, fx: 1, mirrors: 1, shadowEvery: 1, grass: 1, crowd: 1, csm: 2, ao: 1, wet: 1, rain: 1, far: 850 },
+    { name: 'גבוהה פחות', scale: 0.86, fx: 1, mirrors: 0, shadowEvery: 1, grass: 1, crowd: 1, csm: 3, ao: 1, wet: 1, rain: 0.8, far: 850 },
+    { name: 'בינונית', scale: 0.72, fx: 1, mirrors: 0, shadowEvery: 2, grass: 1, crowd: 0.7, csm: 4, ao: 0, wet: 0, rain: 0.6, far: 650 },
+    { name: 'חסכונית', scale: 0.62, fx: 0, mirrors: 0, shadowEvery: 3, grass: 0, crowd: 0.5, csm: 0, ao: 0, wet: 0, rain: 0.4, far: 480 },
+    { name: 'מינימלית', scale: 0.5, fx: 0, mirrors: 0, shadowEvery: 4, grass: 0, crowd: 0.3, csm: 0, ao: 0, wet: 0, rain: 0.25, far: 360 },
   ];
+  // רמת התחלה לפי כרטיס המסך: כרטיס מובנה מתחיל בבינונית, כדי שהדקה הראשונה לא תגמגם
+  G.gpuStartLevel = function (gl) {
+    try {
+      const e = gl.getExtension('WEBGL_debug_renderer_info'), n = e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : '';
+      if (/NVIDIA|GeForce|RTX|Radeon (RX|Pro)|Apple M\d/i.test(n)) return 0;
+      if (/Intel|UHD|Iris|Mali|Adreno|PowerVR|Vega|Radeon/i.test(n)) return 2;
+    } catch (e) {}
+    return 0;
+  };
   const MODES = { high: 0, mid: 2, low: 3 };
   // apply(level) נקרא בכל שינוי רמה; mode: auto / high / mid / low
   G.makePerf = function (apply, startLevel) {
@@ -51,7 +61,9 @@
         const slow = buf[(N * 0.8) | 0];
         buf = [];
         if (mode !== 'auto') return;
-        if (ms > 21 || slow > 30) {
+        // ככל שהרמה נמוכה יותר מוותרים פחות על חדות: 40 תמונות בשנייה חדות עדיפות על 60 מטושטשות
+        const lim = level < 2 ? 21 : level < 3 ? 27 : 36;
+        if (ms > lim || slow > lim * 1.6) {
           good = 0;
           if (++bad < 2) return;
           // ירדנו פעמיים וזה לא עזר — הבעיה אינה בכרטיס המסך (או שהמסך מוגבל), חוזרים ונשארים

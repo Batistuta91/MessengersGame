@@ -18,6 +18,7 @@
     window.dispatchEvent(new ErrorEvent('error', { message: 'WebGL context lost (graphics memory) - reload the page (F5)' }));
   });
   renderer.setPixelRatio(1);
+  G.renderer = renderer; // js/realchar.js מעלה מרקמים לכרטיס המסך בהדרגה
   if (G.SMOOTH) document.body.classList.add('smooth');
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -35,12 +36,9 @@
   let viewH = 30;
 
   const hemi = new T.HemisphereLight(0xe8f2ff, 0x6b5a3a, 0.65);
-  const sun = new T.DirectionalLight(0xffffff, 0.85);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
-  Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 260 });
-  sun.shadow.bias = -0.0015;
-  scene.add(hemi, sun, sun.target);
+  // השמש ושתי מפות הצל שלה: js/sky.js
+  const SKY = G.SKY, sunRig = SKY.makeSun(scene, isTouch), sun = sunRig.sun;
+  scene.add(hemi);
 
   // העיר האמיתית (הוד השרון מ-OpenStreetMap) אם הנתונים נטענו; אחרת העיר הישנה
   const W = window.CITY_DATA ? G.buildCity(scene, window.CITY_DATA) : G.buildWorld(scene);
@@ -52,8 +50,10 @@
     if (!ok) return null;
     const depthTex = new T.DepthTexture(1, 1);
     depthTex.type = T.UnsignedIntType;
+    // טווח רחב: קירות בשמש ומנורות לא נחתכים בלבן לפני תיקון הצבע
+    const HDR = G.SMOOTH && !isTouch && renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType;
     const flt = G.SMOOTH ? T.LinearFilter : T.NearestFilter;
-    const rt = new T.WebGLRenderTarget(1, 1, { minFilter: flt, magFilter: flt, depthTexture: depthTex, depthBuffer: true });
+    const rt = new T.WebGLRenderTarget(1, 1, { minFilter: flt, magFilter: flt, depthTexture: depthTex, depthBuffer: true, type: HDR });
     const mat = new T.ShaderMaterial({
       uniforms: {
         tColor: { value: rt.texture }, tDepth: { value: depthTex }, res: { value: new T.Vector2(1, 1) },
@@ -62,14 +62,46 @@
         aoQ: { value: isTouch ? 0 : 1 },
         // זוהר רך וקרני שמש (js/perf.js מכבה אותם ברמות הנמוכות)
         tBloom: { value: null }, tRays: { value: null }, fxOn: { value: 0 }, rayC: { value: new T.Color(0, 0, 0) },
+        // צל פינות מלא (חצי רזולוציה), כביש רטוב שמשקף את התמונה, ותיקון צבע
+        tAO: { value: null }, aoOn: { value: 0 }, wet: { value: 0 }, pj: { value: new T.Vector2(1, 1) }, camM4: { value: new T.Matrix4() }, knee: { value: HDR === T.HalfFloatType ? 0.6 : 0.8 }, grade: { value: new T.Vector3(1, 1.05, 0.12) }, warm: { value: new T.Color(1, 1, 1) },
       },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: `
         uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float cnear; uniform float cfar; uniform float persp; uniform float night; uniform float uSmooth; uniform float aoQ; uniform sampler2D tBloom, tRays; uniform float fxOn; uniform vec3 rayC;
+        uniform sampler2D tAO; uniform float aoOn, wet, knee; uniform vec2 pj; uniform mat4 camM4; uniform vec3 grade, warm;
         varying vec2 vUv;
         float Z(vec2 uv){
           float d = texture2D(tDepth, uv).x;
           return persp > 0.5 ? (cnear * cfar) / (cfar - d * (cfar - cnear)) : cnear + d * (cfar - cnear);
+        }
+        float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
+        // כביש רטוב: העיר שטוחה, אז כל פיקסל בגובה הקרקע משקף את מה שכבר צויר על המסך
+        vec3 wetRoad(vec3 c, float z){
+          vec3 v = vec3((vUv * 2.0 - 1.0) * pj * z, -z), w = (camM4 * vec4(v, 1.0)).xyz;
+          if (z > 90.0 || abs(w.y - 0.08) > 0.13) return c;
+          vec3 cam = camM4[3].xyz, d = normalize(w - cam);
+          float g = 1.0 - max(-d.y, 0.0), pn = vn(w.xz * 0.16) * 0.6 + vn(w.xz * 0.47) * 0.3 + vn(w.xz * 1.7) * 0.1, pud = smoothstep(0.55, 0.66, pn);
+          float fr = mix(0.05 + 0.34 * pow(g, 4.0), 0.14 + 0.6 * pow(g, 3.0), pud), j = hh(gl_FragCoord.xy);
+          vec3 rd = vec3(d.x, -d.y, d.z) + (vec3(vn(w.xz * 7.0), vn(w.xz * 5.0 + 9.0), vn(w.zx * 7.0 + 3.0)) - 0.5) * mix(vec3(0.05, 0.22, 0.05), vec3(0.012, 0.03, 0.012), pud);
+          vec3 rv = (vec4(rd, 0.0) * camM4).xyz;
+          float st = 0.35, t = st * (0.4 + j); vec3 hit = vec3(0.0); float ok = 0.0;
+          for (int i = 0; i < 18; i++) {
+            vec3 q = v + rv * t; if (q.z > -0.2) break;
+            vec2 uv = q.xy / (-q.z * pj) * 0.5 + 0.5; if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
+            float dz = -q.z - Z(uv);
+            if (dz > 0.0 && dz < st * 1.6 + 0.4) {
+              // חידוד הפגיעה: ארבעה חצאים, בלי גרגירים
+              float a = t - st / 1.3, b = t;
+              for (int k = 0; k < 4; k++) { float m = (a + b) * 0.5; vec3 qm = v + rv * m; vec2 um = qm.xy / (-qm.z * pj) * 0.5 + 0.5; if (-qm.z > Z(um)) { b = m; uv = um; } else a = m; }
+              vec2 e = smoothstep(vec2(0.0), vec2(0.06, 0.3), vec2(min(uv.x, 1.0 - uv.x), 1.0 - uv.y));
+              hit = min(texture2D(tColor, uv).rgb, vec3(1.6)); ok = e.x * e.y; break;
+            }
+            t += st; st *= 1.3;
+          }
+          // דשא רטוב לא משקף
+          float gr = smoothstep(1.02, 1.25, c.g / (max(c.r, c.b) + 0.004));
+          return mix(c, hit, ok * fr * wet * (1.0 - 0.9 * gr) * (1.0 - smoothstep(55.0, 90.0, z)));
         }
         void main(){
           vec2 px = 1.0 / res;
@@ -96,10 +128,21 @@
           } else {
             edge = smoothstep(0.25, 0.9, zn + zs + ze + zw - 4.0 * zc);
           }
-          c *= 1.0 - mix(0.5, 0.22, uSmooth) * edge;
+          c *= 1.0 - mix(0.5, 0.12, uSmooth) * edge;
+          if (wet > 0.02 && persp > 0.5) c = wetRoad(c, zc);
           // צל רך בפינות (AO): הפיקסל ״עמוק״ יותר מהממוצע של שני שכנים נגדיים = פינה/מגע עם הקרקע.
           // ממוצע הרמוני בפרספקטיבה (1/z לינארי על משטח) — משטח שטוח לא מוחשך
           float ao = 0.0;
+          if (aoOn > 0.5) {
+            // הגדלה לפי עומק: לוקחים רק דגימות מאותו משטח — בלי הילות בשפות
+            vec2 h = res * 0.5, f = vUv * h - 0.5, i0 = floor(f), k = f - i0; float ws = 1e-4;
+            for (int i = 0; i < 4; i++) {
+              vec2 o = vec2(mod(float(i), 2.0), floor(float(i) / 2.0)), uv = (i0 + o + 0.5) / h;
+              vec2 bw = mix(1.0 - k, k, o); float w = (bw.x * bw.y + 0.01) / (0.01 + abs(Z(uv) - zc) / zc);
+              ao += texture2D(tAO, uv).r * w; ws += w;
+            }
+            ao = 1.0 - ao / ws;
+          } else {
           float rad = persp > 0.5 ? clamp(48.0 / zc, 2.0, 11.0) : 7.0;
           for (int i = 0; i < 4; i++) {
             float a = float(i) * 0.785398 + 0.3;
@@ -114,11 +157,14 @@
             }
           }
           ao /= aoQ > 0.5 ? 8.0 : 4.0;
+          ao *= 0.42;
           if (persp > 0.5) ao *= 1.0 - smoothstep(50.0, 110.0, zc);
-          c *= 1.0 - 0.42 * ao * (1.0 - 0.4 * night);
+          }
+          // הצל פוגע באור הסביבה, כמעט לא במשטח שהשמש מאירה ישירות
+          c *= 1.0 - ao * mix(1.0, 0.55, smoothstep(0.35, 0.95, dot(c, vec3(0.299, 0.587, 0.114))));
           vec3 b = vec3(0.0);
           if (fxOn > 0.5) {
-            c += texture2D(tBloom, vUv).rgb * (0.16 + 0.75 * night);
+            c += texture2D(tBloom, vUv).rgb * (0.10 + 0.42 * night);
             c += rayC * texture2D(tRays, vUv).r;
           } else for (int i = 0; i < 8; i++) {
             float a = float(i) * 0.7853981;
@@ -126,21 +172,15 @@
             b += max(s - vec3(0.72), vec3(0.0));
           }
           c += b * (0.05 + 0.16 * night);
+          // תיקון צבע: חשיפה ואיזון לפי השעה, כתף רכה לאורות, ומעט ניגודיות — בלי לשנות את הלבן
+          c *= grade.x * warm;
+          vec3 ov = max(c - knee, vec3(0.0)); c = min(c, vec3(knee)) + (1.0 - knee) * (1.0 - exp(-ov / (1.0 - knee)));
+          c = min(c * 0.96 / (knee + (1.0 - knee) * 0.632), vec3(1.0));
           float l = dot(c, vec3(0.299, 0.587, 0.114));
-          c = mix(vec3(l), c, mix(1.18, 1.06, uSmooth));
-          c = (c - 0.5) * 1.07 + 0.5;
-          // מראה חלק: עקומת צבע קולנועית וחום של אחר הצהריים
-          if (uSmooth > 0.5) {
-            vec3 x = c * 1.08;
-            c = mix(c, clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0), 0.65);
-            c *= mix(vec3(1.03, 1.0, 0.96), vec3(1.0), night);
-            // צללים קרירים, אורות חמים
-            float sl = dot(c, vec3(0.299, 0.587, 0.114));
-            c += mix(vec3(-0.012, 0.0, 0.022), vec3(0.018, 0.006, -0.014), smoothstep(0.12, 0.7, sl)) * (1.0 - night);
-          }
-          c *= mix(vec3(1.04, 1.0, 0.95), vec3(0.95, 0.98, 1.08), night);
+          c = max(mix(vec3(l), c, grade.y), vec3(0.0));
+          c = mix(c, c * c * (3.0 - 2.0 * c), grade.z);
           vec2 q = vUv - 0.5;
-          c *= 1.0 - dot(q, q) * 0.6;
+          c *= 1.0 - dot(q, q) * mix(0.34, 0.5, night);
           gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
         }`,
       depthTest: false, depthWrite: false,
@@ -153,14 +193,31 @@
     // ---------- שלבים נוספים במראה החלק: זוהר, קרני שמש והחלקת קצוות ----------
     const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
     const pass = (uniforms, fs) => new T.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false });
-    const small = () => new T.WebGLRenderTarget(1, 1, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false });
+    const small = (type) => new T.WebGLRenderTarget(1, 1, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, type: type || T.UnsignedByteType });
     let fx = 0, F = null;
+    const U0 = mat.uniforms;
     function makeFx() {
-      const f = { a: small(), b: small(), r: small(), full: small() };
+      const f = { a: small(HDR), b: small(HDR), r: small(), full: small(), ao: small(), ao2: small() };
+      // צל סביבה: מיקום ונורמל משוחזרים מהעומק, 10 דגימות בספירלה; סיבוב קבוע של 4×4 שהטשטוש מבטל בדיוק
+      const AOH = 'uniform sampler2D d; uniform float cnear, cfar, persp; uniform vec2 pj, res; varying vec2 vUv; float Z(vec2 uv){ float q = texture2D(d, uv).x; return persp > 0.5 ? (cnear * cfar) / (cfar - q * (cfar - cnear)) : cnear + q * (cfar - cnear); }\n';
+      const au = { d: { value: depthTex }, cnear: U0.cnear, cfar: U0.cfar, persp: U0.persp, pj: U0.pj, res: U0.res, t: { value: null } };
+      f.aoP = pass(au, AOH + `vec3 P(vec2 uv){ uv = (floor(uv * res) + 0.5) / res; float z = Z(uv); return vec3((uv * 2.0 - 1.0) * pj * (persp > 0.5 ? z : 1.0), z); }
+        void main(){ vec2 px = 1.0 / res; vec3 p = P(vUv); float fade = persp > 0.5 ? 1.0 - smoothstep(60.0, 120.0, p.z) : 1.0;
+          if (fade < 0.01) { gl_FragColor = vec4(1.0); return; }
+          vec3 r = P(vUv + vec2(px.x, 0.0)) - p, l = p - P(vUv - vec2(px.x, 0.0)), u = P(vUv + vec2(0.0, px.y)) - p, b = p - P(vUv - vec2(0.0, px.y));
+          vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b)); if (dot(n, persp > 0.5 ? p : vec3(0.0, 0.0, 1.0)) > 0.0) n = -n;
+          float R = 1.1, rad = clamp(R * res.y / (2.0 * pj.y * (persp > 0.5 ? p.z : 1.0)), 4.0, 90.0), sum = 0.0;
+          vec2 g = mod(floor(gl_FragCoord.xy), 4.0); float ph = (mod(g.x * 4.0 + g.y * 7.0 + floor(g.x * 0.5) * 3.0, 16.0) + 0.5) / 16.0;
+          for (int i = 0; i < 10; i++) { float k = (float(i) + ph) / 10.0, a = (float(i) * 2.399963 + ph * 6.2831); vec2 uv = vUv + vec2(cos(a), sin(a)) * k * rad * px; if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue; vec3 q = P(uv) - p;
+            float dd = dot(q, q); sum += max(dot(q, n) - 0.012 - 0.0022 * p.z, 0.0) / (dd + 0.02) * sqrt(dd) * max(0.0, 1.0 - dd / (R * R * 1.6)); }
+          gl_FragColor = vec4(vec3(mix(1.0, clamp(1.0 - sum * 0.21, 0.25, 1.0), fade)), 1.0); }`);
+      f.aoB = pass(au, AOH + `uniform sampler2D t; void main(){ vec2 px = 2.0 / res; float z = Z(vUv), a = 0.0, w = 0.0;
+          for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec2 uv = vUv + (vec2(float(x), float(y)) - 1.5) * px; float k = max(0.0, 1.0 - abs(Z(uv) - z) / (0.08 + z * 0.03)); a += texture2D(t, uv).r * k; w += k; }
+          gl_FragColor = vec4(vec3(w > 0.01 ? a / w : 1.0), 1.0); }`);
       // אזורים בהירים; באלפא: שמיים גלויים (לקרני השמש)
       f.bright = pass({ t: { value: rt.texture }, d: { value: depthTex }, px: { value: new T.Vector2() }, th: { value: 0.8 } },
         'uniform sampler2D t, d; uniform vec2 px; uniform float th; varying vec2 vUv; void main(){ vec3 c = vec3(0.0); float s = 0.0;' +
-        ' for (int i = 0; i < 4; i++) { vec2 o = (vec2(mod(float(i), 2.0), floor(float(i) / 2.0)) * 2.0 - 1.0) * px; vec3 q = texture2D(t, vUv + o).rgb; float k = step(0.99999, texture2D(d, vUv + o).x); float l = max(q.r, max(q.g, q.b)); c += q * smoothstep(th, th + 0.25, l) * (1.0 - 0.85 * k); s += k * l; }' +
+        ' for (int i = 0; i < 4; i++) { vec2 o = (vec2(mod(float(i), 2.0), floor(float(i) / 2.0)) * 2.0 - 1.0) * px; vec3 q = texture2D(t, vUv + o).rgb; float k = step(0.99999, texture2D(d, vUv + o).x); float l = max(q.r, max(q.g, q.b)); q = min(q, vec3(3.0)); c += q * smoothstep(th, th + 0.25, l) * (1.0 - 0.85 * k); s += k * min(l, 1.6); }' +
         ' gl_FragColor = vec4(c * 0.25, s * 0.25); }');
       f.blur = pass({ t: { value: null }, o: { value: new T.Vector2() } },
         'uniform sampler2D t; uniform vec2 o; varying vec2 vUv; void main(){ vec4 c = texture2D(t, vUv) * 0.227; c += (texture2D(t, vUv + o * 1.385) + texture2D(t, vUv - o * 1.385)) * 0.316; c += (texture2D(t, vUv + o * 3.231) + texture2D(t, vUv - o * 3.231)) * 0.0703; gl_FragColor = vec4(c.rgb, texture2D(t, vUv).a); }');
@@ -174,13 +231,15 @@
         ' o += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; gl_FragColor = vec4(o, 1.0); }');
       return f;
     }
-    let W0 = 1, H0 = 1;
+    let W0 = 1, H0 = 1, aoOn = 0;
     function sizeFx() {
       if (!F) return;
       const w = Math.max(1, W0 >> 2), h = Math.max(1, H0 >> 2);
       F.a.setSize(w, h);
       F.b.setSize(w, h);
       F.r.setSize(w, h);
+      F.ao.setSize(aoOn ? Math.ceil(W0 / 2) : 1, aoOn ? Math.ceil(H0 / 2) : 1);
+      F.ao2.setSize(F.ao.width, F.ao.height);
       F.full.setSize(W0, H0);
       F.bright.uniforms.px.value.set(1 / W0, 1 / H0);
       F.aa.uniforms.px.value.set(1 / W0, 1 / H0);
@@ -194,8 +253,9 @@
     return {
       mat,
       // on: שלבי הזוהר וההחלקה (רק במראה החלק)
-      setFx(on) {
+      setFx(on, q) {
         fx = on && G.SMOOTH ? 1 : 0;
+        aoOn = fx && q.ao ? 1 : 0;
         if (fx && !F) F = makeFx();
         sizeFx();
       },
@@ -209,6 +269,11 @@
       render() {
         const U = mat.uniforms;
         U.fxOn.value = fx;
+        U.aoOn.value = aoOn;
+        U.wet.value = fx && Q.wet && G.STREET ? G.STREET.U.uWet.value : 0;
+        if (camera.isPerspectiveCamera) U.pj.value.set(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect, Math.tan((camera.fov * Math.PI) / 360));
+        else U.pj.value.set((camera.right - camera.left) / 2, (camera.top - camera.bottom) / 2);
+        U.camM4.value.copy(camera.matrixWorld);
         if (!fx) quad.material = mat;
         mat.uniforms.cnear.value = camera.near;
         mat.uniforms.cfar.value = camera.far;
@@ -220,13 +285,20 @@
           renderer.render(pscene, pcam);
           return;
         }
-        F.bright.uniforms.th.value = 0.82 - 0.3 * U.night.value;
+        if (aoOn) {
+          run(F.aoP, F.ao);
+          F.aoB.uniforms.t.value = F.ao.texture;
+          run(F.aoB, F.ao2);
+          U.tAO.value = F.ao2.texture;
+        }
+        F.bright.uniforms.th.value = 0.95 - 0.25 * U.night.value;
         run(F.bright, F.a);
         // קרני שמש: רק כשהשמש לפנינו, ובעיקר כשהיא נמוכה
         let k = 0;
-        if (camera === camP && sunSprite.visible) {
-          sunP.copy(sunDir).multiplyScalar(500).add(camP.position).project(camP);
-          if (sunP.z < 1 && Math.abs(sunP.x) < 1.7 && Math.abs(sunP.y) < 1.7) k = (0.16 + 0.5 * Math.pow(1 - G.clamp(sunDir.y, 0, 1), 2)) * (1 - G.clamp((Math.max(Math.abs(sunP.x), Math.abs(sunP.y)) - 1) / 0.7, 0, 1));
+        const sv = SKY.env.sunV;
+        if (camera === camP && sv.y > -0.02 && SKY.over() < 0.3) {
+          sunP.copy(sv).multiplyScalar(500).add(camP.position).project(camP);
+          if (sunP.z < 1 && Math.abs(sunP.x) < 1.7 && Math.abs(sunP.y) < 1.7) k = (0.1 + 0.42 * Math.pow(1 - G.clamp(sv.y, 0, 1), 2)) * (1 - SKY.over() / 0.3) * (1 - G.clamp((Math.max(Math.abs(sunP.x), Math.abs(sunP.y)) - 1) / 0.7, 0, 1));
         }
         if (k > 0.01) {
           F.rays.uniforms.t.value = F.a.texture;
@@ -252,6 +324,7 @@
   // ---------- מראות הקטנוע (גוף ראשון): צילום אמיתי לאחור, בתמונה אחת מכל שתיים ----------
   const camM = new T.PerspectiveCamera(36, 2, 0.3, 260);
   let mirRT = null, frameNo = 0;
+  const _fw = new T.Vector3();
   function renderMirrors() {
     const u = drv && drv.m.mirrors;
     if (!u) return;
@@ -273,15 +346,34 @@
     u.map.value = mirRT.texture;
     u.on.value = 1;
   }
+  // מציירים מהקרוב לרחוק: מה שמוסתר נפסל לפני השיידרים הכבדים (חזיתות, כבישים).
+  // כל אריח בנוי סביב ראשית הצירים, אז המרחק נמדד לפי הכדור החוסם ולא לפי מיקום העצם
+  let sortN = 0;
+  const sortV = new T.Vector3();
+  const depthOf = (it) => {
+    const o = it.object;
+    if (o.userData.sN === sortN) return o.userData.sZ;
+    const g = o.geometry;
+    let z = it.z;
+    const s = o.userData.bs || (o.isSkinnedMesh ? null : g.boundingSphere);
+    if (s) {
+      sortV.copy(s.center);
+      if (!o.userData.bs) sortV.applyMatrix4(o.matrixWorld);
+      z = sortV.distanceTo(camera.position) - s.radius * 0.7;
+    }
+    o.userData.sN = sortN;
+    return (o.userData.sZ = z);
+  };
+  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || depthOf(a) - depthOf(b) || a.id - b.id);
   // ---------- רמת איכות ----------
   let Q = G.PERF_LEVELS[0];
   const perf = G.makePerf((q) => {
     Q = q;
-    if (post) post.setFx(q.fx && !isTouch);
+    if (post) post.setFx(q.fx && !isTouch, q);
     if (W.setQuality) W.setQuality(q);
     if (CROWD) CROWD.setScale(q.crowd);
     resize();
-  }, 0);
+  }, G.gpuStartLevel(renderer.getContext()));
   const fpsBox = document.createElement('div');
   fpsBox.id = 'fps';
   document.body.appendChild(fpsBox);
@@ -297,6 +389,7 @@
   }
   function renderFrame() {
     frameNo++;
+    sortN = frameNo;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = frameNo % Q.shadowEvery === 0 || frameNo < 5;
     if (S.settings.shadows) renderMirrors();
@@ -332,61 +425,15 @@
   window.addEventListener('resize', resize);
 
   // ---------- שמיים ושמש (נראים במצלמת גוף שלישי) ----------
-  // עננים: טקסטורת רעש אחת שנדגמת פעמיים בהטלה על כיפת השמיים (זול גם בטלפון)
-  const skyNoise = G.canvasTex(256, 256, (g) => {
-    const r = G.rng(4242);
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, 256, 256);
-    g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 150; i++) {
-      const cx = r() * 256, cy = r() * 256, rad = 12 + r() * r() * 58, a = 0.12 + r() * 0.2;
-      for (const ox of [-256, 0, 256])
-        for (const oy of [-256, 0, 256]) {
-          const gr = g.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, rad);
-          gr.addColorStop(0, 'rgba(255,255,255,' + a + ')');
-          gr.addColorStop(1, 'rgba(255,255,255,0)');
-          g.fillStyle = gr;
-          g.fillRect(cx + ox - rad, cy + oy - rad, rad * 2, rad * 2);
-        }
-    }
-    g.globalCompositeOperation = 'source-over';
-  }, true, true);
-  const skyMat = new T.ShaderMaterial({
-    uniforms: {
-      top: { value: new T.Color(0x5fa8e0) }, horizon: { value: new T.Color(0xd8ecf8) }, noise: { value: skyNoise },
-      sunV: { value: new T.Vector3(0, 1, 0) }, sunC: { value: new T.Color(0xffffff) }, cloudA: { value: new T.Color(0xffffff) }, cloudB: { value: new T.Color(0xb9c6d4) },
-      time: { value: 0 }, cover: { value: 0.5 }, stars: { value: 0 },
-    },
-    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader:
-      'uniform vec3 top, horizon, sunV, sunC, cloudA, cloudB; uniform sampler2D noise; uniform float time, cover, stars; varying vec3 vP;' +
-      'void main(){ vec3 d = normalize(vP); float h = max(d.y, 0.0); vec3 c = mix(horizon, top, pow(h, 0.55));' +
-      ' float s = max(dot(d, sunV), 0.0); c += sunC * pow(s, 10.0) * 0.3;' +
-      ' if (stars > 0.01 && d.y > 0.0) { vec3 q = floor(d * 460.0); float n = fract(sin(dot(q, vec3(12.99, 78.23, 37.72))) * 43758.5); c += vec3(0.75) * step(0.9975, n) * stars * smoothstep(0.03, 0.3, d.y); }' +
-      ' if (d.y > 0.0) { vec2 p = d.xz / (d.y + 0.14);' +
-      '  float n = texture2D(noise, p * 0.11 + vec2(time * 0.0016, time * 0.0007)).r * 0.65 + texture2D(noise, p * 0.31 - vec2(time * 0.0023, 0.0)).r * 0.35;' +
-      '  float m = smoothstep(cover, cover + 0.2, n) * smoothstep(0.015, 0.14, d.y);' +
-      '  vec3 cc = mix(cloudB, cloudA, smoothstep(cover + 0.02, cover + 0.3, n)) + sunC * pow(s, 4.0) * 0.22;' +
-      '  c = mix(c, cc, m * 0.92); }' +
-      ' gl_FragColor = vec4(c, 1.0); }',
-    side: T.BackSide, depthWrite: false, fog: false,
-  });
-  const sky = new T.Mesh(new T.SphereGeometry(380, 24, 12), skyMat);
-  sky.renderOrder = -10;
-  // ההשתקפויות בחלונות ובכביש הרטוב (js/street.js) משתמשות באותם צבעים של השמיים
+  // הכיפה, הפנסים והגשם נבנים ב־js/sky.js; כאן רק מחברים את ההשתקפויות (js/street.js) לאותם צבעים
+  const sky = SKY.makeDome(scene), skyU = sky.material.uniforms;
   if (G.STREET) {
     const R = G.STREET.U;
-    R.uTop.value = skyMat.uniforms.top.value;
-    R.uHor.value = skyMat.uniforms.horizon.value;
-    R.uSunV.value = skyMat.uniforms.sunV.value;
-    R.uSunC.value = skyMat.uniforms.sunC.value;
+    R.uTop.value = SKY.env.top;
+    R.uHor.value = SKY.env.hor;
+    R.uSunV.value = SKY.env.litV;
   }
-  sky.frustumCulled = false;
-  scene.add(sky);
-  const sunSprite = new T.Sprite(new T.SpriteMaterial({ map: G.glowTex('255,244,214'), transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending }));
-  sunSprite.scale.set(190, 190, 1);
-  sunSprite.renderOrder = -9;
-  scene.add(sunSprite);
+  const lampRig = SKY.makeLamps(scene, W, isTouch), rainRig = SKY.makeRain(scene, isTouch);
   // ציפורים, אבק מהגלגלים וניצוצות (js/fx.js)
   const FX = G.makeFX ? G.makeFX(scene, isTouch) : null;
 
@@ -510,24 +557,26 @@
     p: G.makePerson({ shirt: 0xffffff, jacket: 0x1a1a1a, pants: 0x1a1a1a, skin: 0xf1c9a0, hat: 'fedora', beard: 0x3a2a1a, tzitzit: true }),
   };
   scene.add(player.p.group);
-  // דמות מציאותית לשחקן (MakeHuman) — נטענת ברקע; עד אז ואם כובתה בתפריט — הדמות הקלאסית
+  player.p.group.rotation.order = 'YXZ'; // כמו כלי הרכב: סיבוב, ואז נטייה הצידה
+  // דמות מציאותית לשחקן (MakeHuman) — נטענת ברקע; עד אז גוף הקהל המעוגל (js/crowd.js), ואם כובתה בתפריט — הדמות הקלאסית
   let RC = null, rcLoading = false;
-  const oldParts = [player.p.legL, player.p.legR, player.p.torso, player.p.armL, player.p.armR, player.p.head];
   const ASSET_V = (/[?&]v=([^&]+)/.exec((document.querySelector('script[src*="js/game.js"]') || {}).src || '') || [])[1] || '1';
   const rcWalkers = []; // עוברות אורח עם דמות מציאותית
+  const realOnSet = () => S.settings.realChar !== false;
   function applyRealChar() {
-    const on = S.settings.realChar !== false && !!RC;
-    for (const o of oldParts) o.visible = !on;
+    const on = realOnSet();
     if (RC) RC.group.visible = on;
-    const onN = S.settings.realChar !== false;
+    player.p.real = on && RC ? 'near' : null;
     for (const n of npcs.concat(rcWalkers)) {
-      if (!n.rc) continue;
-      n.rc.group.visible = onN;
-      for (const part of [n.p.legL, n.p.legR, n.p.torso, n.p.armL, n.p.armR, n.p.head]) part.visible = !onN;
+      if (n.rc) n.rc.group.visible = on && n.p.real === 'near';
+      if (!on || !n.rc) n.p.real = null;
+      // בלי קהל (עיר בלי מדרכות) אין גוף חלופי — נשארים החלקים הקלאסיים
+      if (!CROWD) for (const o of n.p.parts) o.visible = !(n.rc && n.rc.group.visible);
     }
+    if (!CROWD) for (const o of player.p.parts) o.visible = !(on && RC);
   }
   function loadRealChar() {
-    if (RC || rcLoading || !G.loadRealChar || S.settings.realChar === false) return;
+    if (RC || rcLoading || !G.loadRealChar || !realOnSet()) return;
     rcLoading = true;
     G.loadRealChar(
       ASSET_V,
@@ -608,50 +657,76 @@
     ev_yaakov: 'dati', ev_haim: 'worker', ev_david: 'secular1', ev_zaken: 'moshe', ev_levi: 'secular2',
   };
   function realOpts(L) {
-    const o = { hair: L.hair, beard: L.beard, noBeard: L.beard === undefined, kippah: L.kippah, kippahPlain: L.kippahPlain, kippahSize: L.kippahSize, kippahY: L.kippahY, tichel: L.tichel, shoes: L.shoes, glasses: L.glasses, suitGlow: L.suitGlow, scale: L.scale, tzitzit: L.tzitzit, cap: L.cap, headphones: L.headphones, apron: L.apron, backpack: L.backpack, phone: L.phone };
-    if (L.hat) Object.assign(o, { hat: 'homburg', tzitzit: true, hair: L.hair !== undefined ? L.hair : 0x3a2a1a });
-    // עור: יחס לגוון הבהיר של הדגם, כדי שגם דמות כהה תישאר כהה
-    if (L.skin !== undefined) {
-      const c = new T.Color(L.skin), m = Math.max(c.r, c.g, c.b);
-      if (m < 0.88) o.skin = c.multiplyScalar(1 / Math.max(0.5, m * 1.05 + 0.1)).getHex();
-    }
+    const o = { hair: L.hair, beard: L.beard, noBeard: L.beard === undefined, kippah: L.kippah, kippahPlain: L.kippahPlain, kippahSize: L.kippahSize, kippahY: L.kippahY, tichel: L.tichel, shoes: L.shoes, glasses: L.glasses, suitGlow: L.suitGlow, scale: L.scale, tzitzit: L.tzitzit, cap: L.cap, headphones: L.headphones, apron: L.apron, backpack: L.backpack, phone: L.phone, skin: L.skin, top: L.shirt, bottom: L.pants };
+    // חליפה כחולה: המרקם של הבד כמעט שחור, לכן הגוון ניתן ככפל בהיר
+    if (L.suitGlow !== undefined) o.suitTone = 0xa9bcff;
+    if (L.hat) Object.assign(o, { hat: 'homburg', tzitzit: true, hair: L.hair !== undefined ? L.hair : L.beard !== undefined ? L.beard : 0x3a2a1a });
     return o;
   }
   let animDt = 0, rcBusy = false;
-  // נטען רק כשמתקרבים, דמות אחת בכל פעם: בלי תקיעה בטעינה ובלי זיכרון מיותר בטלפון
-  function attachRealNPC(n) {
-    if (S.settings.realChar === false || !G.loadNPCChar || n.rc || n.rcLoading || rcBusy) return;
-    const key = REAL_NPC[n.id];
-    if (!key) return;
-    n.rcLoading = rcBusy = true;
-    const opts = realOpts(n.def.look);
+  // נטען רק כשמתקרבים, דמות אחת בכל פעם, הקרובה והחשובה ביותר קודם (דמויות משימה לפני עוברי אורח)
+  let rcWant = null, rcWantD = 1e9;
+  const wantRC = (o, d) => { if (d < rcWantD && !o.rc && !o.rcLoading) { rcWantD = d; rcWant = o; } };
+  function loadNextRC() {
+    const o = rcWant;
+    rcWant = null;
+    rcWantD = 1e9;
+    // השליח עצמו קודם לכולם
+    if (!o || rcBusy || !RC || !realOnSet() || !G.loadNPCChar) return;
+    const L = o.def ? o.def.look : o.look, key = o.def ? REAL_NPC[o.id] : o.rcKey, opts = realOpts(L), woman = /^w_|^maya$/.test(key);
     if (key === 'moshe' || key === 'zalman') opts.shirtFront = true;
+    if (!o.def) {
+      if (woman) opts.scale = 1.02;
+      // גווני עור טבעיים ועדינים לעוברי האורח
+      else opts.skin = [undefined, 0xe6bf9c, 0xd3a27c][walkers.indexOf(o) % 3];
+    }
+    o.rcLoading = rcBusy = true;
     G.loadNPCChar(ASSET_V, key, opts, (rc) => {
       rcBusy = false;
-      n.rc = rc;
-      n.p.group.add(rc.group);
-      applyRealChar();
+      o.rcLoading = false;
+      o.rc = rc;
+      rc.group.visible = false;
+      o.p.group.add(rc.group);
     }, () => {
       // נכשל (רשת חלשה): מנסים שוב בעוד חצי דקה
       rcBusy = false;
-      setTimeout(() => (n.rcLoading = false), 30000);
+      setTimeout(() => (o.rcLoading = false), 30000);
     });
   }
-  function attachRealWalker(w) {
-    if (S.settings.realChar === false || !G.loadNPCChar || w.rc || w.rcLoading || rcBusy) return;
-    w.rcLoading = rcBusy = true;
-    const woman = /^w_|^maya$/.test(w.rcKey);
-    // ערכי העור הקלאסיים של עוברי האורח יוצאים כתומים על הדגם המציאותי: גוונים טבעיים עדינים
-    const natural = { skin: [undefined, 0xf2dcc8, 0xe8c8ac][walkers.indexOf(w) % 3] };
-    G.loadNPCChar(ASSET_V, w.rcKey, Object.assign(realOpts(w.look), woman ? { top: w.look.shirt, bottom: w.look.pants, scale: 1.02 } : natural), (rc) => {
-      rcBusy = false;
-      w.rc = rc;
-      w.p.group.add(rc.group);
-      applyRealChar();
-    }, () => {
-      rcBusy = false;
-      setTimeout(() => (w.rcLoading = false), 30000);
-    });
+  const RC_SHOW = isTouch ? 30 : 48, lookP = { x: 0, y: 1.7, z: 0 }, camFwd = new T.Vector3();
+  let rcFrame = 0, rcSeq = 0;
+  // תצוגה ועדכון של דמות מציאותית לפי מרחק: קרוב — כל תמונה, רחוק או מאחורי המצלמה — לעיתים רחוקות, רחוק מאוד — גוף הקהל
+  function stepRC(o, d, bonus, st) {
+    if (!realOnSet() || !(o.def ? REAL_NPC[o.id] : o.rcKey)) return;
+    if (!o.rc) {
+      if (d < 85) wantRC(o, d - bonus);
+      return;
+    }
+    if (d > 240) {
+      // רחוק מאוד: משחררים זיכרון; הקובץ כבר מפוענח, כך שחזרה מהירה
+      o.p.group.remove(o.rc.group);
+      o.rc.dispose();
+      o.rc = o.p.real = null;
+      return;
+    }
+    const near = d < (o.p.real === 'near' ? RC_SHOW + 4 : RC_SHOW);
+    o.p.real = near ? 'near' : null;
+    o.rc.group.visible = near;
+    if (!CROWD) for (const q of o.p.parts) q.visible = !near;
+    if (!near) return;
+    if (o.rcId === undefined) o.rcId = rcSeq++;
+    o.rcDt = (o.rcDt || 0) + animDt;
+    const g = o.p.group.position, c = camera.position, dx = g.x - c.x, dz = g.z - c.z, back = camera === camP && d > 6 && dx * camFwd.x + dz * camFwd.z < -1;
+    if ((rcFrame + o.rcId) % (back ? 12 : d < 14 ? 1 : d < 26 ? 2 : 3)) return;
+    o.rc.update(Math.min(0.2, o.rcDt), st);
+    o.rcDt = 0;
+  }
+  // מי מדבר עכשיו בדיאלוג: לפי הקול אם הוא פועל, אחרת לפי הטקסט שנכתב
+  function speakerNow() {
+    if (!dlg) return null;
+    const V = G.voice;
+    if (V && V.speaking) return V.who === 'player' ? 'player' : V.who === 'narr' ? null : 'npc';
+    return dlg.typing && dlg.cur && dlg.cur.s !== 'narr' ? 'npc' : null;
   }
   function addNPC(d) {
     const p = G.makePerson(d.look);
@@ -661,6 +736,7 @@
     icon.visible = false;
     p.group.add(icon);
     const n = { id: d.id, def: d, x: d.x, z: d.z, rot: d.rot || 0, rotT: d.rot || 0, phase: 0, s: 0, p, icon, iconKind: null, hidden: false, ctrl: null };
+    p.woman = REAL_NPC[d.id] === 'maya';
     npcs.push(n);
     npcById[d.id] = n;
     return n;
@@ -730,6 +806,7 @@
     else look.hair = HAIRS[(wr() * HAIRS.length) | 0];
     const p = G.makePerson(look);
     p.look0 = look;
+    p.woman = !!woman;
     scene.add(p.group);
     const icon = G.makeIcon('hey');
     icon.position.y = 2.8;
@@ -2416,7 +2493,7 @@
   });
   $('p-shadows').addEventListener('click', () => {
     S.settings.shadows = !S.settings.shadows;
-    sun.castShadow = S.settings.shadows;
+    sunRig.castShadow = S.settings.shadows;
     refreshSettingsLabels();
     save();
   });
@@ -2512,8 +2589,42 @@
     startPlay();
   });
   $('btn-new').addEventListener('click', () => openConfirm());
+  // ---------- חילוץ: מי שנמצא בתוך בניין, או סגור מכל הצדדים, עובר לנקודה פתוחה קרובה ----------
+  function openSpot(x, z) {
+    if (W.inBuilding && W.inBuilding(x, z)) return false;
+    if (W.collide(x, z, 0.45).hit) return false;
+    // אפשר ללכת מכאן לפחות 9 מטר?
+    const st = 0.5, seen = new Set(['0,0']), Q = [[0, 0]];
+    while (Q.length && seen.size < 1500) {
+      const [i, j] = Q.pop();
+      if (Math.hypot(i, j) * st > 9) return true;
+      const near4 = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1]));
+      for (const [a, b] of near4) {
+        const k = a + ',' + b;
+        if (seen.has(k) || W.collide(x + a * st, z + b * st, 0.45).hit) continue;
+        seen.add(k);
+        Q.push([a, b]);
+      }
+    }
+    return false;
+  }
+  function rescue(full) {
+    if (drv || !W.collide || mode !== 'play') return false;
+    if (full ? openSpot(player.x, player.z) : !(W.inBuilding && W.inBuilding(player.x, player.z))) return false;
+    for (let r = 1; r < 45; r += r < 8 ? 1 : 2)
+      for (let k = 0; k < 16; k++) {
+        const x = player.x + Math.cos(k * 0.3927) * r, z = player.z + Math.sin(k * 0.3927) * r;
+        if (!openSpot(x, z)) continue;
+        player.x = x;
+        player.z = z;
+        return true;
+      }
+    return false;
+  }
+  let rescueT = 0;
   function startPlay() {
     mode = 'play';
+    rescue(true);
     keepAwake();
     if (S.flags.justTraveled) {
       const to = S.flags.justTraveled;
@@ -2539,7 +2650,7 @@
   }
 
   // ================= החלת מצב שמור =================
-  sun.castShadow = S.settings.shadows;
+  sunRig.castShadow = S.settings.shadows;
   W.setChabadLevel(S.chabadLevel);
   for (const id of TARGET_IDS) if (S.mission.targets[id] === 'accepted' && W.placeLights[id]) W.placeLights[id].visible = true;
   if (S.mission.status === 'complete') spawnExtraWalkers();
@@ -2885,8 +2996,11 @@
     p.torso.rotation.y = 0;
     p.group.position.y = -0.44;
   }
+  const nst = { talk: false, look: null };
   function updateNPCs(dt, t) {
-    const m = S.mission;
+    const m = S.mission, who = speakerNow();
+    rcFrame++;
+    camera.getWorldDirection(camFwd);
     for (const n of npcs) {
       n.p.group.visible = !n.hidden;
       if (n.hidden) continue;
@@ -2918,16 +3032,18 @@
       n.p.group.position.set(n.x, bob, n.z);
       n.p.group.rotation.y = n.rot;
       if (n.sit) sitPose(n.p);
-      // דמות מציאותית: נטענת ומתעדכנת רק ליד השחקן (או הרכב שבו הוא נוהג)
-      const nearCam = Math.hypot(n.x - (drv ? drv.x : player.x), n.z - (drv ? drv.z : player.z));
-      if (!n.rc && nearCam < 140) attachRealNPC(n);
-      if (n.rc && n.rc.group.visible) {
-        n.p.group.position.y = n.sit ? 0.57 - n.rc.hipSit : 0;
-        if (nearCam < 90) {
-          n.p.group.updateMatrixWorld(true);
-          n.rc.update(animDt, { moving, spd: n.id === 'ido' ? 4 : n.walkSpeed ? n.walkSpeed / 1.6 : 2.6, sit: !!n.sit, talk: !!(dlg && dlg.npc === n), t, bop: n.id === 'roi' && !S.flags.roiAttention, phoneUp: n.id === 'daniel' && !n.ctrl && m.targets.daniel !== 'accepted' && !(m.targets.daniel === 'later' && m.elapsed >= m.laterAt) });
-        }
-      }
+      const nearCam = Math.hypot(n.x - (drv ? drv.x : player.x), n.z - (drv ? drv.z : player.z)), mine = !!(dlg && dlg.npc === n);
+      n.p.talking = mine && who === 'npc';
+      if (n.p.real === 'near') n.p.group.position.y = 0;
+      // בשיחה או כשמתקרבים: המבט על השליח
+      nst.moving = moving;
+      nst.sit = !!n.sit;
+      nst.talk = n.p.talking;
+      nst.listen = mine && who === 'player';
+      nst.look = mine || (nearCam < 7 && !drv) ? player.p.look3 : null;
+      nst.bop = n.id === 'roi' && !S.flags.roiAttention;
+      nst.phoneUp = n.id === 'daniel' && !n.ctrl && !mine && m.targets.daniel !== 'accepted' && !(m.targets.daniel === 'later' && m.elapsed >= m.laterAt);
+      stepRC(n, nearCam, 40, nst);
       const k = iconFor(n);
       if (k !== n.iconKind) {
         n.iconKind = k;
@@ -2965,21 +3081,12 @@
       }
     }
   }
-  // עוברי האורח הקלאסיים מקבלים את הגוף המעוגל של הקהל, עד שנטענת להם דמות מציאותית (ובתפריט ״קלאסיות״ — כמו שהיו)
-  function crowdLook(w, dt) {
-    const p = w.p, on = S.settings.realChar !== false && !(w.rc && w.rc.group.visible);
-    if (w.crowdOn !== on) {
-      w.crowdOn = on;
-      if (on || !(w.rc && w.rc.group.visible)) for (const part of [p.legL, p.legR, p.torso, p.armL, p.armR, p.head]) part.visible = !on;
-    }
-    CROWD.standIn(w, dt, !on);
-  }
   function updateCrowd(dt) {
     if (!CROWD) return;
-    for (const w of walkers) crowdLook(w, dt);
     const h = drv ? drv.h : player.rot, g = drv && drv.v < 0 ? -1 : 1;
     CROWD.update(dt, { cam: camera, x: drv ? drv.x : player.x, z: drv ? drv.z : player.z, driving: !!drv, speed: drv ? Math.abs(drv.v) : 0, fx: Math.sin(h) * g, fz: Math.cos(h) * g, hour: mode === 'title' ? 18.9 : S.time, rain: (M && M.rain) || 0 });
   }
+  const wst = { talk: false, look: null, sit: false };
   function updateWalkers(dt) {
     if (W.HALF > 1000) relocateWalkers(dt);
     for (const w of walkers) {
@@ -3007,14 +3114,11 @@
         w.p.group.rotation.y = w.rot;
         if (w.rcKey) {
           const nearCam = Math.hypot(w.x - (drv ? drv.x : player.x), w.z - (drv ? drv.z : player.z));
-          if (!w.rc && nearCam < 120) attachRealWalker(w);
-          if (w.rc && w.rc.group.visible) {
-            w.p.group.position.y = 0;
-            if (nearCam < 90) {
-              w.p.group.updateMatrixWorld(true);
-              w.rc.update(animDt, { moving, spd: w.speed, sit: false, talk: false, t: clock });
-            }
-          }
+          if (w.p.real === 'near') w.p.group.position.y = 0;
+          wst.moving = moving;
+          wst.look = !drv && (w.wait > 0 || nearCam < 4) ? player.p.look3 : null;
+          wst.talk = w.wait > 0 && w.iconT > 0.4;
+          stepRC(w, nearCam, 0, wst);
         }
         if (w.iconT > 0) {
           w.iconT -= dt;
@@ -3668,80 +3772,37 @@
   }
 
   // ================= יום ולילה =================
-  const ENV = [
-    [0, 0x0b1430, 0.42, 0.18, 0x8899ff, 1],
-    [5, 0x0f1b3d, 0.42, 0.18, 0x8899ff, 1],
-    [6.5, 0xf4a261, 0.5, 0.5, 0xffb37a, 0.45],
-    [8, 0x8ecae6, 0.65, 0.85, 0xfff4e0, 0],
-    [16, 0x8ecae6, 0.65, 0.85, 0xfff4e0, 0],
-    [17.3, 0xb4cfd8, 0.6, 0.9, 0xffdca8, 0],
-    [18.5, 0xff8c42, 0.5, 0.6, 0xff9050, 0.45],
-    [20, 0x16224a, 0.56, 0.22, 0x7f8fff, 1],
-    [24, 0x0b1430, 0.54, 0.22, 0x8899ff, 1],
-  ].map((e) => ({ h: e[0], sky: new T.Color(e[1]), hemi: e[2], sun: e[3], sunCol: new T.Color(e[4]), night: e[5] }));
-  const hemiDay = new T.Color(0xe8f2ff), hemiNight = new T.Color(0x5566aa), rainSky = new T.Color(0x56606e);
-  const sunDir = new T.Vector3();
   let lastNight = -1;
-  // תאורת לילה: אור אמיתי מעמודי התאורה הקרובים + פנסים קדמיים לרכב
-  const lampLights = [];
-  for (let i = 0; i < (isTouch ? 4 : 8); i++) {
-    const l = new T.PointLight(0xffd690, 0, 24, 1.4);
-    l.position.y = 4.3;
-    scene.add(l);
-    lampLights.push(l);
-  }
-  const headL = new T.SpotLight(0xfff2cc, 0, 48, 0.55, 0.55, 1.2);
+  // הפנס הקדמי של הרכב
+  const headL = new T.SpotLight(0xffefcf, 0, 62, 0.6, 1, 1.5);
   scene.add(headL, headL.target);
-  let lampPickT = 0;
-  function updateNightLights(night) {
-    const lamps = W.lamps || [];
-    lampPickT -= 1 / 60;
-    if (lampPickT <= 0) {
-      lampPickT = 0.4;
-      const cx = camTarget.x, cz = camTarget.z;
-      const near = [];
-      for (const lp of lamps) {
-        const d = (lp[0] - cx) ** 2 + (lp[1] - cz) ** 2;
-        if (d < 3600) near.push([d, lp]);
-      }
-      near.sort((a, b) => a[0] - b[0]);
-      // לא משנים visible: כל שינוי במספר האורות הנראים מקמפל מחדש את כל ה-shaders (גמגום). אור לא בשימוש = עוצמה 0
-      lampLights.forEach((l, i) => {
-        const n = near[i];
-        l.userData.on = !!n;
-        if (n) l.position.set(n[1][0], 4.3, n[1][1]);
-      });
-    }
-    const li = night > 0.3 ? (night - 0.3) / 0.7 : 0;
-    for (const l of lampLights) l.intensity = l.userData.on ? li * 1.6 : 0;
-    const v = drv;
-    headL.intensity = v && v.type !== 'bike' ? li * 2.2 : v ? li * 1.2 : 0;
+  function updateNightLights(dt, night, wet) {
+    camera.getWorldDirection(_fw);
+    const l = Math.hypot(_fw.x, _fw.z) || 1, k = camera === camP ? 1 / l : 0;
+    lampRig.update(dt, camTarget.x, camTarget.z, _fw.x * k, _fw.z * k, night, wet);
+    const v = drv, li = G.clamp((Math.max(night, SKY.over() * 0.6) - 0.3) / 0.7, 0, 1);
+    headL.intensity = v && v.type !== 'bike' ? li * 1.15 : v ? li * 0.7 : 0;
     if (v) {
-      const fx = Math.sin(v.h), fz = Math.cos(v.h);
-      headL.position.set(v.x + fx * 1.8, 1.3, v.z + fz * 1.8);
-      headL.target.position.set(v.x + fx * 20, 0, v.z + fz * 20);
+      const fx = Math.sin(v.h), fz = Math.cos(v.h), f = v.P.len / 2 + 0.05;
+      headL.position.set(v.x + fx * f, 0.85, v.z + fz * f);
+      headL.target.position.set(v.x + fx * (f + 15), 0, v.z + fz * (f + 15));
     }
   }
-  function updateEnv() {
-    const h = mode === 'title' ? 18.9 : S.time;
-    let i = 0;
-    while (i < ENV.length - 2 && ENV[i + 1].h <= h) i++;
-    const a = ENV[i], b = ENV[i + 1], f = (h - a.h) / (b.h - a.h);
-    scene.background.copy(a.sky).lerp(b.sky, f);
-    scene.fog.color.copy(scene.background);
-    hemi.intensity = G.lerp(a.hemi, b.hemi, f);
-    sun.intensity = G.lerp(a.sun, b.sun, f);
-    sun.color.copy(a.sunCol).lerp(b.sunCol, f);
-    const night = G.lerp(a.night, b.night, f);
-    hemi.color.copy(hemiDay).lerp(hemiNight, night);
-    const rain = (M && M.rain) || 0;
-    if (G.STREET) G.STREET.U.uWet.value = rain;
-    const dusk = Math.max(0, 1 - Math.abs(h - 18.4) / 1.4, 1 - Math.abs(h - 6.4) / 1.1) * 0.65;
-    if (rain > 0.001) {
-      scene.background.lerp(rainSky, rain * 0.75);
-      scene.fog.color.copy(scene.background);
-      sun.intensity *= 1 - 0.65 * rain;
-      hemi.intensity *= 1 - 0.2 * rain;
+  function updateEnv(dt) {
+    const h = mode === 'title' ? 18.5 : S.time;
+    const wet = SKY.weather(dt, (M && M.rain) || 0), rain = SKY.over();
+    const e = SKY.evalEnv(h, rain), night = e.n;
+    scene.background.copy(e.hor);
+    scene.fog.color.copy(e.hor);
+    hemi.color.copy(e.hs);
+    hemi.groundColor.copy(e.hg);
+    hemi.intensity = e.hi;
+    sun.color.copy(e.sun);
+    sun.intensity = e.si;
+    if (post) post.mat.uniforms.warm.value.setRGB(1 + 0.05 * e.gold, 1, 1 - 0.07 * e.gold);
+    if (G.STREET) {
+      G.STREET.U.uWet.value = wet;
+      G.STREET.U.uSunC.value.copy(e.sun).multiplyScalar(e.moon ? 0.12 : Math.min(1, e.si));
     }
     if (Math.abs(night - lastNight) > 0.005) {
       lastNight = night;
@@ -3752,42 +3813,22 @@
     W.fx = player.x;
     W.fz = player.z;
     W.update(clock);
-    updateNightLights(Math.max(0, lastNight));
-    // השמש נעה בקשת ויורדת נמוך בערב (צללים ארוכים), ועוברת בהדרגה לאור ירח כשהיא כבר חלשה
-    const ang = G.clamp((h - 5.6) / 13.3, 0, 1) * Math.PI;
-    sunDir.set(Math.cos(ang) * 0.9, 0.16 + 0.84 * Math.sin(ang), 0.5).normalize();
-    const moon = Math.max(G.clamp((h - 18.9) / 0.8, 0, 1), G.clamp((5.6 - h) / 0.6, 0, 1));
-    if (moon > 0) sunDir.lerp(moonDir, moon).normalize();
-    sun.position.copy(camTarget).addScaledVector(sunDir, 90);
-    sun.target.position.copy(camTarget);
-    // שמיים בגוף שלישי: כחול למעלה, אופק בהיר וערפל באותו צבע
-    if (camera === camP) {
-      const U = skyMat.uniforms;
-      // בשקיעה: אופק כתום ולמעלה סגול-כחול, והעננים נצבעים מלמטה
-      U.top.value.copy(scene.background).multiplyScalar(0.85).lerp(duskTop, dusk * 0.9);
-      skyHorizon.copy(scene.background).lerp(dusk > 0 ? duskCol : white, dusk > 0 ? dusk : 0.45 * (1 - night));
-      U.horizon.value.copy(skyHorizon);
-      U.sunV.value.copy(sunDir);
-      U.sunC.value.copy(sun.color).multiplyScalar(1 - night);
-      U.cloudA.value.copy(white).lerp(duskCloudA, dusk * 1.3).lerp(nightCloud, night);
-      U.cloudB.value.copy(dayCloudB).lerp(duskCloudB, dusk * 1.3).lerp(nightCloud, Math.min(1, night * 1.2));
-      U.time.value = clock;
-      U.cover.value = 0.34 - rain * 0.24;
-      U.stars.value = G.clamp((night - 0.6) / 0.4, 0, 1) * (1 - rain);
-      scene.fog.color.copy(skyHorizon);
+    updateNightLights(dt, night, wet);
+    SKY.share(rain, wet);
+    // מפות הצל: לפני המצלמה, לא סביב השחקן
+    const persp = camera === camP;
+    sunRig.update({ x: persp ? camP.position.x : camTarget.x, z: persp ? camP.position.z : camTarget.z, fx: _fw.x / (Math.hypot(_fw.x, _fw.z) || 1), fz: _fw.z / (Math.hypot(_fw.x, _fw.z) || 1), iso: !persp, csm: Q.csm });
+    rainRig.update(dt, persp ? camP.position : camTarget, (M && M.rain) || 0, night, Q.rain);
+    if (persp) {
+      skyU.time.value = clock;
+      skyU.cover.value = e.cv;
+      skyU.night.value = night;
+      skyU.rain.value = rain;
+      skyU.sunC.value.copy(e.sun).multiplyScalar(h > 5 && h < 19.2 ? 1 : 0);
       // ערפל טבעי שמסתיר בדיוק את קצה האופק (W.R_FAR); בגשם סמיך יותר
-      scene.fog.density = (W.R_FAR ? 1.95 / W.R_FAR : 0.0085) * (1 + rain * 0.9);
-      const up = h > 5.8 && h < 18.9;
-      sunSprite.visible = up && rain < 0.3;
-      sunSprite.position.copy(camP.position).addScaledVector(sunDir, 900);
-      sunSprite.material.color.copy(sun.color);
-    } else {
-      scene.fog.density = 0.0012;
-    }
+      scene.fog.density = (W.R_FAR ? 1.95 / W.R_FAR : 0.0085) * (1 + rain * 0.6);
+    } else scene.fog.density = 0.0012;
   }
-  const skyHorizon = new T.Color(), white = new T.Color(0xffffff), duskCol = new T.Color(0xffb070), duskTop = new T.Color(0x4a4f8c);
-  const dayCloudB = new T.Color(0xb9c6d4), duskCloudA = new T.Color(0xffc8a0), duskCloudB = new T.Color(0x8a5f78), nightCloud = new T.Color(0x1c2440);
-  const moonDir = new T.Vector3(0.4, 1, 0.6).normalize();
 
   // ================= מצלמה ושקיפות מבנים =================
   const goal = new T.Vector3();
@@ -3812,6 +3853,7 @@
     // רעידת דרך עדינה, רק במהירות גבוהה
     if (spd > 0.5) camP.position.y += Math.sin(clock * 31) * Math.sin(clock * 17.3) * 0.014 * (spd - 0.5) * 2;
   }
+  let headAmp = 0, airWas = false, landT = 0, bobRoll = 0;
   // גוף ראשון: העיניים של הרוכב (או של ההולך); ברכב סגור — מצלמה בחזית
   function followFirst(dt) {
     let x, y, z;
@@ -3820,29 +3862,64 @@
       if (tp.lookT <= 0) tp.vanOff = G.lerp(tp.vanOff, 0, 1 - Math.exp(-3 * dt));
       tp.yaw = drv.h + G.clamp(tp.vanOff, -2, 2);
       const fx = Math.sin(drv.h), fz = Math.cos(drv.h), P = drv.P;
-      y = P.hide ? P.camH * 0.72 : P.seat + 0.74;
-      const f = P.hide ? P.len / 2 + 0.05 : -0.2, sl = P.hide ? 0 : -Math.sin(drv.lean) * y * 0.75;
+      const real = !P.hide && RC && RC.group.visible && drv.m.ride;
+      // העיניים של הרוכב, לפי גובה המושב והטיית הגו
+      y = P.hide ? P.camH * 0.72 : real ? drv.m.ride.eye[0] : P.seat + 0.74;
+      const f = P.hide ? P.len / 2 + 0.05 : real ? drv.m.ride.eye[1] + 0.32 * G.clamp(tp.pitch - 0.25, 0, 0.8) : -0.2, sl = P.hide ? 0 : -Math.sin(drv.lean) * y * 0.75;
       x = drv.x + fx * f + fz * sl;
       z = drv.z + fz * f - fx * sl;
     } else {
-      y = (player.sit ? 1.2 : 1.66) + player.jy + (player.moving ? Math.sin(player.phase * 1.15) * 0.025 : 0);
-      x = player.x + Math.sin(player.rot) * 0.16;
-      z = player.z + Math.cos(player.rot) * 0.16;
+      // נדנוד טבעי: שתי ירידות בכל מחזור צעדים והעברת משקל מצד לצד, לפי הצעד האמיתי; שקיעה קלה בנחיתה מקפיצה
+      const g = (RC && RC.group.visible ? RC.gait() : player.phase / (Math.PI * 2)) * Math.PI * 2, run = G.clamp((player.spd - 3) / 6, 0, 1);
+      headAmp = G.lerp(headAmp, player.moving && player.jy <= 0 ? 1 : 0, 1 - Math.exp(-8 * dt));
+      if (airWas && player.jy <= 0) landT = 1;
+      airWas = player.jy > 0;
+      landT = Math.max(0, landT - dt * 4);
+      const side = Math.sin(g) * (0.014 + 0.006 * run) * headAmp;
+      bobRoll = Math.sin(g) * 0.0035 * headAmp;
+      y = (player.sit ? 1.2 : 1.67) + player.jy - Math.cos(2 * g) * (0.014 + 0.016 * run) * headAmp - Math.sin(landT * Math.PI) * 0.07;
+      x = player.x + Math.sin(tp.yaw) * 0.12 + Math.cos(tp.yaw) * side;
+      z = player.z + Math.cos(tp.yaw) * 0.12 - Math.sin(tp.yaw) * side;
     }
     const pitch = G.clamp(tp.pitch - (drv ? 0.02 : 0.2), -0.9, 1.1);
     camP.position.set(x, y, z);
     camP.lookAt(x + Math.sin(tp.yaw) * Math.cos(pitch), y - Math.sin(pitch), z + Math.cos(tp.yaw) * Math.cos(pitch));
+    if (!drv) camP.rotateZ(bobRoll);
     rideFeel(dt);
     camTarget.set(drv ? drv.x : player.x, 0, drv ? drv.z : player.z);
   }
-  // בגוף ראשון הדמות מוסתרת, ועל הכידון מופיעות הידיים
+  // גוף ראשון: על קטנוע ואופניים רואים את הגוף האמיתי (בלי הראש) עם הידיים על הכידון; ברגל — רק הצל שלו.
+  // בלי דמות מציאותית: הזרועות הפשוטות שעל הכידון
   let fpOn = false;
   function fpBody() {
-    const on = isFirst() && isThird();
+    const on = isFirst() && isThird() && camMix < 0.5;
     if (!on && !fpOn) return;
     fpOn = on;
-    player.p.group.visible = !on && !(drv && drv.P.hide);
-    for (const v of vehicles) if (v.m.arms) v.m.arms.visible = on && v === drv;
+    const real = RC && RC.group.visible, ride = !!(drv && !drv.P.hide);
+    if (RC) RC.firstPerson(!on ? null : ride ? 'head' : 'all');
+    player.p.group.visible = !(drv && drv.P.hide) && (!on || !!real);
+    for (const v of vehicles) if (v.m.arms) v.m.arms.visible = on && v === drv && !real;
+  }
+  // מעבר רך בין מצלמות (גוף ראשון ושלישי, עלייה לרכב וירידה ממנו): מהמקום הקודם אל החדש תוך חצי שנייה
+  let camMix = 0, camKey = null;
+  const mixP = new T.Vector3(), mixQ = new T.Quaternion(), lastP = new T.Vector3(), lastQ = new T.Quaternion();
+  function blendCam(dt) {
+    const key = camShot ? 'shot' : (isFirst() ? 'f' : 't') + (drv ? drv.id : '');
+    if (key !== camKey) {
+      // רק מעבר קרוב; קפיצה למקום אחר או צילום קבוע — חיתוך ישיר
+      camMix = camKey && camKey !== 'shot' && key !== 'shot' && lastP.distanceTo(camP.position) < 14 ? 1 : 0;
+      camKey = key;
+      mixP.copy(lastP);
+      mixQ.copy(lastQ);
+    }
+    if (camMix > 0) {
+      camMix = Math.max(0, camMix - dt / 0.45);
+      const k = camMix * camMix * (3 - 2 * camMix);
+      camP.position.lerp(mixP, k);
+      camP.quaternion.slerp(mixQ, k);
+    }
+    lastP.copy(camP.position);
+    lastQ.copy(camP.quaternion);
   }
   function followThird(dt) {
     if (camShot) {
@@ -3941,21 +4018,71 @@
     }
   }
 
-  // רוכב על קטנוע או אופניים: יושב, ידיים על הכידון, מדווש באופניים
-  let pedal = 0;
-  function poseRider() {
-    if (!drv || drv.P.hide) return;
-    const p = player.p;
-    // הרוכב נשכב יחד עם הכלי: המושב זז הצידה סביב נקודת המגע עם הכביש
-    const seatY = drv.P.seat - (RC && RC.group.visible ? RC.hipDrive - 0.06 : 0.88), sl = -Math.sin(drv.lean) * seatY;
-    p.group.position.set(drv.x + Math.cos(drv.h) * sl, Math.cos(drv.lean) * seatY, drv.z - Math.sin(drv.h) * sl);
+  // רוכב על קטנוע או אופניים: יושב על המושב, ידיים על הידיות גם כשהכידון מסתובב, ורגליים על הרצפה או הדוושות
+  let pedal = 0, pedalV = 0;
+  const rideSt = { seat: [0, 0, 0], foot: [[0, 0, 0, 0], [0, 0, 0, 0]], grip: [[0, 0, 0], [0, 0, 0]], lean: 0, steer: 0, bend: 0.1, knee: 0.1, down: 0 };
+  function poseRider(dt) {
+    const p = player.p, on = !!(drv && !drv.P.hide);
+    p.riding = on;
+    if (!on) return;
+    const real = RC && RC.group.visible, rd = drv.m.ride, bike = drv.type === 'bike';
+    // דיווש לפי יחס העברה אמיתי, ורק כשנותנים כוח; בגלישה הרגליים נחות
+    if (bike) {
+      pedalV = G.lerp(pedalV, drv.v > 0.3 && (drv.thr === undefined || drv.thr > 0.05 || drv.v < 2) ? drv.v / (0.33 * 3) : 0, 1 - Math.exp(-5 * dt));
+      pedal += pedalV * dt;
+      if (drv.m.crank) {
+        drv.m.crank.rotation.x = pedal;
+        for (const q of drv.m.pedals) q.rotation.x = -pedal;
+      }
+    }
     p.group.rotation.y = drv.h;
     p.group.rotation.z = drv.lean;
-    if (drv.type === 'bike') {
-      pedal += Math.abs(drv.v) * 0.016 * 1.5;
-      p.legL.rotation.x = -1.0 + Math.sin(pedal) * 0.5;
-      p.legR.rotation.x = -1.0 - Math.sin(pedal) * 0.5;
-    } else p.legL.rotation.x = p.legR.rotation.x = -1.35;
+    if (real && rd) {
+      // הדמות באותה מערכת צירים של הכלי: נשכבת יחד איתו
+      p.group.position.set(drv.x, 0, drv.z);
+      const R = rideSt, bar = drv.m.bar, a = bar.rotation.y, c = Math.cos(a), q = Math.sin(a), g = rd.grip;
+      R.seat = rd.hip;
+      R.bend = rd.bend + 0.12 * G.clamp(Math.abs(drv.v) / drv.P.max, 0, 1);
+      R.knee = rd.knee;
+      R.lean = drv.lean;
+      R.steer = a;
+      // עומדים: רגל שמאל יורדת לקרקע
+      R.down = G.lerp(R.down, Math.abs(drv.v) < 0.4 && !drv.auto ? 1 : 0, 1 - Math.exp(-6 * dt));
+      for (let i = 0; i < 2; i++) {
+        const sx = i ? -g[0] : g[0], F = R.foot[i], H = R.grip[i], sg = i ? -1 : 1;
+        H[0] = bar.position.x + sx * c + g[2] * q;
+        H[1] = bar.position.y + g[1];
+        H[2] = bar.position.z - sx * q + g[2] * c;
+        if (bike) {
+          const t = pedal + (i ? Math.PI : 0);
+          F[0] = sg * 0.135;
+          F[1] = 0.32 - Math.cos(t) * 0.155 + 0.012;
+          F[2] = -0.05 - Math.sin(t) * 0.155;
+          F[3] = 0.16 - 0.20 * Math.cos(t) + 0.12 * Math.sin(t);
+        } else {
+          F[0] = sg * rd.floor[0];
+          F[1] = rd.floor[1];
+          F[2] = rd.floor[2];
+          F[3] = 0;
+        }
+        if (!i && R.down > 0.01) {
+          const k = R.down * R.down * (3 - 2 * R.down);
+          F[0] = G.lerp(F[0], 0.27, k);
+          F[1] = G.lerp(F[1], 0.02, k) + Math.sin(k * Math.PI) * 0.06;
+          F[2] = G.lerp(F[2], bike ? -0.02 : 0.06, k);
+          F[3] = G.lerp(F[3], bike ? 0.5 : 0.22, k);
+        }
+      }
+      return;
+    }
+    // הדמות הקלאסית או גוף הקהל: המושב זז הצידה סביב נקודת המגע עם הכביש
+    const seatY = realOnSet() && CROWD ? drv.P.seat - 0.49 : drv.P.seat - 0.88, sl = -Math.sin(drv.lean) * seatY;
+    p.group.position.set(drv.x + Math.cos(drv.h) * sl - Math.sin(drv.h) * 0.2, Math.cos(drv.lean) * seatY, drv.z - Math.sin(drv.h) * sl - Math.cos(drv.h) * 0.2);
+    p.legL.rotation.x = p.legR.rotation.x = -1.35;
+    if (bike) {
+      p.legL.rotation.x = -1.0 - Math.sin(pedal) * 0.4;
+      p.legR.rotation.x = -1.0 + Math.sin(pedal) * 0.4;
+    }
     p.armL.rotation.x = p.armR.rotation.x = -1.1;
     p.armL.rotation.z = 0.12;
     p.armR.rotation.z = -0.12;
@@ -3976,9 +4103,15 @@
     last = now;
     tick(dt);
   }
+  const pst = {};
+  player.p.look3 = { x: 0, y: 1.7, z: 0 };
   function tick(dt) {
     clock += dt;
     if (mode === 'play') updatePlay(dt, clock);
+    if ((rescueT += dt) > 1) {
+      rescueT = 0;
+      if (rescue(false)) toast('יצאתם החוצה — הייתם בתוך מבנה');
+    }
     A.kolTick(dt);
     animDt = dt;
     updateNPCs(mode === 'play' || mode === 'title' ? dt : 0, clock);
@@ -3992,18 +4125,34 @@
     player.p.group.position.set(player.x, pb + player.jy, player.z);
     player.p.group.rotation.y = player.rot;
     if (player.sit) sitPose(player.p);
-    const realOn = RC && RC.group.visible;
-    if (realOn) {
-      // הדמות המציאותית: בלי קפיצת ההליכה של הדמות הקלאסית; בישיבה — האגן בגובה הספסל
-      player.p.group.position.y = player.sit ? 0.57 - RC.hipSit : player.jy;
-      RC.update(dt, { moving: player.moving && mode === 'play', spd: player.spd, jy: player.jy, sit: !!player.sit, ride: !!(drv && !drv.P.hide), talk: mode === 'dialog' && !drv });
-    }
     for (const v of vehicles) {
       v.m.group.position.set(v.x, 0, v.z);
       v.m.group.rotation.y = v.h;
       v.m.body.rotation.z = v.lean;
     }
-    poseRider();
+    poseRider(dt);
+    const ph3 = player.p.look3;
+    ph3.x = player.x;
+    ph3.y = player.sit ? 1.25 : 1.72 + player.jy;
+    ph3.z = player.z;
+    if (RC && RC.group.visible) {
+      const riding = !!(drv && !drv.P.hide), who = speakerNow();
+      if (!riding) player.p.group.position.y = player.jy;
+      // המבט: אל מי שמדברים איתו, אחרת לכיוון שאליו מסתכלת המצלמה
+      const ly = dlg ? null : G.wrapAngle(tp.yaw - (drv ? drv.h : player.rot));
+      if (dlg && !dlg.npc.phone) lookP.x = dlg.npc.x, lookP.y = 1.68, lookP.z = dlg.npc.z;
+      else lookP.x = player.x + Math.sin(tp.yaw) * 8, lookP.y = 1.72 - Math.max(0, tp.pitch - 0.25) * 4, lookP.z = player.z + Math.cos(tp.yaw) * 8;
+      pst.moving = player.moving && mode === 'play';
+      pst.jy = player.jy;
+      pst.sit = !!player.sit;
+      pst.ride = riding ? rideSt : null;
+      pst.talk = who === 'player' && !drv;
+      pst.listen = who === 'npc';
+      pst.look = dlg || (isThird() && ly !== null && Math.abs(ly) < 1.7) ? lookP : null;
+      if (player.p.group.visible) RC.update(dt, pst);
+    }
+    if (CROWD) CROWD.draw(mode === 'play' || mode === 'title' ? dt : 0, !realOnSet());
+    loadNextRC();
     // רוח בעצים (חזקה יותר בגשם), ציפורים ביום, אבק מהגלגלים
     const rainNow = (M && M.rain) || 0;
     windT += dt * (1 + rainNow * 1.5);
@@ -4038,6 +4187,7 @@
     if (isThird()) {
       camera = camP;
       followThird(dt);
+      blendCam(dt);
       updateCam();
     } else {
       camera = camO;
@@ -4047,9 +4197,8 @@
       camO.position.copy(camTarget).add(CAM_OFF);
       camO.lookAt(camTarget);
     }
-    sky.visible = sunSprite.visible = camera === camP;
-    sky.position.copy(camP.position);
-    updateEnv();
+    sky.visible = camera === camP;
+    updateEnv(dt);
     updateFades(dt);
     updateSound(dt);
     if (mode !== 'title') {
@@ -4069,7 +4218,7 @@
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
       get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CROWD, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
-      player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
+      player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 
   try {

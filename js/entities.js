@@ -128,8 +128,12 @@
     }
     head.add(limb(hp));
     g.add(head);
-    return { group: g, legL, legR, armL, armR, head, torso };
+    // js/crowd.js מצייר את האדם בגוף המעוגל במקום החלקים האלה (חוץ מב״דמויות: קלאסיות״)
+    const p = { group: g, legL, legR, armL, armR, head, torso, parts: [legL.children[0], legR.children[0], torso, armL.children[0], armR.children[0], head.children[0]], look: o, id: G.persons.length, bob: 0, real: null };
+    G.persons.push(p);
+    return p;
   };
+  G.persons = [];
 
   // מחזיר את גובה הקפיצה הקטנה של ההליכה
   G.animatePerson = function (p, phase, amt) {
@@ -142,7 +146,7 @@
     p.armR.rotation.z = 0.06;
     p.head.rotation.z = 0;
     p.torso.rotation.y = s * 0.12;
-    return Math.abs(Math.cos(phase)) * 0.05 * amt;
+    return (p.bob = Math.abs(Math.cos(phase)) * 0.05 * amt);
   };
 
   // טנק המבצעים: קרוואן בסגנון ״ניידות חב״ד״ — עטיפה אדומה-צהובה-לבנה, שמשה גדולה וכיתוב בצדדים

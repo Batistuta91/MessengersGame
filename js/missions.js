@@ -1221,7 +1221,7 @@
         }
         beamMat.opacity = 0.16 + Math.sin(t * 3) * 0.05;
         // גשם ושלוליות
-        rainLines.visible = rain > 0.01;
+        rainLines.visible = rain > 0.01 && !G.SKY; // הגשם מצויר ב־js/sky.js
         floodView.material.opacity = rain * 0.55;
         floodView.visible = rain > 0.01;
         if (rainLines.visible) {
