@@ -59,6 +59,10 @@
 			light.color *= snl > 0.0 ? (0.42 + 0.58 * snl) / max(snl, 0.05) * smoothstep(0.0, 0.04, snl) : 0.0;`);
 
   // ---------- שתי מפות צל לאור אחד: האור השני רק נושא את המפה הרחוקה (shadowRadius שלו = מתג) ----------
+  // פנס כבוי או רחוק לא מחושב כלל: ביום זה חוסך תשעה חישובי אור בכל פיקסל
+  C.lights_fragment_begin = C.lights_fragment_begin
+    .replace(/(pointLight = pointLights\[ i \];)([\s\S]*?RE_Direct\( directLight, geometry, material, reflectedLight \);)/, (m, x, y) => x + '\n\t\tif ( pointLight.color.r > 0.0 && ( pointLight.distance <= 0.0 || distance( pointLight.position, geometry.position ) < pointLight.distance ) ) {' + y + '\n\t\t}')
+    .replace(/(spotLight = spotLights\[ i \];)([\s\S]*?RE_Direct\( directLight, geometry, material, reflectedLight \);)/, (m, x, y) => x + '\n\t\tif ( spotLight.color.r > 0.0 ) {' + y + '\n\t\t}');
   C.lights_fragment_begin = C.lights_fragment_begin.replace(/for \( int i = 0; i < NUM_DIR_LIGHTS; i \+\+ \) \{[\s\S]*?\n\t\}/, `for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
 		#if UNROLLED_LOOP_INDEX == 0
 		directionalLight = directionalLights[ i ];
