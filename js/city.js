@@ -1074,41 +1074,81 @@
       return true;
     }
     // בנתוני המפה יש בניינים חופפים (מגדל על בסיס מסחרי, או בניין שצויר פעמיים): שני קירות באותו מקום בדיוק
-    // נלחמים על אותם פיקסלים ונראים כפסים אלכסוניים. הקיר של הנמוך מביניהם נסוג 13 ס״מ פנימה (רק למראה)
+    // נלחמים על אותם פיקסלים, ונראים כרשת או כפסים אלכסוניים. עוברים מהגבוה לנמוך, וכל בניין שקיר שלו
+    // חופף לקיר של בניין שכבר נקבע מתכווץ בכמה סנטימטרים, עד שהוא לגמרי מאחוריו (רק למראה)
     (function separateWalls() {
-      const cells = new Map();
+      const cells = new Map(), key = (i, j) => i + ',' + j;
       for (const b of B) {
         b.edges = edgesOf(b);
         for (const e of b.edges) {
-          if (e.L < 1) continue;
+          if (e.L < 0.4) continue;
           e.b = b;
-          const k = Math.floor(e.mx / 40) + ',' + Math.floor(e.mz / 40);
-          if (!cells.has(k)) cells.set(k, []);
-          cells.get(k).push(e);
+          // כל צלע נרשמת בכל התאים שהיא עוברת בהם
+          const i0 = Math.floor(Math.min(e.ax, e.bx) / 40), i1 = Math.floor(Math.max(e.ax, e.bx) / 40), j0 = Math.floor(Math.min(e.az, e.bz) / 40), j1 = Math.floor(Math.max(e.az, e.bz) / 40);
+          for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+            const k = key(i, j);
+            if (!cells.has(k)) cells.set(k, []);
+            cells.get(k).push(e);
+          }
         }
       }
-      const pull = new Map();
-      for (const [k, L] of cells) {
-        const [ci, cj] = k.split(',').map(Number), near9 = [];
-        for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) near9.push(...(cells.get(ci + i + ',' + (cj + j)) || []));
-        for (const e of L)
-          for (const o of near9) {
-            if (o.b.idx <= e.b.idx || e.nx * o.nx + e.nz * o.nz < 0.9995) continue;
-            if (Math.abs((o.mx - e.mx) * e.nx + (o.mz - e.mz) * e.nz) > 0.12) continue;
-            if (Math.abs((o.mx - e.mx) * -e.nz + (o.mz - e.mz) * e.nx) > (e.L + o.L) / 2 - 0.5) continue;
-            const lose = o.b.levels < e.b.levels || (o.b.levels === e.b.levels && o.b.idx > e.b.idx) ? o : e;
-            pull.set(lose.b, (pull.get(lose.b) || new Set()).add(lose));
+      const before = (a, b) => a.levels > b.levels || (a.levels === b.levels && a.idx < b.idx);
+      // links: בניין ← [הבניין שלפניו, המרחק המזערי והמרבי שהקיר שלו בולט החוצה ממנו]
+      const links = new Map();
+      for (const L of cells.values())
+        for (let q = 0; q < L.length; q++)
+          for (let r = q + 1; r < L.length; r++) {
+            let w = L[q], l = L[r];
+            if (w.b === l.b || w.nx * l.nx + w.nz * l.nz < 0.99) continue;
+            if (!before(w.b, l.b)) [w, l] = [l, w];
+            const t = (x, z) => (x - w.mx) * -w.nz + (z - w.mz) * w.nx, D = (x, z) => (x - w.mx) * w.nx + (z - w.mz) * w.nz;
+            let a0 = t(l.ax, l.az), b0 = t(l.bx, l.bz), da = D(l.ax, l.az), db = D(l.bx, l.bz);
+            if (a0 > b0) [a0, b0, da, db] = [b0, a0, db, da];
+            const lo = Math.max(a0, -w.L / 2), hi = Math.min(b0, w.L / 2);
+            if (hi - lo < 0.2) continue;
+            const at = (x) => da + ((db - da) * (x - a0)) / (b0 - a0 || 1), p = at(lo), r2 = at(hi), mn = Math.min(p, r2), mx = Math.max(p, r2);
+            if (mn > 1 || mx < -1.5 || mx > 1) continue;
+            if (!links.has(l.b)) links.set(l.b, []);
+            links.get(l.b).push([w.b, mn, mx]);
           }
-      }
-      for (const [b, set] of pull) {
-        const p = (b.p = b.p.slice());
-        for (const e of set)
-          for (let i = 0; i < p.length; i += 2)
-            if ((Math.abs(p[i] - e.ax) < 0.3 && Math.abs(p[i + 1] - e.az) < 0.3) || (Math.abs(p[i] - e.bx) < 0.3 && Math.abs(p[i + 1] - e.bz) < 0.3)) {
-              p[i] -= e.nx * 0.13;
-              p[i + 1] -= e.nz * 0.13;
+      for (const b of [...links.keys()].sort((x, y) => (before(x, y) ? -1 : 1))) {
+        let d = 0;
+        for (let it = 0, again = true; again && it < 12; it++) {
+          again = false;
+          for (const [w, mn, mx] of links.get(b)) {
+            const dw = w.inset || 0;
+            if (mn - d + dw < 0.06 && mx - d + dw > -0.06) {
+              d = mx + dw + 0.07;
+              again = true;
             }
-        b.h -= 0.07;
+          }
+        }
+        if (d <= 0) continue;
+        b.inset = d;
+        // כיווץ המצולע: כל קודקוד זז לפי שתי הצלעות שנפגשות בו
+        const p = b.p, n = p.length / 2, out = p.slice(), nrm = [];
+        for (let i = 0; i < n; i++) {
+          const ax = p[i * 2], az = p[i * 2 + 1], bx = p[((i + 1) % n) * 2], bz = p[((i + 1) % n) * 2 + 1], L = Math.hypot(bx - ax, bz - az);
+          let nx = L ? -(bz - az) / L : 0, nz = L ? (bx - ax) / L : 0;
+          if (L && pip((ax + bx) / 2 + nx * 0.08, (az + bz) / 2 + nz * 0.08, p)) {
+            nx = -nx;
+            nz = -nz;
+          }
+          nrm.push([nx, nz]);
+        }
+        for (let i = 0; i < n; i++) {
+          const a = nrm[(i + n - 1) % n], c = nrm[i], k = d / Math.max(0.35, 1 + a[0] * c[0] + a[1] * c[1]);
+          out[i * 2] -= (a[0] + c[0]) * k;
+          out[i * 2 + 1] -= (a[1] + c[1]) * k;
+        }
+        b.p = out;
+        b.h -= Math.min(0.3, d);
+        // כלוא כולו בתוך בניין גבוה ממנו: לא מציירים אותו (המרפסות והסוככים היו בולטים דרך הקיר)
+        for (const [w] of links.get(b)) {
+          let inside = true;
+          for (let i = 0; i < n && inside; i++) inside = pip(out[i * 2], out[i * 2 + 1], w.p);
+          if (inside) b.skip = true;
+        }
       }
     })();
     // הנקודה בתוך בניין? (js/game.js מחלץ מי שנשמר או נדחף פנימה)
@@ -1125,7 +1165,7 @@
       b.gable = isHouse && rnd() < 0.55 && !!canGable(b);
       // חיפוי אבן: נפוץ יותר בבנייני מגורים גבוהים (לפי מספר הבניין, בלי לגעת ב-rnd)
       b.stone = !b.office && ((b.idx * 2654435761) >>> 0) % 100 < (b.levels >= 3 ? 45 : 18);
-      tileAt(b.cx, b.cz).B.push(b);
+      if (!b.skip) tileAt(b.cx, b.cz).B.push(b);
     }
     if (BL)
       BL.init({
