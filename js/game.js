@@ -488,35 +488,6 @@
     if (LIFE) LIFE.setScale(q.crowd);
     resize();
   }, G.gpuStartLevel(document.createElement('canvas').getContext('webgl'), isTouch));
-  const fpsBox = document.createElement('div');
-  fpsBox.id = 'fps';
-  document.body.appendChild(fpsBox);
-  let fpsN = 0, fpsT = 0, fpsMax = 0;
-  // ?fps=1 בכתובת מציג את המד בלי לשנות את ההגדרה השמורה. שורה שנייה: סיכום הדקה האחרונה של משחק ממש
-  const fpsUrl = /[?&]fps=1/.test(location.search), fpsLog = [];
-  let fpsSum = 0;
-  function fpsSummary() {
-    if (fpsSum < 5000) return 'אוסף נתונים…';
-    const a = fpsLog.slice().sort((x, y) => y - x), k = Math.max(1, Math.round(a.length / 100));
-    let w = 0;
-    for (let i = 0; i < k; i++) w += a[i];
-    return 'ממוצע ' + Math.round((a.length * 1000) / fpsSum) + ' · 1% האיטיות ' + Math.round((k * 1000) / w) + ' · קפיצות ' + a.filter((x) => x > 100).length + ' · ' + Math.round(fpsSum / 1000) + ' שנ׳ · ' + (renderer.isGPU ? 'WebGPU' : 'WebGL');
-  }
-  function showFps(ms) {
-    const on = fpsUrl || S.settings.fps;
-    if (on && mode === 'play' && ms < 2000) {
-      fpsLog.push(ms);
-      fpsSum += ms;
-      while (fpsSum > 60000) fpsSum -= fpsLog.shift();
-    }
-    fpsN++;
-    fpsT += ms;
-    fpsMax = Math.max(fpsMax, ms);
-    if (fpsT < 500) return;
-    if (on) fpsBox.textContent = Math.round((fpsN * 1000) / fpsT) + ' FPS · הכי איטית ' + Math.round(fpsMax) + 'ms · איכות ' + Q.name + ' · ' + canvas.width + '×' + canvas.height + '\n' + fpsSummary();
-    fpsBox.style.display = on ? 'block' : 'none';
-    fpsN = fpsT = fpsMax = 0;
-  }
   function renderFrame() {
     if (!renderer.ready) return;
     // תמונה חדשה: המנוע מעדכן אורות וצללים פעם אחת בכל תמונה
@@ -2548,7 +2519,6 @@
     $('p-voice').textContent = 'קולות דמויות: ' + (S.settings.voice !== false ? 'פועלים' : 'כבויים');
     $('p-vibrate').textContent = 'רטט: ' + (S.settings.vibrate !== false ? 'פועל' : 'כבוי');
     $('p-quality').textContent = 'איכות: ' + { auto: 'אוטומטית', high: 'גבוהה', mid: 'בינונית', low: 'חסכונית' }[S.settings.quality || 'auto'];
-    $('p-fps').textContent = 'מד FPS: ' + (S.settings.fps ? 'מוצג' : 'מוסתר');
     show($('p-vibrate'), isTouch && !!navigator.vibrate);
     if (G.voice) {
       G.voice.enabled = S.settings.voice !== false && S.settings.sound;
@@ -2629,11 +2599,6 @@
   });
   $('p-quality').addEventListener('click', () => {
     S.settings.quality = { auto: 'high', high: 'mid', mid: 'low', low: 'auto' }[S.settings.quality || 'auto'];
-    refreshSettingsLabels();
-    save();
-  });
-  $('p-fps').addEventListener('click', () => {
-    S.settings.fps = !S.settings.fps;
     refreshSettingsLabels();
     save();
   });
@@ -4315,7 +4280,6 @@
     // ההגדרה יכולה להשתנות מהתפריט או מטעינת שמירה
     if ((S.settings.quality || 'auto') !== qMode) perf.setMode((qMode = S.settings.quality || 'auto'));
     perf.frame(raw, mode === 'play' && !document.hidden);
-    showFps(raw);
     const dt = Math.min(0.05, raw / 1000);
     last = now;
     tick(dt);
