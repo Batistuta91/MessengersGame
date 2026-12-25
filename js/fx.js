@@ -66,23 +66,23 @@
     }
 
     // ================= חלקיקים: אבק וניצוצות =================
-    const dustTex = G.glowTex('214,196,164'), sparkTex = G.glowTex('255,240,170');
+    const dustTex = G.glowTex('214,196,164'), sparkTex = G.glowTex('255,240,170'), smokeTex = G.glowTex('226,229,234');
     // לכל חלקיק חומר משלו (שקיפות נפרדת); אבק רגיל, ניצוצות זוהרים
     const pool = [];
     const MAXP = isTouch ? 36 : 64;
     for (let i = 0; i < MAXP; i++) {
-      const spark = i % 3 === 0;
-      const s = new T.Sprite(new T.SpriteMaterial({ map: spark ? sparkTex : dustTex, transparent: true, depthWrite: false, blending: spark ? T.AdditiveBlending : T.NormalBlending }));
+      const spark = i % 3 === 0, kind = ['spark', 'dust', 'smoke'][i % 3];
+      const s = new T.Sprite(new T.SpriteMaterial({ map: spark ? sparkTex : kind === 'smoke' ? smokeTex : dustTex, transparent: true, depthWrite: false, blending: spark ? T.AdditiveBlending : T.NormalBlending }));
       s.visible = false;
       s.renderOrder = 2;
       scene.add(s);
-      pool.push({ s, spark, life: 0, max: 1, vx: 0, vy: 0, vz: 0, s0: 1, s1: 1, a0: 1, grav: 0 });
+      pool.push({ s, kind, life: 0, max: 1, vx: 0, vy: 0, vz: 0, s0: 1, s1: 1, a0: 1, grav: 0 });
     }
-    const nextP = { dust: 1, spark: 0 };
+    const nextP = { dust: 1, spark: 0, smoke: 2 };
     function emit(kind, x, y, z, vx, vy, vz, life, s0, s1, a0, grav) {
       // הבא בתור מהסוג הנכון (כל שלישי הוא ניצוץ)
       let i = nextP[kind];
-      for (let n = 0; n < MAXP && pool[i].spark !== (kind === 'spark'); n++) i = (i + 1) % MAXP;
+      for (let n = 0; n < MAXP && pool[i].kind !== kind; n++) i = (i + 1) % MAXP;
       nextP[kind] = (i + 1) % MAXP;
       const p = pool[i];
       p.s.position.set(x, y, z);
@@ -126,9 +126,10 @@
       const a = Math.min(0.5, 0.16 + spd * 0.014) * (1 - night * 0.6);
       // האבק נגרר קצת אחרי הרכב (מערבולת) — כך הוא נשאר בתמונה גם במצלמה שמאחור
       const drag = v.v * 0.55;
-      emit('dust', v.x - fx * back + rx * side, 0.35, v.z - fz * back + rz * side,
+      // על אספלט כמעט אין אבק, רק אוויר אפור קלוש; מחוץ לכביש — אבק של אדמה
+      emit(api.offRoad ? 'dust' : 'smoke', v.x - fx * back + rx * side, 0.35, v.z - fz * back + rz * side,
         fx * drag + rx * side * 0.8 + (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.6, fz * drag + rz * side * 0.8 + (Math.random() - 0.5) * 1.2,
-        0.9 + Math.random() * 0.5, 0.7, 3.2, a, 0);
+        0.9 + Math.random() * 0.5, 0.7, 3.2, api.offRoad ? a : a * 0.28, 0);
     }
     // פרץ של ניצוצות זהב — כשמישהו שמח (מצווה, ברכה)
     function sparkle(x, z, n) {
@@ -139,13 +140,21 @@
       }
     }
 
-    return {
+    // עשן צמיגים: לבן־אפור, נשאר מאחור ומתרחב
+    function smoke(x, z, vx, vz, k) {
+      emit('smoke', x, 0.42, z, vx + (Math.random() - 0.5) * 1.4, 0.5 + Math.random() * 0.7, vz + (Math.random() - 0.5) * 1.4, 0.7 + Math.random() * 0.5, 0.5, 2.8, 0.26 + 0.36 * k, 0);
+    }
+
+    const api = {
+      offRoad: false,
       sparkle,
+      smoke,
       update(dt, t, o) {
         updateBirds(dt, t, o.cx, o.cz, o.day);
         dust(dt, o.drv, o.night);
         updateParticles(dt);
       },
     };
+    return api;
   };
 })();

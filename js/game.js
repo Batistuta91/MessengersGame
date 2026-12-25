@@ -570,6 +570,8 @@
   const lampRig = SKY.makeLamps(scene, W, isTouch), rainRig = SKY.makeRain(scene, isTouch);
   // ציפורים, אבק מהגלגלים וניצוצות (js/fx.js)
   const FX = G.makeFX ? G.makeFX(scene, isTouch) : null;
+  // סימני צמיגים, עשן ורוח (js/skid.js)
+  const SKID = G.makeSkid ? G.makeSkid(scene, W, FX, isTouch) : null;
   // יונים וחתולי רחוב (js/critters.js)
   const CR = G.makeCritters ? G.makeCritters({ scene, W, isTouch, sound: (d) => A.flutter(d) }) : null, crO = {};
 
@@ -1519,6 +1521,7 @@
       return;
     }
   }
+  const DRIFT_MIN = 8; // מהירות מינימלית להחלקה (מ׳ לשנייה)
   function updateVehicle(v, dt) {
     const P = v.P;
     const k = axis();
@@ -1568,9 +1571,15 @@
     }
     const mods = M ? M.driveMods(v) : { max: 1, grip: 1 };
     const MAX = P.max * mods.max, REV = v.type === 'bike' ? -3 : -7, ACC = P.acc * (1.22 - 0.72 * quick * quick); // דחיפה חזקה בהתחלה, שנחלשת לקראת המהירות המרבית
-    if (brake) v.v = G.moveToward(v.v, 0, 34 * dt);
+    // בלימה תוך כדי פנייה במהירות: הזנב בורח והרכב מחליק הצידה (בטלפון: כפתור הבלם עם הטיית הג׳ויסטיק)
+    const braking = brake || (throttle < -0.05 && v.v > 0.3), dry = 1 - 0.35 * ((M && M.rain) || 0);
+    v.drift = !v.auto && braking && v.v > (v.drift ? 5 : DRIFT_MIN) && Math.abs(steer) > (v.drift ? 0.2 : 0.45);
+    // הבלם ננעץ בהדרגה (כחמישית שנייה), אחרת העצירה מרגישה כמו קיר
+    v.brkS = braking ? Math.min(1, (v.brkS || 0.45) + dt * 3) : 0;
+    const bite = (v.drift ? 0.55 : v.brkS) * dry;
+    if (brake) v.v = G.moveToward(v.v, 0, 27 * bite * dt);
     else if (throttle > 0.05) v.v += (v.v < 0 ? 26 : ACC) * throttle * dt;
-    else if (throttle < -0.05) v.v += (v.v > 0.3 ? -28 : -8) * -throttle * dt;
+    else if (throttle < -0.05) v.v += (v.v > 0.3 ? -22 * bite : -8) * -throttle * dt;
     else v.v = G.moveToward(v.v, 0, (v.type === 'bike' ? 2.5 : 5) * dt);
     if (v.v > MAX) v.v = G.moveToward(v.v, MAX, 30 * dt);
     else v.v = G.clamp(v.v, REV, MAX * (press > 0 ? Math.max(0.4, press) : 1));
@@ -1582,7 +1591,10 @@
       if (!dir) dir = Math.sign(throttle);
     }
     const h0 = v.h;
-    v.h += steer * 2.2 * sf * dir * dt;
+    v.h += steer * 2.2 * sf * dir * dt * (v.drift ? 1.2 : 1);
+    // כיוון התנועה מפגר אחרי האף בזמן החלקה, ומתיישר מהר כשמשחררים. slip = הזווית ביניהם
+    v.slip = v.auto ? 0 : G.clamp((v.slip || 0) + (v.drift ? G.wrapAngle(v.h - h0) * 0.6 : 0), -0.5, 0.5) * Math.exp(-(v.drift ? 1.3 : 6) * dt);
+    if (Math.abs(v.slip) < 1e-3) v.slip = 0;
     if (v.v < -0.5 && !S.flags.revTip) {
       S.flags.revTip = true;
       toast('⬅ רוורס! הבלם הוא גם הילוך אחורי — ממשיכים ללחוץ כשהרכב עומד', 'gold');
@@ -1596,9 +1608,10 @@
     const nSub = Math.max(1, Math.ceil((Math.abs(v.v) * dt) / (P.r * 0.9)));
     const dyn = npcCircles(vanCircles([], v)), ox = v.x, oz = v.z, ofx = Math.sin(h0), ofz = Math.cos(h0);
     let hit = false, slowed = 0;
+    const mx = Math.sin(v.h - v.slip), mz = Math.cos(v.h - v.slip);
     for (let sub = 0; sub < nSub; sub++) {
-    v.x += (fx * v.v * dt) / nSub;
-    v.z += (fz * v.v * dt) / nSub;
+    v.x += (mx * v.v * dt) / nSub;
+    v.z += (mz * v.v * dt) / nSub;
     // גבול העיר: עצירה רכה (בלי התנגשות), כדי שאפשר יהיה להסתובב ולחזור
     const lim = W.HALF - 3;
     if (Math.abs(v.x) > lim || Math.abs(v.z) > lim) {
@@ -1621,7 +1634,8 @@
       }
       v.x += px;
       v.z += pz;
-      if (hit && (px * fx + pz * fz) * Math.sign(v.v) < -0.005) {
+      if (hit && (px * mx + pz * mz) * Math.sign(v.v) < -0.005) {
+        v.slip *= 0.4;
         if (Math.abs(v.v) > 7 && bumpCd <= 0) {
           A.crash(Math.min(1, Math.abs(v.v) / 20));
           buzz(Math.round(40 + Math.min(1, Math.abs(v.v) / 20) * 80));
@@ -1649,10 +1663,19 @@
     const turn = steer * sf * Math.sign(v.v), fast = G.clamp(Math.abs(v.v) / P.max, 0, 1);
     // הזווית לפי המהירות וחדות הפנייה, כמו רוכב אמיתי שמאזן את הכוח הצדדי
     const need = Math.atan((Math.abs(v.v) * Math.abs(turn) * 2.2) / 9.8) * 0.62;
-    v.lean = P.hide ? 0 : G.lerp(v.lean, -Math.sign(turn) * Math.min(0.52, need), 1 - Math.exp(-5.5 * dt));
+    // ההטיה על קפיץ: נשכבים מהר לפנייה, וביציאה ממנה הגוף חוזר עם תנופה קלה לצד השני
+    if (P.hide) v.lean = v.leanV = 0;
+    else {
+      const to = -Math.sign(turn) * Math.min(0.56, need + (v.drift ? 0.1 : 0)), n = Math.max(1, Math.ceil(dt / 0.012)), d = dt / n;
+      for (let i = 0; i < n; i++) {
+        v.leanV = (v.leanV || 0) + (72 * (to - v.lean) - 11.5 * (v.leanV || 0)) * d;
+        v.lean += v.leanV * d;
+      }
+      v.lean = G.clamp(v.lean, -0.62, 0.62);
+    }
     v.turn = G.lerp(v.turn || 0, turn, 1 - Math.exp(-4 * dt));
     // הכידון (קטנוע ואופניים) מסתובב עם ההיגוי
-    if (v.m.bar) v.m.bar.rotation.y = G.lerp(v.m.bar.rotation.y, steer * (0.45 - 0.33 * fast), 1 - Math.exp(-10 * dt));
+    if (v.m.bar) v.m.bar.rotation.y = G.lerp(v.m.bar.rotation.y, steer * (0.45 - 0.33 * fast) - v.slip * 0.75, 1 - Math.exp(-10 * dt));
     for (const w of v.m.wheels) w.rotation.x += (v.v * dt) / P.wheelR;
     player.x = v.x;
     player.z = v.z;
@@ -1684,7 +1707,8 @@
     S.ride = v.id;
     player.p.group.visible = !v.P.hide;
     G.FEEL.kick(v, -0.32, 0, v.P.hide ? 0.22 : 0);
-    v.gasS = v.steerS = 0;
+    v.gasS = v.steerS = v.slip = v.leanV = v.brkS = 0;
+    v.drift = false;
     tp.yaw = v.h;
     A.door(v.type);
     if (v.type === 'breslev') {
@@ -4025,7 +4049,7 @@
   function rideFeel(dt) {
     const ride = drv && mode === 'play' && !drv.auto;
     const spd = ride ? G.clamp(Math.abs(drv.v) / 30, 0, 1) : 0;
-    setFov(G.lerp(camP.fov, (isFirst() ? 70 : FOV0) + 15 * Math.pow(spd, 1.4), 1 - Math.exp(-3 * dt)));
+    setFov(G.lerp(camP.fov, (isFirst() ? 70 : FOV0) + 18 * Math.pow(spd, 1.3), 1 - Math.exp(-3 * dt)));
     camRoll = G.lerp(camRoll, ride ? (drv.turn || 0) * spd * (drv.P.hide ? 0.035 : isFirst() ? 0.3 : 0.12) : 0, 1 - Math.exp(-5 * dt));
     if (Math.abs(camRoll) > 1e-4) camP.rotateZ(camRoll);
     // רעידת דרך עדינה, רק במהירות גבוהה
@@ -4122,7 +4146,7 @@
       if (tp.lookT <= 0) tp.vanOff = G.lerp(tp.vanOff, 0, 1 - Math.exp(-2 * dt));
       const back = drv.v < -1 ? Math.PI : 0;
       // camLook: המצלמה פונה לנקודה מעניינת (למשל מעגל הריקודים)
-      const yawT = drv.camLook && tp.lookT <= 0 ? Math.atan2(drv.camLook.x - drv.x, drv.camLook.z - drv.z) : drv.h + back + tp.vanOff;
+      const yawT = drv.camLook && tp.lookT <= 0 ? Math.atan2(drv.camLook.x - drv.x, drv.camLook.z - drv.z) : drv.h - (drv.slip || 0) * 0.7 + back + tp.vanOff;
       tp.yaw = G.lerpAngle(tp.yaw, yawT, 1 - Math.exp(-(tp.lookT > 0 ? 12 : drv.camLook ? 2 : 3.5) * dt));
       // המצלמה ״על קפיץ״: נשארת מעט מאחור בהאצה ומתקרבת בבלימה, ויורדת אל הכביש במהירות
       camPull = G.lerp(camPull, G.clamp(G.FEEL.get(drv).a * 0.055, -0.9, 0.75), 1 - Math.exp(-3.2 * dt));
@@ -4233,7 +4257,7 @@
       p.group.position.set(drv.x, drv.m.body.position.y, drv.z);
       const R = rideSt, bar = drv.m.bar, a = bar.rotation.y, c = Math.cos(a), q = Math.sin(a), g = rd.grip;
       R.seat = rd.hip;
-      R.bend = rd.bend + 0.12 * G.clamp(Math.abs(drv.v) / drv.P.max, 0, 1);
+      R.bend = rd.bend + (bike ? 0.12 : 0.2) * G.clamp(Math.abs(drv.v) / drv.P.max, 0, 1);
       R.knee = rd.knee;
       R.lean = drv.lean;
       R.steer = a;
@@ -4378,6 +4402,10 @@
       crO.day = lastNight < 0.4 && rainNow < 0.3;
       CR.update(dt, clock, crO);
     }
+    if (SKID) SKID.update(dt, mode === 'play' ? drv : null, camP, TR, Math.max(0, lastNight), rainNow, (k, side, bus) => {
+      A.whoosh(k, bus);
+      G.FEEL.kick(drv, 0, 0, side * 0.35 * k * (bus ? 1.6 : 1));
+    });
     if (FX) FX.update(dt, clock, { cx: camTarget.x, cz: camTarget.z, day: lastNight < 0.3 && rainNow < 0.3, drv: mode === 'play' ? drv : null, night: Math.max(0, lastNight) });
 
     // סמנים
@@ -4439,7 +4467,7 @@
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
       get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
-      player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
+      player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, SKID, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 
   try {

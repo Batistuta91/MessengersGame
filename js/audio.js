@@ -282,6 +282,13 @@
     blip(70, t, 0.25, 'sawtooth', 0.15 * k, sfx);
     if (A.scene) A.scene.thump(k);
   };
+  // רכב שחולף צמוד: משב אוויר קצר שיורד בגובה. k = עוצמה
+  A.whoosh = function (k, bus) {
+    if (!A.live()) return;
+    const t = ctx.currentTime;
+    noise(t, 0.34, bus ? 260 : 520, 0.8, 0.2 * k);
+    noise(t + 0.05, 0.3, bus ? 700 : 1500, 0.9, 0.07 * k);
+  };
   A.door = function (type) {
     if (!A.live()) return;
     const t = ctx.currentTime;
