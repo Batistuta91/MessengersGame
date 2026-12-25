@@ -96,6 +96,9 @@
     // כשנטענת דמות חדשה. js/game.js מאפס את buildSpent בכל פריים וקובע את buildLimit.
     r.buildSpent = 0;
     r.buildLimit = Infinity;
+    // וגם העלאת צורות חדשות לכרטיס המסך בתקציב: בכניסה למשחק נחשף רחוב שלם בבת אחת, ומאות חוצצים בפריים אחד הם קפיצה
+    r.geoSpent = 0;
+    const sent = new WeakSet();
     const draw = r._renderObjectDirect, keys = [], keysO = [];
     const isNew = (o, m, ln, pass) => {
       const src = r._currentSourceMaterial, k = src ? keysO : keys;
@@ -108,6 +111,12 @@
     };
     const slow = function (o, m, s, c, ln, gr, cc, pass) {
       if (r.buildSpent > r.buildLimit && !m.syncPipe && !m.isShadowPassMaterial && !m.isNodeMaterial && isNew(o, m, ln, pass)) return;
+      if (!sent.has(o.geometry)) {
+        // (צל לא מדלגים: מפת הצל הרחוקה נשמרת, וצל חסר היה נשאר חסר)
+        if (r.geoSpent >= 12 && r.buildLimit !== Infinity && !m.syncPipe && !m.isShadowPassMaterial && !m.isNodeMaterial) return;
+        sent.add(o.geometry);
+        r.geoSpent++;
+      }
       draw.call(r, o, m, s, c, ln, gr, cc, pass);
     };
     if (r._handleObjectFunction === draw) r._handleObjectFunction = slow;

@@ -4289,7 +4289,7 @@
   player.p.look3 = { x: 0, y: 1.7, z: 0 };
   function tick(dt) {
     clock += dt;
-    renderer.buildSpent = 0;
+    renderer.buildSpent = renderer.geoSpent = 0;
     if (mode === 'play') updatePlay(dt, clock);
     if ((rescueT += dt) > 1) {
       rescueT = 0;
