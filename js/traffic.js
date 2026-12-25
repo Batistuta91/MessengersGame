@@ -929,6 +929,13 @@
         // זכות מעבר בצומת: ממתינים לפני הצומת עד שהמסלול פנוי
         let yields = false;
         if (!red && jn.deg > 2 && toStop < 9 && c.ghost <= 0 && (c.shy > 0 || !askNode(c, jn, J, via ? c.n2 : c.nx)) && toStop > -1.5) {
+          // מחכה כבר הרבה: פונה לרחוב אחר שהדרך אליו פנויה, כמו נהג שמתייאש מהפקק
+          if (!via && (c.idle || 0) > 7 && !(c.shy > 0) && toStop < 2.5 && left > c.turnD + 0.3) for (const o of jn.out) {
+            if (o === c.nx || o.to === J.from || o.inner || (o.len < 25 && !o.ring) || (c.bus && (o.speed < 9 || Math.abs(bend(J, o)) > 1.5)) || !askNode(c, jn, J, o)) continue;
+            c.nx = o;
+            c.n2 = null;
+            break;
+          }
           yields = true;
           target = toStop < 0.5 ? 0 : Math.min(target, (toStop / 9) * e.speed);
         }
