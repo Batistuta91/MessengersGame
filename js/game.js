@@ -762,6 +762,7 @@
   function removeVehicle(v) {
     const i = vehicles.indexOf(v);
     if (i >= 0) vehicles.splice(i, 1);
+    if (v.m.dispose) v.m.dispose();
     scene.remove(v.m.group);
   }
   const van = addVehicle('tank', 'tank', S.van.x, S.van.z, S.van.h);
@@ -4353,7 +4354,7 @@
       B.position.y = f ? f.y + (v.P.hide ? 0 : Math.abs(f.p) * 0.3) : 0;
       if (v.m.steerW) for (const w of v.m.steerW) w.rotation.y = v === drv ? (v.steer || 0) * (0.5 - 0.32 * G.clamp(Math.abs(v.v) / v.P.max, 0, 1)) : 0;
       if (v.m.tailMat) v.m.tailMat.color.setHex(v === drv && v.brkIn ? 0xff3a2a : lastNight > 0.3 ? 0xb51d17 : 0x7d1411);
-      if (v.m.animate && Math.hypot(v.x - player.x, v.z - player.z) < 90) v.m.animate(dt, v.v);
+      if (v.m.animate && Math.hypot(v.x - player.x, v.z - player.z) < 90) v.m.animate(dt, v.v, Math.max(0, lastNight));
     }
     poseRider(dt);
     const ph3 = player.p.look3;

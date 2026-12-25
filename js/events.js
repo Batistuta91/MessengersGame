@@ -416,6 +416,7 @@
         else vol = G.clamp(1 - Math.hypot(player.x - bv.x, player.z - bv.z) / 45, 0, 1) * 0.8;
       }
       A.breslev(vol);
+      if (bv) bv.m.party = ev.state !== 'done' && ev.state !== 'end' ? 1 : 0;
       // הקהל מוחא כפיים
       if (crowds)
         crowds.forEach((grp, gi) =>
