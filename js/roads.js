@@ -245,8 +245,9 @@
       const colorAt = (rd, k, edge, inner) => {
         if (inner) return k % 2 ? WHT : GREYS[0].clone().multiplyScalar(0.28);
         const u = hash(rd.pts[0][0], rd.pts[0][1]);
-        if (edge < 13) return k % 2 ? WHT : RED;
-        if (u < (rd.cls === 'major' ? 0.45 : 0.22)) return k % 2 ? WHT : BLU;
+        // אדום־לבן רק ליד הצומת, וברחובות מגורים קטנים רק בחלק מהם; כחול־לבן איפה שחונים
+        if (edge < (rd.cls === 'major' ? 12 : 7) && (rd.cls === 'major' || u < 0.62)) return k % 2 ? WHT : RED;
+        if (u < (rd.cls === 'major' ? 0.45 : 0.3)) return k % 2 ? WHT : BLU;
         return GREYS[(hash(k, u * 99) * 4) | 0];
       };
       // ---------- סימונים ----------

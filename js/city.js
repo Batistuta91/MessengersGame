@@ -2581,7 +2581,8 @@
       { w: 0.24, h: 0.6, d: 0.6, x: 0.86, y: 0.3, z: -1.25, c: '#1a1a1a' },
     ]);
     const carMat = vcMat();
-    const CAR_COLS = [0xc0392b, 0x2980b9, 0x16a085, 0xf39c12, 0x8e44ad, 0x7f8c8d, 0xecf0f1, 0x2c3e50, 0xbdc3c7, 0x34495e, 0xd35400];
+    // כמו ברחוב ישראלי: רוב הרכבים לבנים, כסופים ואפורים
+    const CAR_COLS = [0xf1f2f2, 0xe9eaea, 0xb9bdc1, 0x8d9297, 0xf4f4f1, 0x5b6066, 0xeceded, 0x24272b, 0xc9ccd0, 0x27405f, 0x9c2f2b];
     const setM = (im, i, x, y, z, ry, sx, sy, sz) => {
       q4.setFromAxisAngle(UP, ry);
       p3.set(x, y, z);
@@ -2811,11 +2812,56 @@
       }
       return out;
     }
+    // ================= רכבים חונים בצפיפות לאורך רחובות מגורים (אקראיות נפרדת) =================
+    function parkRows() {
+      const r = G.rng(33391), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0, keep = [];
+      for (const set of [W.spots || {}, W.places || {}])
+        for (const k in set) for (const p of Array.isArray(set[k]) ? set[k] : [set[k]]) if (p && p.x !== undefined) keep.push(p);
+      const kg = new Map(), kk = (x, z) => Math.floor(x / 20) + ',' + Math.floor(z / 20);
+      for (const p of keep) { const k = kk(p.x, p.z); (kg.get(k) || (kg.set(k, []), kg.get(k))).push(p); }
+      const nearKeep = (x, z, d) => { const i = Math.floor(x / 20), j = Math.floor(z / 20); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const p of kg.get(i + a + ',' + (j + b)) || []) if (Math.hypot(p.x - x, p.z - z) < d) return true; return false; };
+      for (const rd of roads) {
+        if (rd.cls !== 'minor' || rd.t === 'service' || rd.w < 6.4 || rd.split) continue;
+        const occ = (0.42 + r() * 0.4) * (few ? 0.62 : 1), off = rd.w / 2 - 1.1, sh = W.parkOff(rd.w) - off;
+        for (const side of [1, -1]) {
+          // ברחוב דו־סטרי כל צד חונה בכיוון הנסיעה שלו
+          const flip = rd.oneway ? 0 : side > 0 ? 0 : Math.PI, one = r() < 0.18;
+          if (one) continue; // צד אחד בלי חניה
+          let acc = 0, next = 9;
+          for (let i = 0; i < rd.pts.length - 1; i++) {
+            const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az);
+            for (; next < acc + L; next += 5.7 + r() * 0.9) {
+              const s = next - acc, go = r() < occ, ci = (r() * 11) | 0;
+              if (!go || s < 2.6 || s > L - 2.6) continue;
+              const ux = (bx - ax) / L, uz = (bz - az) / L, cx = ax + ux * s - uz * side * off, cz = az + uz * s + ux * side * off;
+              // רחוק מצמתים, מכניסות לחניה וממקומות המשימה
+              let ok = !nearKeep(cx, cz, 9.5);
+              if (ok) near(cx - 5, cz - 5, cx + 5, cz + 5, (o) => {
+                if (!ok) return true;
+                if (o.t === 4 && o.rd !== rd && o.drive) {
+                  const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez || 1, t = G.clamp(((cx - o.ax) * ex + (cz - o.az) * ez) / L2, 0, 1);
+                  if (Math.hypot(cx - o.ax - ex * t, cz - o.az - ez * t) < o.w / 2 + 5.2) ok = false;
+                } else if (o.t === 1) {
+                  // רכב, עץ או פח שכבר עומדים שם (גם אחרי ההזזה לכיוון המדרכה)
+                  for (const k of [-1.6, 1.6]) if (Math.hypot(cx - uz * side * sh + ux * k - o.x, cz + ux * side * sh + uz * k - o.z) < 1.0 + o.r + 0.1 || Math.hypot(cx + ux * k - o.x, cz + uz * k - o.z) < 1.0 + o.r + 0.1) ok = false;
+                }
+              });
+              if (!ok || !B.length) continue;
+              const pc = [cx, cz, Math.atan2(ux, uz) + (r() < 0.06 ? Math.PI : 0) + flip, ci];
+              tileAt(cx, cz).cars.push(pc);
+              pc.push(W.addCircle(cx + ux * 1.6, cz + uz * 1.6, 1), W.addCircle(cx - ux * 1.6, cz - uz * 1.6, 1), -uz * side * sh, ux * side * sh);
+            }
+            acc += L;
+          }
+        }
+      }
+    }
     if (SX) {
       const m = SX.materials();
       shopFronts.push(m.front);
       W.litSigns.push(m.signs);
       SX.plan({ W, roads, isFree, nearestRoad, tileAt, tiles, SHOPS, extra: shopRows() });
+      parkRows();
       // רחבה מרוצפת לפני כל חנות (במקום דשא עד הקיר)
       for (const t of tiles.values()) for (const s of t.shops) {
         const q = nearestRoad(s.e.mx, s.e.mz, s.row ? 32 : 16, (o) => o.cls === 'major' || (s.row && o.cls !== 'path')), P = q && SX.apron(s, q);
@@ -3232,7 +3278,7 @@
         else if (t.grp && d > R_DROP) dropTile(t);
         else if (t.grp) {
           for (const m of t.small) m.visible = d < SMALL_R;
-          const cl = t.carLod, cf = d > (narrow ? 165 : 270);
+          const cl = t.carLod, cf = d > (narrow ? 105 : 240);
           if (cl && cl.far !== cf) {
             cl.far = cf;
             cl.one.visible = cf;

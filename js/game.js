@@ -1752,9 +1752,11 @@
     const fx = Math.sin(v.h), fz = Math.cos(v.h);
     const lx = fz, lz = -fx, side = v.P.r + 0.9, back = v.P.len / 2 + 0.9;
     const spots = [[lx * side, lz * side], [-lx * side, -lz * side], [-fx * back, -fz * back], [fx * back, fz * back], [lx * (side + 0.9), lz * (side + 0.9)], [-lx * (side + 0.9), -lz * (side + 0.9)]];
-    for (const [ox, oz] of spots) {
+    // צפוף (רכב חונה מצד אחד, עמודון מהצד השני): מחפשים גם לאורך הרכב, צמוד יותר ורחוק יותר
+    for (const q of [side, side - 0.3, side + 0.6, side + 1.5]) for (const al of [1.3, -1.3, 2.4, -2.4]) if (Math.abs(al) < back + 0.5) for (const sg of [1, -1]) spots.push([lx * q * sg + fx * al, lz * q * sg + fz * al, 0.33]);
+    for (const [ox, oz, rad] of spots) {
       const x = v.x + ox, z = v.z + oz;
-      const r = collideCircle(x, z, 0.45, npcCircles(vanCircles([], v)));
+      const r = collideCircle(x, z, rad || 0.45, npcCircles(vanCircles([], v)));
       // לא יורדים אל הצד השני של קיר שהרכב צמוד אליו
       if (!r.hit && !(W.crossesWall && W.crossesWall(v.x, v.z, x, z))) {
         drv = null;

@@ -256,7 +256,7 @@
     // רוכבי אופניים וקורקינטים: נוסעים ברשת הכבישים כמו רכב קטן, צמוד לימין. הציור ב־js/streetlife.js
     const NBIKE = !G.makeStreetLife ? 0 : touchDev ? 4 : 8;
     const NCAR = touchDev ? 36 : 44, NBUS = touchDev ? 3 : 4;
-    const COLS = [0xc0392b, 0x2980b9, 0x16a085, 0xf39c12, 0x8e44ad, 0x7f8c8d, 0xecf0f1, 0x2c3e50, 0xbdc3c7, 0x34495e, 0xd35400, 0xf5f5f5, 0x1a1a1a, 0x95a5a6];
+    const COLS = [0xf1f2f2, 0xe9eaea, 0xb9bdc1, 0x8d9297, 0xf4f4f1, 0x5b6066, 0xeceded, 0x24272b, 0xc9ccd0, 0x27405f, 0x9c2f2b, 0xf5f5f5, 0x6f93ae, 0x95a5a6];
     const col = new T.Color();
     const cars = [];
     const IMS = [], SIGS = [];
@@ -266,7 +266,7 @@
       const POOL = G.CAR_MODELS.concat(['q_taxi', 'q_taxi', 'r_truck']);
       for (let i = 0; i < NCAR + NBUS; i++) {
         const bus = i >= NCAR, model = bus ? 'r_bus' : POOL[(rnd() * POOL.length) | 0];
-        const tint = bus ? 0x2e9d5f : model === 'q_taxi' ? 0xf5c518 : model === 'r_truck' ? [0xf2f2ee, 0x2c3e50, 0xc0392b][(rnd() * 3) | 0] : COLS[(rnd() * COLS.length) | 0];
+        const tint = bus ? 0x2e9d5f : model === 'q_taxi' ? 0xf3f3ef : model === 'r_truck' ? [0xf2f2ee, 0x2c3e50, 0xc0392b][(rnd() * 3) | 0] : COLS[(rnd() * COLS.length) | 0];
         cars.push({ bus, model, tint, e: null, t: 0, v: 0, x: 0, z: 0, h: 0, stuck: 0, ghost: 0, wait: 0, len: G.VEH.info(model).L, info: G.VEH.info(model) });
       }
       const byModel = {};

@@ -596,6 +596,8 @@
     S.ridge = S.metalRoof && b.area > 150 ? C.canGable(b) : null;
     if (S.ridge) S.par = 0;
     b.shopTop = b.h + S.par;
+    // גם לבנייני דירות יש בדרך כלל גדר אבן נמוכה בין המדרכה לגינה
+    if (!S.yard && /^(slab|stone|tama|tower|house|villa)$/.test(fam) && b.levels > 1 && b.levels < 10 && !b.used && !b.shop && !b.office && h01(b.idx, 7, 3) < 0.8) S.yard = 1;
     return S;
   }
 
