@@ -1035,7 +1035,7 @@
     const canStep = (c, d) => !cars.some((o) => o !== c && o.e && hits(c, o, d, 0) && !hits(c, o, 0, 0));
     // נסיגה קצרה: מי שעומד לפני הצומת מפנה מקום למי שתקוע מולו
     function canBack(c, d) {
-      if (!c.e || c.bike || c.back > 0 || c.wait > 0 || c.t < d + 0.3) return false;
+      if (!c.e || (c.bike && c.idle < 2.5) || c.back > 0 || c.wait > 0 || c.t < d + 0.3) return false;
       return !cars.some((o) => o !== c && o.e && hits(c, o, -d - 0.3, 0) && !hits(c, o, 0, 0)) && !rects.some((o) => hits(c, o, -d - 0.4, 0));
     }
     // מיקומי המכשולים והרכבים גם במערכים שטוחים: רוב הזוגות רחוקים ונפסלים בלי לגעת באובייקטים
@@ -1298,7 +1298,7 @@
         const jam = c.blk || (c.idle > 4 && ahead < 2.2 && who && (who.blk === c || who.scanWho === c || who.who === c || (c.idle > 6 && who.e && who.e.link && who.e.link !== e.link && who.no)) ? who : null);
         if (jam && c.idle > 2.5 && !(e.link && jam.e && jam.e.link === e.link)) {
           const o = jam;
-          if (!(o.back > 0 || o.wait > 0)) for (const q of [o.holds && !o.holds.length ? o : null, c.holds.length ? null : c, o.holds ? o : null, c]) if (q && canBack(q, 1.5)) { q.back = 1.5; break; }
+          if (!(o.back > 0 || o.wait > 0)) for (const q of [o.holds && !o.holds.length ? o : null, c.holds.length ? null : c, o.holds ? o : null, c]) if (q) { const d = canBack(q, 1.5) ? 1.5 : canBack(q, 0.7) ? 0.7 : 0; if (d) { q.back = d; break; } }
         }
         const rx0 = c.x - px, rz0 = c.z - pz, far = Math.hypot(rx0, rz0), unseen = ctx.vx === undefined ? far > 90 : far > 150 || (far > 14 && rx0 * ctx.vx + rz0 * ctx.vz < 0);
         // פקק שלא נפתר, במקום שלא רואים: הרכב ממשיך ברחוב אחר
