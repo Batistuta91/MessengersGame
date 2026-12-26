@@ -214,7 +214,7 @@
         if (L < 14) continue;
         const t = 0.3 + rnd() * 0.4, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
         const d = Math.hypot(x - from.x, z - from.z);
-        if (d < minD || d > maxD || Math.abs(x) > W.HALF - 50 || Math.abs(z) > W.HALF - 50) continue;
+        if (d < minD || d > maxD || W.out(x, z) > -50) continue;
         if (avoid && avoid.some((o) => Math.hypot(o.x - x, o.z - z) < 90)) continue;
         const ux = (bx - ax) / L, uz = (bz - az) / L, sd = rnd() < 0.5 ? 1 : -1, nx = -uz * sd, nz = ux * sd;
         let off = 0;

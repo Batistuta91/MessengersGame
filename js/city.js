@@ -5,11 +5,24 @@
   const G = window.G, T = THREE;
 
   G.buildCity = function (scene, D) {
-    const rnd = G.rng(5150);
+    // מה שנוסף לעיר אחר כך (D.base: כמה בניינים, כבישים ושטחים היו לפני) מגריל מזרע משלו — כדי שהעיר הקיימת ובית חב״ד לא יזוזו
+    const rnd0 = G.rng(5150), rndX = G.rng(5151), base = D.base || [1e9, 1e9, 1e9];
+    let added2 = false;
+    const rnd = () => (added2 ? rndX() : rnd0());
     const W = {
-      city: true, noFade: true, HALF: D.half || 640, mapExtent: (D.half || 640) + 60, cityId: D.id || 'hod', cityName: D.name || 'הוד השרון', cityEn: { pt: 'Petah Tikva', rh: 'Rosh HaAyin' }[D.id] || 'Hod HaSharon',
+      city: true, noFade: true, HALF: D.half || 640, mapExtent: D.ext ? Math.max(...D.ext.map(Math.abs)) + 60 : (D.half || 640) + 60, cityId: D.id || 'hod', cityName: D.name || 'הוד השרון', cityEn: { pt: 'Petah Tikva', rh: 'Rosh HaAyin' }[D.id] || 'Hod HaSharon',
       buildings: [], litSigns: [], placeLights: {}, places: [], spots: {}, paths: [], mapDirty: false,
     };
+    // גבול העיר: ריבוע ±HALF, ובהוד השרון גם מלבן שממשיך דרומה (D.ext: x0,z0,x1,z1). out — כמה מטרים מחוץ לגבול (שלילי = בפנים)
+    W.rects = [[-W.HALF, -W.HALF, W.HALF, W.HALF]].concat(D.ext ? [D.ext] : []);
+    W.out = (x, z) => { let m = 1e9; for (const q of W.rects) m = Math.min(m, Math.max(q[0] - x, x - q[2], q[1] - z, z - q[3])); return m; };
+    // הנקודה הקרובה ביותר שנמצאת לפחות r מטרים בתוך הגבול
+    W.keepIn = (x, z, r) => {
+      let b = null, bd = 1e18;
+      for (const q of W.rects) { const px = G.clamp(x, q[0] + r, q[2] - r), pz = G.clamp(z, q[1] + r, q[3] - r), d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd) { bd = d; b = [px, pz, d > 0]; } }
+      return b;
+    };
+    W.big = W.HALF > 1000 || !!D.ext;
     const lam = (c, e) => new T.MeshLambertMaterial(Object.assign({ color: c }, e || {}));
     const vcMat = (e) => new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, e || {}));
     const pick = (a) => a[(rnd() * a.length) | 0];
@@ -137,10 +150,7 @@
             hit = true;
           }
       }
-      const lim = W.HALF - r;
-      if (Math.abs(x) > lim || Math.abs(z) > lim) hit = true;
-      x = G.clamp(x, -lim, lim);
-      z = G.clamp(z, -lim, lim);
+      if (W.out(x, z) > -r) { const q = W.keepIn(x, z, r); if (q[2]) hit = true; x = q[0]; z = q[1]; }
       return { x, z, hit };
     };
     // האם הקו בין שתי נקודות חוצה קיר (בניין הוא רק קו היקף — מי שעבר אותו ״חופשי״ בפנים ולכוד)
@@ -228,7 +238,9 @@
       }
       return n;
     }
+    let ri = 0;
     for (const r of D.roads) {
+      const nw = ri++ >= base[1];
       const t = r.t.replace('_link', '');
       if (G.LANDMARKS && G.LANDMARKS.skipRoad(r)) continue; // גשר הולכי רגל: מודל, לא שביל על הכביש
       if (t === 'construction' || t === 'proposed' || t === 'platform') continue;
@@ -239,7 +251,7 @@
       const pts = [];
       for (let i = 0; i < r.p.length; i += 2) pts.push([r.p[i], r.p[i + 1]]);
       if (pts.length < 2) continue;
-      const rd = { pts, cls, w, t, name: r.n, ne: r.ne, oneway: r.o === 1, split };
+      const rd = { pts, cls, w, t, name: r.n, ne: r.ne, oneway: r.o === 1, split, nw };
       roads.push(rd);
       for (let i = 0; i < pts.length - 1; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
@@ -374,7 +386,7 @@
         g.fillRect((rnd() * 32) | 0, (rnd() * 32) | 0, 2, 1);
       }
     }, true);
-    const GS = Math.max(2400, (W.HALF + 600) * 2);
+    const GS = Math.max(2400, (Math.max(W.HALF, W.mapExtent - 60) + 600) * 2);
     groundTex.repeat.set(GS / 6, GS / 6);
     const ground = new T.Mesh(new T.PlaneGeometry(GS, GS, 80, 80), ST ? ST.ground(lam(0xffffff, { map: groundTex })) : lam(0xffffff, { map: groundTex }));
     ground.material.syncPipe = true; // הקרקע לא נעלמת לרגע בזמן הכנת שיידר (js/engine.js)
@@ -637,7 +649,9 @@
     };
     const areaBufs = {};
     const areaPolys = [];
+    let ai = -1;
     for (const a of D.areas) {
+      ai++;
       const st = AREA_STYLE[a.k];
       if (!st || a.p.length < 6) continue;
       const contour = [];
@@ -649,7 +663,7 @@
         continue;
       }
       const key = st[0] + '|' + st[1];
-      const b = areaBufs[key] || (areaBufs[key] = { pos: [], col: st[0], y: st[1] });
+      const b = areaBufs[key] || (areaBufs[key] = { pos: [], col: st[0], y: st[1], nw: ai >= base[2] });
       for (const [i0, i1, i2] of tris) {
         let A = contour[i0], B = contour[i1], C = contour[i2];
         if ((B.y - A.y) * (C.x - A.x) - (B.x - A.x) * (C.y - A.y) < 0) [B, C] = [C, B];
@@ -676,7 +690,9 @@
       for (let i = 0; i < b.pos.length; i += 3) uv.push(b.pos[i] / 6, b.pos[i + 2] / 6);
       g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
       g.computeVertexNormals();
+      added2 = b.nw;
       const tex = G.canvasTex(32, 32, grassDraw(b.col, 200), true);
+      added2 = false;
       // צילום לפי סוג השטח, צבוע לכיוון הצבע המקורי של השטח
       const cc = new T.Color(b.col), green = cc.g > cc.r * 1.15 && cc.g > cc.b * 1.3;
       if (b.col === '#5c5e63') photoTex(tex, 'asphalt', 256, 1, 'rgb(130,132,140)');
@@ -953,7 +969,9 @@
     }
 
     const B = [];
+    let bi = 0;
     for (const d of LM ? D.buildings.concat(LM.extra(W.cityId)) : D.buildings) {
+      added2 = bi++ >= base[0];
       const p = d.p.slice();
       const n = p.length / 2;
       if (n < 3) continue;
@@ -973,7 +991,7 @@
       if (Math.abs(A) < 4) continue;
       cx /= 6 * A;
       cz /= 6 * A;
-      const b = { p, n, area: Math.abs(A), cx, cz, minx, maxx, minz, maxz, kind: d.k, name: d.n, amen: d.a, lv: d.l, hm: d.h, used: false, idx: B.length };
+      const b = { p, n, area: Math.abs(A), cx, cz, minx, maxx, minz, maxz, kind: d.k, name: d.n, amen: d.a, lv: d.l, hm: d.h, used: false, idx: B.length, nw: added2 };
       b.levels = levelsFor(b);
       b.h = b.levels * 3.2;
       b.office = d.k === 'office' || (!d.fix && b.levels >= 6 && rnd() < 0.4);
@@ -982,6 +1000,7 @@
       gridAdd(cellItem({ t: 3, b }), minx, minz, maxx, maxz);
       for (let i = 0; i < n; i++) addSeg(p[i * 2], p[i * 2 + 1], p[((i + 1) % n) * 2], p[((i + 1) % n) * 2 + 1]);
     }
+    added2 = false;
     W.B = B;
     if (LM) LM.mark(B, W.cityId, pip);
 
@@ -1229,11 +1248,13 @@
     for (const b of B) {
       b.edges = edgesOf(b);
       const isHouse = HOUSE_K.has(b.kind) || (b.kind === 'yes' && b.area > 70 && b.area < 260 && b.levels <= 2);
+      added2 = b.nw;
       b.gable = isHouse && rnd() < 0.55 && !!canGable(b);
       // חיפוי אבן: נפוץ יותר בבנייני מגורים גבוהים (לפי מספר הבניין, בלי לגעת ב-rnd)
       b.stone = !b.office && ((b.idx * 2654435761) >>> 0) % 100 < (b.levels >= 3 ? 45 : 18);
       if (!b.skip) tileAt(b.cx, b.cz).B.push(b);
     }
+    added2 = false;
     if (BL)
       BL.init({
         D, pip, canGable, nearestRoad, isFree, addSeg, isGrass: (x, z) => W.isGrass(x, z),
@@ -2313,6 +2334,7 @@
     const treeOK = (x, z, r) => isFree(x, z, r);
     for (const rd of roads) {
       if (rd.cls === 'path' || rd.t === 'service') continue;
+      added2 = rd.nw;
       let acc = 0, nextT = rnd() * 8, nextL = rnd() * 20, nextC = 4 + rnd() * 10;
       for (let i = 0; i < rd.pts.length - 1; i++) {
         const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1];
@@ -2380,6 +2402,7 @@
         minz = Math.min(minz, a.p[i + 1]);
         maxz = Math.max(maxz, a.p[i + 1]);
       }
+      added2 = D.areas.indexOf(a) >= base[2];
       const n = Math.min(60, ((maxx - minx) * (maxz - minz)) / 160);
       for (let k = 0; k < n; k++) {
         const x = minx + rnd() * (maxx - minx), z = minz + rnd() * (maxz - minz);
@@ -2389,6 +2412,7 @@
         W.addCircle(x, z, 0.45);
       }
     }
+    added2 = false;
     // עצים בחצרות — צפיפות קבועה, עם תקרה לעיר גדולה
     {
       const FILL = Math.min(20000, Math.round(2400 * (W.HALF / 640) ** 2)), span = 2 * (W.HALF - 40);
@@ -2401,6 +2425,18 @@
         addTree(x, z, 0.8 + rnd() * 0.6, false);
         W.addCircle(x, z, 0.45);
         added++;
+      }
+    }
+    // וכך גם בחלק הדרומי (אקראיות נפרדת)
+    if (D.ext) {
+      const rx = G.rng(77119), [x0, z0, x1, z1] = D.ext, zs = W.HALF - 40;
+      for (let k = 0, n = Math.round(((x1 - x0) * (z1 - zs)) / 680); k < n; k++) {
+        const x = x0 + 15 + rx() * (x1 - x0 - 30), z = zs + rx() * (z1 - zs - 15), s = 0.8 + rx() * 0.6;
+        if (!treeOK(x, z, 1.8)) continue;
+        const r = nearestRoad(x, z, 16);
+        if (r && r.d < r.seg.w / 2 + 3) continue;
+        addTree(x, z, s, false);
+        W.addCircle(x, z, 0.45);
       }
     }
     W.lamps = lamps;
@@ -2436,7 +2472,7 @@
       for (const set of [W.spots || {}, W.places || {}])
         for (const k in set) for (const p of Array.isArray(set[k]) ? set[k] : [set[k]]) if (p && p.x !== undefined) keep.push(p);
       const bush = (x, z, k, sc) => { const t = tileAt(x, z); (t.xb || (t.xb = [])).push([k, x, z, rh() * 6.28, sc, 0]); };
-      const lim = W.HALF + 25, seg = [], ord = new Map(roads.map((r, i) => [r, i]));
+      const seg = [], ord = new Map(roads.map((r, i) => [r, i]));
       for (const r of big) for (let i = 1; i < r.pts.length; i++) if (r.oneway) seg.push([r, r.pts[i - 1], r.pts[i]]);
       // המרחק לשפת הכביש הקרוב האחר, לאורך הניצב
       let pair = [];
@@ -2476,7 +2512,7 @@
           pair = next < L ? close(rd.mate, rd, x1, z1, x2, z2) : [];
           for (; next < L; next += st) {
             const x = ax + ux * next, z = az + uz * next;
-            if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
+            if (W.out(x, z) > 25) continue;
             if (run <= 0) {
               if (gap <= 0) { gap = 2 + rh() * 5; kind = rh() < 0.6 ? 0 : rh() < 0.5 ? 1 : 2; run = -1; }
               gap -= st;

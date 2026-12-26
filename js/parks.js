@@ -613,16 +613,18 @@
 
   // ================= קצה העיר: גבעות, חורשות וכפרים מעבר לגבול הנתונים =================
   function edges() {
-    const H = C.HALF, r = G.rng(8080), noise = (x, z) => 0.5 + 0.27 * Math.sin(x * 0.0061 + 1.3) * Math.cos(z * 0.0053) + 0.23 * Math.sin(x * 0.0147 + z * 0.0109 + 2.1);
-    const hgt = (x, z) => { const d = Math.max(Math.abs(x), Math.abs(z)) - H; if (d < 45) return -0.3; const t = Math.min(1, (d - 45) / 420); return t * t * (3 - 2 * t) * (14 + 46 * noise(x, z)) - 0.3; };
+    const H = C.HALF, out = C.W.out, r = G.rng(8080), noise = (x, z) => 0.5 + 0.27 * Math.sin(x * 0.0061 + 1.3) * Math.cos(z * 0.0053) + 0.23 * Math.sin(x * 0.0147 + z * 0.0109 + 2.1);
+    const hgt = (x, z) => { const d = out(x, z); if (d < 45) return -0.3; const t = Math.min(1, (d - 45) / 420); return t * t * (3 - 2 * t) * (14 + 46 * noise(x, z)) - 0.3; };
     const mat = new T.MeshLambertMaterial({ vertexColors: true }), c = new T.Color(), A = ['#8f9d63', '#7f9550', '#a89a66', '#6f8748', '#b3a26a', '#93a45c'].map((v) => new T.Color(v));
     const tone = (x, z) => { const u = h01(Math.floor(x / 95 + noise(z, x) * 1.5), Math.floor(z / 80), 3); return A[(u * 6) | 0]; };
     // כל צד מחולק לקטעים של כ־450 מטר: מה שמעבר לטווח המצלמה לא מצויר
-    const NS = Math.max(2, Math.round((2 * H + 700) / 450));
-    for (let s = 0; s < 4; s++) for (let sg = 0; sg < NS; sg++) {
-      const pos = [], col = [], idx = [], nx = 11, nd = 11, R2 = (a, d) => (s === 0 ? [a, -H - d] : s === 1 ? [-a, H + d] : s === 2 ? [H + d, a] : [-H - d, -a]);
+    // כל צלע: מ־(x,z) בכיוון השעון; e0/e1 — פינה בולטת (1, הרצועה מתרחבת) או פנימית (‎-1, מתקצרת)
+    const E = C.D.ext, V = E ? [[-H, -H, 1], [H, -H, 1], [H, E[1], -1], [E[2], E[1], 1], [E[2], E[3], 1], [E[0], E[3], 1], [E[0], H, -1], [-H, H, 1]] : [[-H, -H, 1], [H, -H, 1], [H, H, 1], [-H, H, 1]];
+    const SD = V.map((p, i) => { const q = V[(i + 1) % V.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); return { x: p[0], z: p[1], dx: (q[0] - p[0]) / L, dz: (q[1] - p[1]) / L, L, e0: p[2], e1: q[2], x0: p[2] > 0 ? 350 : 0, x1: q[2] > 0 ? 350 : 0 }; });
+    (E ? SD : [SD[0], SD[2], SD[1], SD[3]]).forEach((S0, s) => { const NS = Math.max(2, Math.round((S0.L + S0.x0 + S0.x1) / 450)); for (let sg = 0; sg < NS; sg++) {
+      const pos = [], col = [], idx = [], nx = 11, nd = 11, R2 = (a, d) => { const t = a + S0.L / 2; return [S0.x + S0.dx * t + S0.dz * d, S0.z + S0.dz * t - S0.dx * d]; };
       for (let j = 0; j <= nd; j++) for (let i = 0; i <= nx; i++) {
-        const d = 30 + Math.pow(j / nd, 1.35) * 560, a = (-1 + (2 * (sg + i / nx)) / NS) * (H + d), [x, z] = R2(a, d), y = hgt(x, z);
+        const d = 30 + Math.pow(j / nd, 1.35) * 560, a = -S0.L / 2 - S0.e0 * d + ((sg + i / nx) / NS) * (S0.L + (S0.e0 + S0.e1) * d), [x, z] = R2(a, d), y = hgt(x, z);
         pos.push(x, y, z);
         c.copy(tone(x, z)).multiplyScalar(0.85 + 0.25 * noise(x * 3, z * 3));
         col.push(c.r, c.g, c.b);
@@ -641,16 +643,16 @@
         for (let k = 0; k < 4; k++) { const p = K[k], q = K[(k + 1) % 4], ox = (p[0] + q[0]) * 0.004, oz = (p[1] + q[1]) * 0.004; f4([[x + p[0], y - 2, z + p[1]], [x + p[0], y + h, z + p[1]], [x + q[0], y + h, z + q[1]], [x + q[0], y - 2, z + q[1]]], 0.9); for (let v = 1.1; v < h - 1; v += 3.2) { const a = (t) => [x + ox + p[0] + (q[0] - p[0]) * t, z + oz + p[1] + (q[1] - p[1]) * t], m = a(0.12), n = a(0.88); f4([[m[0], y + v, m[1]], [m[0], y + v + 1.3, m[1]], [n[0], y + v + 1.3, n[1]], [n[0], y + v, n[1]]], 0.5); } }
         f4([[x - w, y + h, z - d], [x - w, y + h, z + d], [x + w, y + h, z + d], [x + w, y + h, z - d]], 1.05);
       };
-      const len = (2 * H + 700) / NS, a0 = -H - 350 + len * (sg + 0.5), cl = ['#4f6e34', '#5d7c3c', '#46632f', '#6b8545'];
-      for (let k = 0, m = len / 3; k < m; k++) { const g = a0 + (r() - 0.5) * len, d = 26 + Math.pow(r(), 1.7) * 420, dens = h01(Math.floor(g / 60), s, Math.floor(d / 70)); if (dens < 0.35 && r() < 0.8) continue; const [x, z] = R2(g, d), S = 2.2 + r() * 2.6; blob(x, Math.max(-0.2, hgt(x, z)), z, S, S * 1.6, cl[(r() * 4) | 0]); }
-      if (r() < 0.65) { const g0 = a0 + (r() - 0.5) * len * 0.5, d0 = 190 + r() * 130; for (let k = 0; k < 14; k++) { const [x, z] = R2(g0 + (r() - 0.5) * 170, d0 + (r() - 0.5) * 90), t = r() < 0.2; house(x, hgt(x, z), z, 5 + r() * 5, t ? 14 + r() * 14 : 5 + r() * 5, 5 + r() * 4, ['#e9e4d8', '#dcd4c2', '#f0ede6', '#d8c9ae'][(r() * 4) | 0]); } }
+      const len = (S0.L + S0.x0 + S0.x1) / NS, a0 = -S0.L / 2 - S0.x0 + len * (sg + 0.5), cl = ['#4f6e34', '#5d7c3c', '#46632f', '#6b8545'];
+      for (let k = 0, m = len / 3; k < m; k++) { const g = a0 + (r() - 0.5) * len, d = 26 + Math.pow(r(), 1.7) * 420, dens = h01(Math.floor(g / 60), s, Math.floor(d / 70)); if (dens < 0.35 && r() < 0.8) continue; const [x, z] = R2(g, d), S = 2.2 + r() * 2.6; if (out(x, z) < 20) continue; blob(x, Math.max(-0.2, hgt(x, z)), z, S, S * 1.6, cl[(r() * 4) | 0]); }
+      if (r() < 0.65) { const g0 = a0 + (r() - 0.5) * len * 0.5, d0 = 190 + r() * 130; for (let k = 0; k < 14; k++) { const [x, z] = R2(g0 + (r() - 0.5) * 170, d0 + (r() - 0.5) * 90), t = r() < 0.2; if (out(x, z) > 90) house(x, hgt(x, z), z, 5 + r() * 5, t ? 14 + r() * 14 : 5 + r() * 5, 5 + r() * 4, ['#e9e4d8', '#dcd4c2', '#f0ede6', '#d8c9ae'][(r() * 4) | 0]); } }
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx);
       g.computeVertexNormals();
       const m = new T.Mesh(g, mat);
       m.matrixAutoUpdate = false;
       C.scene.add(m);
-    }
+    } });
   }
 
   // ================= חיבור לעיר =================

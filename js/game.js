@@ -1389,6 +1389,7 @@
       for (const c of W.circles) pushC(c);
       if (dyn) for (const c of dyn) pushC(c);
     }
+    if (W.keepIn) { const q = W.keepIn(x, z, r); return { x: q[0], z: q[1], hit: hit || q[2] }; }
     const lim = W.HALF - r;
     if (Math.abs(x) > lim || Math.abs(z) > lim) hit = true;
     x = G.clamp(x, -lim, lim);
@@ -1593,10 +1594,10 @@
     v.x += (mx * v.v * dt) / nSub;
     v.z += (mz * v.v * dt) / nSub;
     // גבול העיר: עצירה רכה (בלי התנגשות), כדי שאפשר יהיה להסתובב ולחזור
-    const lim = W.HALF - 3;
-    if (Math.abs(v.x) > lim || Math.abs(v.z) > lim) {
-      v.x = G.clamp(v.x, -lim, lim);
-      v.z = G.clamp(v.z, -lim, lim);
+    const lim = W.HALF - 3, kp = W.keepIn ? W.keepIn(v.x, v.z, 3) : [G.clamp(v.x, -lim, lim), G.clamp(v.z, -lim, lim), Math.abs(v.x) > lim || Math.abs(v.z) > lim];
+    if (kp[2]) {
+      v.x = kp[0];
+      v.z = kp[1];
       v.v *= Math.exp((-2.5 * dt) / nSub);
       v.blocked = 0.5;
     }
@@ -3267,7 +3268,7 @@
   }
   const wst = { talk: false, look: null, sit: false };
   function updateWalkers(dt) {
-    if (W.HALF > 1000) relocateWalkers(dt);
+    if (W.big) relocateWalkers(dt);
     for (const w of walkers) {
       if (dt > 0) {
         const near = !drv && Math.hypot(player.x - w.x, player.z - w.z) < 1.2;
@@ -3885,8 +3886,7 @@
   function updateBounds() {
     if (!W.city) return;
     const p = drv || player;
-    const edge = Math.max(Math.abs(p.x), Math.abs(p.z));
-    const on = edge > W.HALF - 22;
+    const on = W.out(p.x, p.z) > -22;
     if (on !== boundsOn) {
       boundsOn = on;
       show($('bounds-warn'), on);

@@ -17,7 +17,7 @@
       const p = W.paths[(r() * W.paths.length) | 0];
       const pt = p.pts[(r() * p.pts.length) | 0];
       const x = pt[0], z = pt[1];
-      if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
+      if (W.out ? W.out(x, z) > -60 : Math.abs(x) > lim || Math.abs(z) > lim) continue;
       if (W.collide(x, z, 0.8).hit) continue;
       const minD = W.HALF > 1000 ? 380 : 140;
       if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < minD)) continue;

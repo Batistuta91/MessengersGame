@@ -17,7 +17,7 @@
 
   // בניינים שהמודל כאן מחליף: [עיר, x, z, מפתח]. js/city.js לא מצייר אותם (ההתנגשות וקו המתאר נשארים)
   const REPLACE = {
-    hod: [[590.4, -347.7, 'poolA'], [565.8, -343.3, 'poolB'], [-221.1, -278.7, 'domeA'], [-234.8, -283.1, 'domeB'], [-509, 15, 'tank']],
+    hod: [[590.4, -347.7, 'poolA'], [565.8, -343.3, 'poolB'], [-221.1, -278.7, 'domeA'], [-234.8, -283.1, 'domeB'], [-509, 15, 'tank'], [1060, 2405, 'mall']],
     pt: [[-402.2, -438.1, 'great'], [-389.8, -446, 'apse'], [-1995, -225, 'schG'], [-1990, -318, 'schS']],
     rh: [[-120.5, 1520.2, 'afek'], [-1110, -306, 'hall']],
   };
@@ -760,8 +760,8 @@
   // לפי צילומים מהרחוב (ויקישיתוף, Geagea, 2015): אי תנועה עם דשא, שורת תמרים, פריחה ורודה ואבן שפה שחור־לבן; פנסים ירוקים
   // כפולי זרוע באי; גדר בטיחות ירוקה ליד צמתים; וגן הגיבורים — קיר אבן נמוך, ספסלים, ערוגה לאורך הכביש ופיקוסים גדולים.
   // RW — המסלול דרומה (מערבי), RE — צפונה (מזרחי). הנקודות מהמפה.
-  const RW = [[381, -863], [387, -756], [393, -646], [401, -477], [402, -464], [416, -281], [423, -179], [428, -90], [437, 68], [440, 117], [441, 222], [440, 294], [438, 441], [434, 546], [434, 653], [432, 724]];
-  const RE = [[393, -863], [400, -742], [407, -606], [412, -521], [414, -477], [415, -463], [422, -336], [427, -258], [431, -177], [436, -116], [439, -61], [442, -21], [452, 112], [452, 186], [451, 296], [450, 377], [448, 503], [446, 546], [443, 719]];
+  const RW = [[381, -863], [387, -756], [393, -646], [401, -477], [402, -464], [416, -281], [423, -179], [428, -90], [437, 68], [440, 117], [441, 222], [440, 294], [438, 441], [434, 546], [434.4, 653], [433.2, 689.8], [431.2, 753.2], [428.9, 870.7], [428.6, 897.5], [429.5, 950.1], [429.9, 1004.9], [419.1, 1217.9], [418.4, 1267.3], [417.9, 1347.4], [415, 1540.9], [424.8, 1613.4], [432.2, 1649.3], [444.2, 1689.6], [463.9, 1738.1], [496, 1796.6], [561.7, 1901.5], [695.6, 2111.5], [715.1, 2144.6], [726.7, 2163.6], [882.7, 2406.2], [923.5, 2471], [1046.7, 2652.6], [1097.2, 2727.1]];
+  const RE = [[393, -863], [400, -742], [407, -606], [412, -521], [414, -477], [415, -463], [422, -336], [427, -258], [431, -177], [436, -116], [439, -61], [442, -21], [452, 112], [452, 186], [451, 296], [450, 377], [448, 503], [446, 546], [443, 719.4], [440.1, 875], [439.6, 976.7], [437.9, 1086.3], [432.8, 1243.7], [429.9, 1424.5], [429.4, 1475.9], [430.3, 1528.5], [434, 1563.7], [447.9, 1640.4], [452, 1657.8], [464.8, 1689.9], [483.4, 1735.7], [513.1, 1790.9], [563.3, 1877.4], [586.4, 1914], [667.2, 2038.9], [719, 2119.1], [785.2, 2221.6], [866.2, 2346.9], [887.6, 2377.7], [936.7, 2447.6], [984, 2522.4], [1015.9, 2571.2], [1089.8, 2681.6]];
   const RH = 3.5, onL = (L, z) => { let i = 0; while (i < L.length - 2 && z > L[i + 1][1]) i++; const [a, b] = [L[i], L[i + 1]], t = (z - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; };
   // אמצע האי וחצי הרוחב הפנוי שלו; f — מסגרת שציר ה־x שלה לאורך הרחוב
   const ram = (z) => { const a = onL(RW, z), b = onL(RE, z); return { x: (a + b) / 2, h: (b - a) / 2 - RH, a, b }; };
@@ -885,6 +885,151 @@
   });
   for (let z = -640; z < 640; z += 80) ramSite(z, z + 80);
 
+  // ================= דרך רמתיים דרומה, עד קניון שרונים =================
+  // כאן הרחוב נוטה ופונה אלכסונית, לכן הכול נמדד בניצב לכביש. c — כמה z בכל מטר לאורך הרחוב; off — מטרים מזרחה מאמצע האי
+  const RS = (z) => { const m = ram(z), q = (ram(z + 3).x - ram(z - 3).x) / 6, c = 1 / Math.hypot(1, q); return { x: m.x, z, c, dx: q * c, dz: c, hw: ((m.b - m.a) / 2) * c, h: ((m.b - m.a) / 2) * c - RH }; };
+  const rp = (m, off, along) => [m.x + m.dz * off + m.dx * (along || 0), m.z - m.dx * off + m.dz * (along || 0)];
+  const CROSS2 = [735, 893, 962, 1208, 1500, 1776, 1930, 2096, 2392, 2466];
+  for (const z of CROSS2) { const m = RS(z); for (const e of [-1, 1]) for (let n = -RH + 0.5; n < RH - 0.2; n += 1) MARK.hod.push({ w: 0.5, pts: [rp(m, e * m.hw + n, -1.8), rp(m, e * m.hw + n, 1.8)] }); }
+  const ramS = (z0, z1) => site('hod', 'ram' + z0, ram((z0 + z1) / 2).x, (z0 + z1) / 2, 75, (o) => {
+    const C = o.C, W = C.W, dry = !!o.palm, r = G.rng(6100 + z0), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const GREEN = rgb('#2c6a55'), SOIL = rgb('#5b4130'), gaps = CROSS2.map((z) => [z, 2.6]);
+    for (const q of W.roadList) {
+      if (q.split || q.cls === 'path') continue;
+      for (let i = 1; i < q.pts.length; i++) {
+        const [ax, az] = q.pts[i - 1], [bx, bz] = q.pts[i];
+        if (Math.max(az, bz) < z0 - 30 || Math.min(az, bz) > z1 + 30) continue;
+        const sa = ax - ram(az).x, sb = bx - ram(bz).x;
+        if (sa * sb <= 0 && sa !== sb) gaps.push([az + ((bz - az) * sa) / (sa - sb), q.w / 2 + 5.5]);
+        // קשתות פנייה שרק נוגעות בכביש
+        else for (const p of [q.pts[i - 1], q.pts[i]]) if (p[1] > z0 - 30 && p[1] < z1 + 30) { const m = RS(p[1]); if (Math.abs(p[0] - m.x) * m.c < m.h + 0.6) gaps.push([p[1], q.w / 2 + 2]); }
+      }
+    }
+    const open = (z, k) => gaps.some((g) => Math.abs(z - g[0]) < g[1] + (k || 0)), palms = [], posts = [];
+    let z = 640, i = 0;
+    while (z < z1) { const m = RS(z); if (z >= z0 && m.h > 0.35 && !open(z, 1.5)) (i & 1 ? posts : palms).push(m); if (z >= z0 && i & 1 && m.h > 0.9) for (const e of [-5.6, 5.6]) { const q = RS(z + e * m.c); if (!open(q.z, 1.5)) palms.push(q); } z += 17 * m.c; i++; }
+    if (dry) {
+      const bush = (p, k, sc, y) => { const t = C.tileAt(p[0], p[1]); (t.xb || (t.xb = [])).push([k, p[0], p[1], r() * 6.28, sc, y || 0]); };
+      for (const m of palms) {
+        C.tree(m.x, m.z, 1.35 + r() * 0.3, true);
+        o.circle(m.x, m.z, 0.35);
+        for (let k = 0, n = few ? 4 : 6; k < n; k++) { const a = (k / n) * TAU; bush(rp(m, Math.cos(a) * Math.min(0.75, m.h * 0.8), Math.sin(a)), 1, 0.42, 0.1); }
+        // איפה שהאי רחב: גדר חיה נמוכה בשני צדי הדשא
+        if (m.h > 1.7) for (const e of [-1, 1]) for (let a = -3.6; a <= 3.6; a += few ? 1.5 : 0.9) { const p = rp(m, e * (m.h - 0.75), a); if (!open(p[1], 0.5)) bush(p, Math.abs(a) < 1 ? 1 : 0, 0.5 + r() * 0.12); }
+      }
+      for (const m of posts) { W.lamps.push([m.x, m.z, Math.atan2(m.dz, -m.dx)]); o.circle(m.x, m.z, 0.16); }
+    }
+    o.step(() => { for (const m of palms) plain(o.d, new T.CylinderGeometry(Math.min(0.95, m.h * 0.9), Math.min(1, m.h * 0.95), 0.1, 14), FR(m.x, m.z, 0, 1), 0, 0.14, 0, SOIL); });
+    o.step(() => {
+      const arm = new T.TubeGeometry(new T.CubicBezierCurve3(new T.Vector3(0, 0, 0), new T.Vector3(0.5, -0.35, 0), new T.Vector3(1.2, 0.35, 0), new T.Vector3(2.5, 0.25, 0)), 10, 0.055, 6), arm2 = arm.clone().rotateY(Math.PI);
+      for (const m of posts) {
+        const f = FR(m.x, m.z, m.dx, m.dz);
+        plain(o.d, new T.CylinderGeometry(0.07, 0.11, 8.4, 10), f, 0, 4.2, 0, GREEN); plain(o.d, new T.CylinderGeometry(0.2, 0.3, 0.7, 10), f, 0, 0.4, 0, GREEN);
+        plain(o.d, arm, f, 0, 8, 0, GREEN); plain(o.d, arm2, f, 0, 8, 0, GREEN);
+        for (const s of [-1, 1]) { const p = rp(m, s * 2.8), g = rp(m, s * 3.2); bx(o.d, f, s * 2.8, 8.27, 0, 0.85, 0.12, 0.3, GREEN, 63); o.bulbs.push([p[0], 8.17, p[1], 0.8]); o.glow.push([g[0], 0.13, g[1], 0.95, tint.warm]); }
+      }
+    });
+    o.step(() => {
+      // גדר בטיחות ירוקה בשפת המדרכה משני צדי מעבר חציה
+      const pole = new T.CylinderGeometry(0.045, 0.045, 1.05, 7);
+      for (const c of CROSS2) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
+        const m = RS(c + s * (3.2 + (k + 0.5) * 2.05) * RS(c).c);
+        if (m.z < z0 || m.z >= z1) continue;
+        if (open(m.z, 1)) break;
+        for (const e of [-1, 1]) {
+          const p = rp(m, e * (m.hw + RH + 0.42)), f = FR(p[0], p[1], m.dz * e, -m.dx * e);
+          if (W.roadList.some((q) => !q.split && q.cls !== 'path' && q.pts.some((v, j) => { if (!j) return false; const u = q.pts[j - 1], ex = v[0] - u[0], ez = v[1] - u[1], t = G.clamp(((p[0] - u[0]) * ex + (p[1] - u[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1); return Math.hypot(p[0] - u[0] - ex * t, p[1] - u[1] - ez * t) < q.w / 2 + 2.5; }))) continue;
+          plain(o.d, pole, f, -0.98, 0.55, 0, GREEN); plain(o.d, pole, f, 0.98, 0.55, 0, GREEN);
+          for (const y of [0.98, 0.42]) bx(o.d, f, 0, y, 0, 1.8, 0.045, 0.045, GREEN, 63);
+          for (const q of [-1, 1]) bx(o.d, f, q * 0.88, 0.7, 0, 0.045, 0.56, 0.045, GREEN, 63);
+        }
+      }
+    });
+  });
+  for (let z = 640; z < 2640; z += 80) ramS(z, z + 80);
+
+  // ================= קניון שרונים =================
+  // קו המתאר, המיקום והכיכר מהמפה. המראה לפי צילומים (ויקישיתוף, Geagea, 2015): לוחות אפור בהיר עם פסים אדומים ולבנים,
+  // קיר זכוכית גדול וכהה מעל הכניסה במסגרת מתכת בהירה, שפת גג משופעת באפור כהה, בסיס גרניט, ותמרים לאורך החזית. חלוקת הפנים — בערך
+  site('hod', 'mall', 1115, 2465, 125, (o) => {
+    const b = at.mall;
+    if (!b || b.p.length !== 40) return;
+    const P = ptsOf(b), E = edgesOf(P), H = 12.6, GR = rgb('#d3d6d7'), RED = rgb('#c4282d'), WB = rgb('#f3f4f3'), MID = rgb('#9aa1a5'), RF = rgb('#565c61'), GRAN = rgb('#7c7068'), AL = rgb('#c5cbce'), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const pickE = (x, z) => E.reduce((a, e) => { const f = e.f, d = Math.hypot(f.x + (f.ux * e.L) / 2 - x, f.z + (f.uz * e.L) / 2 - z); return !a || d < a.d ? { e, d } : a; }, null).e;
+    const main = pickE(1058, 2370), side = pickE(1017, 2408), west = pickE(1003, 2442), ADS = ['#e0a526', '#2f7fb8', '#5a9e4b', '#d2557c', '#7a5aa6', '#e2703a'].map(rgb);
+    // כניסה: פתח זכוכית גבוה, מסגרת, גגון ודלתות
+    const gate = (e, w, title) => {
+      const f = e.f, m = e.L / 2, D = 2.2, T0 = H + 2.4;
+      o.box(f, m - w / 2 - 0.6, 0.7, 0, D); o.box(f, m + w / 2 + 0.6, 0.7, 0, D);
+      o.step(() => {
+        const g = FR(f.x + f.nx * D, f.z + f.nz * D, f.nx, f.nz);
+        cells(o.w, g, m - w / 2, m + w / 2, -0.35, 4.1, T0 - 1, { k: PANEL, c: rgb('#5d6c78'), cw: 2.6, r: rowsOf(R.CURTAIN), fh: 2.6, lit: 0.7, seed: 61, acc: BL.packC('#54707f') });
+        for (let x = m - w / 2; x <= m + w / 2 + 0.01; x += w / Math.round(w / 2.6)) bx(o.d, g, x, (4.1 + T0 - 1) / 2, -0.28, 0.1, T0 - 5.1, 0.16, AL, 15);
+        for (let y = 4.1; y < T0 - 1; y += 2.6) bx(o.d, g, m, y, -0.28, w, 0.12, 0.18, AL, 63);
+        for (const s of [-1, 1]) { solid(o.w, new T.BoxGeometry(1.3, T0, D + 0.5), f, m + s * (w / 2 + 0.6), T0 / 2, D / 2 + 0.1, GR, METAL, { seed: 3 }); bx(o.d, f, m + s * (w / 2 + 0.6), T0 / 2 + 1, D + 0.37, 0.42, T0 - 3, 0.06, RED, 15); }
+        solid(o.w, new T.BoxGeometry(w + 2.6, 1.7, D + 0.5), f, m, T0 - 0.2, D / 2 + 0.1, GR, METAL, { seed: 3 }); bx(o.d, f, m, T0 + 0.75, D / 2 + 0.15, w + 3.1, 0.22, D + 0.9, RF, 63);
+        // גגון ודלתות
+        bx(o.d, f, m, 3.85, D + 0.9, w - 0.4, 0.34, 2.6, AL, 63); bx(o.d, f, m, 3.64, D + 0.9, w - 1, 0.06, 2.2, WB, 63);
+        for (let k = -2; k <= 2; k++) pane(o.w, g, m + k * 2.7, 0.06, -0.3, 2.6, 3.3, R.LOBBY, 30 + k, 0.97);
+        for (const s of [-1, 1]) if (w / 2 - 6.9 > 1) { const q = w / 2 - 6.9; cells(o.w, g, m + (s < 0 ? -w / 2 : 6.9), m + (s < 0 ? -6.9 : w / 2), -0.32, 0, 3.7, { k: PANEL, c: rgb('#6a7780'), cw: q, r: rowsOf(R.CURTAIN), fh: 3.7, lit: 0.8, seed: 66 }); }
+        o.sign('כניסה', 2.2, 0.5, f, m, 4.35, D + 2.22, { bg: '#c4282d', fg: '#ffffff', border: '#c4282d', lit: true });
+        o.sign(title, 7.8, 1.5, f, m, T0 - 0.22, D + 0.4, { bg: '#d3d6d7', fg: '#b01f28', border: '#d3d6d7', lit: true });
+        for (const x of [-w / 3, 0, w / 3]) o.glow.push([f.x + f.ux * (m + x) + f.nx * (D + 1), 3, f.z + f.uz * (m + x) + f.nz * (D + 1), 1, tint.warm, f.nx, f.nz]);
+      });
+      o.pave(f, m, w / 2 + 5, 0, 9);
+      o.step(() => plaza(o, f, m - w / 2 - 5, m + w / 2 + 5, 9));
+    };
+    gate(main, 24, 'קניון שרונים'); gate(side, 15, 'קניון שרונים');
+    E.forEach((e, i) => o.step(() => {
+      const f = e.f, L = e.L, m = L / 2, rn = G.rng(900 + i);
+      cells(o.w, f, 0, L, 0, 0, H, { k: METAL, c: GR, cw: 4, seed: 12 + i });
+      bx(o.d, f, m, 0.5, 0.06, L + 0.1, 1, 0.12, GRAN, 63);
+      // פסים לאורך הלוחות: אדום עבה, לבן ואפור דקים
+      for (const [y, h, c] of [[10.35, 0.75, RED], [9.55, 0.3, WB], [9.1, 0.2, MID], [4.35, 0.28, RED]]) bx(o.d, f, m, y, 0.05, L + 0.06, h, 0.08, c, 63);
+      // שפת גג משופעת
+      qd(o.d, f, [[-0.5, H, 0.95], [L + 0.5, H, 0.95], [L + 0.1, H + 1.9, -0.7], [-0.1, H + 1.9, -0.7]], RF, true);
+      bx(o.d, f, m, H - 0.05, 0.45, L + 0.9, 0.16, 1.05, AL, 63);
+      if (L < 12) return;
+      // חלונות ראווה ושלטי בד צבעוניים בין הלוחות
+      for (let x = 5; x < L - 4; x += 8.5) {
+        if ((e === main && Math.abs(x - m) < 17) || (e === side && Math.abs(x - m) < 12)) continue;
+        if (rn() < 0.55) { bx(o.d, f, x, 6.9, 0.07, 3.2, 3.5, 0.1, ADS[(rn() * 6) | 0], 15); bx(o.d, f, x, 6.9, 0.05, 3.5, 3.8, 0.08, AL, 15); }
+        pane(o.w, f, x, 1.05, 0.05, 3.3, 2.7, R.LOBBY, 40 + x, 0.85); bx(o.d, f, x, 3.85, 0.3, 3.7, 0.14, 0.7, RF, 63);
+      }
+    }));
+    // תמרים לאורך החזיתות, וגדר עם ריבועים צבעוניים בצד רמתיים
+    for (const e of [main, side, west]) for (let x = 3; x < e.L; x += 8) if (Math.abs(x - e.L / 2) > (e === main ? 14 : e === side ? 10 : 0)) palm(o, e.f, x, 4.6);
+    if (o.palm) for (const [e, w] of [[main, 24], [side, 15]]) for (const s of [-1, 1]) { const f = e.f; for (let k = 0; k < 4; k++) { const x = e.L / 2 + s * (w / 2 + 2 + k * 1.1), X = f.x + f.ux * x + f.nx * 3.4, Z = f.z + f.uz * x + f.nz * 3.4, t = o.C.tileAt(X, Z); (t.xb || (t.xb = [])).push([k & 1, X, Z, k, 0.6, 0]); } }
+    o.step(() => {
+      flat(o.w, P, H + 0.4, mul(rgb('#c6c4bd'), 0.6), CONC);
+      // מתקני גג ופתח אור
+      const f = main.f, q = (a, d) => FR(f.x + f.ux * a - f.nx * d, f.z + f.uz * a - f.nz * d, f.nx, f.nz);
+      for (const [a, d, w, h, l] of [[12, 14, 9, 2.4, 6], [40, 16, 7, 3, 7], [58, 40, 12, 2.2, 8], [66, 95, 14, 2.6, 9], [48, 120, 10, 3, 7]]) bx(o.d, q(a, d), 0, H + 0.4 + h / 2, 0, w, h, l, rgb('#cfd2d2'), 47);
+      const g = q(26, 24), GL = rgb('#8fb4c2'), y = H + 0.4; bx(o.d, g, 0, y + 0.4, 0, 8.4, 0.8, 18, WB, 47); for (const s of [-1, 1]) qd(o.d, g, [[s * 4, y + 0.8, -8.8], [s * 4, y + 0.8, 8.8], [0, y + 2.7, 8.8], [0, y + 2.7, -8.8]], GL, true);
+    });
+    o.step(() => {
+      const f = west.f, L = west.L;
+      for (let x = 1; x < L - 1; x += 2.1) { bx(o.d, f, x + 1, 0.45, 7, 2.1, 0.9, 0.22, rgb('#d9d2c2'), 63); for (let k = 0; k < 3; k++) if ((((x * 10) | 0) + k) % 4) bx(o.d, f, x + 0.35 + k * 0.68, 1.2 + (k % 2) * 0.1, 7, 0.6, 0.55, 0.06, ADS[(((x * 7) | 0) + k) % 6], 63); }
+    });
+    o.box(west.f, west.L / 2, west.L / 2 - 1, 6.88, 7.12);
+  });
+
+  // הכיכר מול הקניון: עצי סוככית, שיחים עגולים, כדי חרס, פריחה ודגל — מהצילומים
+  site('hod', 'mallRing', 1016, 2378.8, 10, (o) => {
+    const C = o.C, f = FR(o.x, o.z, 0, 1), CLAY = rgb('#b9683f'), R0 = 7.6;
+    if (o.palm) {
+      const bush = (a, d, k, s) => { const x = o.x + Math.sin(a) * d, z = o.z + Math.cos(a) * d, t = C.tileAt(x, z); (t.xb || (t.xb = [])).push([k, x, z, a, s, 0.1]); };
+      for (const a of [0.5, 2.6, 4.7]) { const x = o.x + Math.sin(a) * 4.4, z = o.z + Math.cos(a) * 4.4; C.tree(x, z, 1.35, false); o.circle(x, z, 0.4); }
+      for (let k = 0; k < 26; k++) bush((k / 26) * TAU, R0 - 0.8, k % 3 ? 1 : 2, 0.45);
+      for (let k = 0; k < 9; k++) bush((k / 9) * TAU + 0.2, 5.6, 0, 0.75);
+      o.circle(o.x, o.z, 1.2);
+    }
+    plain(o.d, lathe([[R0, 0], [R0, 0.32], [R0 - 0.26, 0.32], [R0 - 0.26, 0.1]], 40), f, 0, 0, 0, rgb('#c9c0ae'));
+    for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU, x = Math.sin(a) * 2.9, z = Math.cos(a) * 2.9; plain(o.d, lathe([[0, 0], [0.26, 0], [0.46, 0.4], [0.4, 0.8], [0.27, 0.95], [0.34, 1.04], [0, 1.0]], 14), f, x, 0.08, z, CLAY); }
+    solid(o.w, lathe([[1.3, 0], [1.3, 0.5], [1.1, 0.6], [0, 0.6]], 20), f, 0, 0, 0, rgb('#cbb892'), ASHLAR, { cyl: 1.3, seed: 8 });
+    flagpole(o.d, o.x, o.z, 9.5, 0.7);
+  }, 8);
+
   // ================= ראש העין: מגדל אפק (מגדל צדק) =================
   // לפי צילומים (ויקישיתוף, 2017): מבנה אבן בהיר וסגור סביב חצר, גגות שטוחים עם כיפות נמוכות, מעט פתחים לא סדירים,
   // אגף גבוה בפינה, על גבעה יבשה. קו המתאר והשביל לשער מהמפה; המקום המדויק של כל פתח — בערך
@@ -999,7 +1144,7 @@
   // שמות למפה הגדולה ולכותרת המיקום. מה שכבר נקרא בשם ב־js/city.js לא חוזר כאן
   const SOLO = new Set(['tank', 'great', 'afek']);
   const NAMES = {
-    hod: [['כיכר המזרקה', 'Fountain Roundabout', 153.9, -82.5, 14], ['בריכות המים · גבעת הכיבוש', 'Historic Water Pools', 582, -350, 16], ['עיריית הוד השרון', 'City Hall', 519, -316, 14], ['בתי הכיפה', 'The Dome Houses', -228, -281, 14]],
+    hod: [['כיכר המזרקה', 'Fountain Roundabout', 153.9, -82.5, 14], ['בריכות המים · גבעת הכיבוש', 'Historic Water Pools', 582, -350, 16], ['עיריית הוד השרון', 'City Hall', 519, -316, 14], ['בתי הכיפה', 'The Dome Houses', -228, -281, 14], ['קניון שרונים', 'Sharonim Mall', 1050, 2364, 22]],
     pt: [['גשר המיתרים', 'String Bridge', -2121, -728, 34], ['עיריית פתח תקווה', 'City Hall', -58, -238, 30], ['גן יד לבנים', 'Yad LaBanim Park', -1507.5, -162.7, 24]],
     rh: [],
   };
