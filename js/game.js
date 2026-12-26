@@ -486,6 +486,7 @@
     if (post) post.setFx(q.fx && !isTouch, q);
     if (W.setQuality) W.setQuality(q);
     if (CROWD) CROWD.setScale(q.crowd);
+    if (PPL) PPL.setScale(q.crowd);
     if (LIFE) LIFE.setScale(q.crowd);
     resize();
   }, G.gpuStartLevel(document.createElement('canvas').getContext('webgl'), isTouch));
@@ -815,13 +816,19 @@
     if (!o.def) {
       if (woman) opts.scale = 1.02;
       // גווני עור טבעיים ועדינים לעוברי האורח
-      else opts.skin = [undefined, 0xe6bf9c, 0xd3a27c][walkers.indexOf(o) % 3];
+      else {
+        opts.skin = [0xe0b89a, 0xe6bf9c, 0xcf9c76, 0xb87f56][walkers.indexOf(o) % 4];
+        opts.height = key === 'haredi' ? 1.8 : 1.72 + ((walkers.indexOf(o) * 7) % 10) * 0.01;
+        opts.free = key !== 'haredi' && key !== 'worker';
+        if (key === 'dati' && L.beard === undefined) opts.noBeard = walkers.indexOf(o) % 2 > 0;
+      }
     }
     o.rcLoading = rcBusy = true;
     G.loadNPCChar(ASSET_V, key, opts, (rc) => {
       rcBusy = false;
       o.rcLoading = false;
       o.rc = rc;
+      if (opts.free) rc.tint({ top: L.shirt, bottom: L.pants, jeans: walkers.indexOf(o) % 2 === 0, skin: opts.skin, hair: L.hair !== undefined ? L.hair : 0x3a2616 });
       rc.group.visible = false;
       o.p.group.add(rc.group);
     }, () => {
@@ -846,8 +853,10 @@
       o.rc = o.p.real = null;
       return;
     }
-    const near = d < (o.p.real === 'near' ? RC_SHOW + 4 : RC_SHOW);
-    o.p.real = near ? 'near' : null;
+    const near = d < (o.rc.group.visible ? RC_SHOW + 4 : RC_SHOW);
+    // עד שכל חלקי הדמות מוכנים בכרטיס המסך הגוף הקל ממשיך להיות מצויר
+    const full = near && (!CROWD || o.rc.ready());
+    o.p.real = full ? 'near' : null;
     o.rc.group.visible = near;
     if (!CROWD) for (const q of o.p.parts) q.visible = !near;
     if (!near) return;
@@ -965,9 +974,9 @@
   for (let i = 0; i < (cityPaths ? 26 : 14); i++) spawnWalker();
   // כל עובר אורח רביעי מקבל דמות מציאותית שמתאימה למראה שלו (חרדי, דתי, חילוני)
   walkers.forEach((w, i) => {
-    if (i % 4) return;
+    if (isTouch && i % 2) return;
     const L = w.look = w.p.look0;
-    w.rcKey = L.hat ? 'haredi' : L.kippah !== undefined ? 'dati' : ['secular1', 'striped', 'secular2', 'worker'][(i / 4) % 4];
+    w.rcKey = L.hat ? 'haredi' : L.kippah !== undefined ? 'dati' : ['secular1', 'striped', 'secular2', 'dati', 'secular1', 'worker', 'secular2'][i % 7];
     rcWalkers.push(w);
   });
   // עוברות אורח בלבוש צנוע, לפי תמונות הייחוס (נטענות רק כשמתקרבים)
@@ -2869,13 +2878,15 @@
   // קהל ברחוב (js/crowd.js): עשרות עוברי אורח סביב השחקן
   const CROWD = G.makeCrowd ? G.makeCrowd({ scene, W, player, vehicles, npcs, isTouch, TR: () => TR }) : null;
   // חיי רחוב (js/streetlife.js): רוכבים, כלבים ועגלות, בתי קפה, תחנות, ילדים, כביסה ועלים ברוח
+  // מי שקרוב מתוך הקהל — בדמות מציאותית
+  const PPL = CROWD && G.makePeople && G.loadNPCChar ? G.makePeople({ scene, CROWD, isTouch, ver: ASSET_V, ready: () => !!RC && (!rcWant || rcWantD > 22), busy: (v) => (v === undefined ? rcBusy : (rcBusy = v)) }) : null;
   const LIFE = CROWD && G.makeStreetLife ? G.makeStreetLife({ scene, W, player, vehicles, npcs, isTouch, CROWD, TR: () => TR }) : null, lifeO = {};
   // משימת פסח (רק בפתח תקווה, אחרי הסיבוב עם ברסלב) — מתחברת למנהל המשימות של העיר
   const PS = G.makePesach ? G.makePesach({ scene, W, A, player, van, npcById, isTouch, get S() { return S; }, toast, addJoy, addCommunity, save, results: queueResults, say: (n) => talkTo(n), shot: (s) => { camShot = s; } }) : null;
   if (PS) M = G.combineMissions(M, PS);
   EV = G.makeEvents ? G.makeEvents({ scene, W, A, player, van, addNPC, toast, addJoy, addCommunity, save, isTouch, addVehicle, removeVehicle, enterVehicle, exitVehicle, get drv() { return drv; }, get S() { return S; }, radioLabel: (t) => showRadioLabel(t), isTouch, say: (n) => talkTo(n), trafficObstacles: () => { const o = []; if (TR) TR.obstacles(o); return o; } }) : null;
   // מאפיית המצות (משחק מיומנות ליד המטבח של בית חב״ד)
-  const MZ = G.makeMatzah ? G.makeMatzah({ scene, W, A, isTouch, get S() { return S; }, toast, addJoy, addCommunity, save, onClose: () => { mode = 'play'; }, isOpen: () => !!PS && PS.bakeryOpen(), onResult: (n, quit) => PS && PS.onBake(n, quit) }) : null;
+  const MZ = G.makeMatzah ? G.makeMatzah({ scene, W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, onClose: () => { mode = 'play'; }, isOpen: () => !!PS && PS.bakeryOpen(), onResult: (n, quit) => PS && PS.onBake(n, quit) }) : null;
   // דפי תניא נסתרים בעיר
   const CL = G.makeCollectibles ? G.makeCollectibles({ scene, W, A, player, get S() { return S; }, toast, addJoy, addCommunity, save }) : null;
   resize();
@@ -4382,6 +4393,7 @@
       lifeO.cam = camera;
       LIFE.update(dt, clock, lifeO);
     }
+    if (PPL) PPL.update(mode === 'play' || mode === 'title' ? dt : 0, isThird() ? camP.position : player, _fw.x, _fw.z, realOnSet() && isThird());
     if (CROWD) CROWD.draw(mode === 'play' || mode === 'title' ? dt : 0, !realOnSet());
     loadNextRC();
     // רוח בעצים (חזקה יותר בגשם), ציפורים ביום, אבק מהגלגלים
@@ -4461,7 +4473,7 @@
   if (G.debug)
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
-      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
+      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get PPL() { return PPL; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
       player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, SKID, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 

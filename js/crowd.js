@@ -717,6 +717,8 @@
     }
     const dress = (p, kind) => {
       const l = makeLook(rnd, kind, p.d);
+      if (p.act) p.act = null;
+      if (G.castLook) G.castLook(p, kind, rnd);
       p.woman = l.woman;
       p.scale = l.scale;
       p.kid = kind === 'boy' || kind === 'girl';
@@ -1287,7 +1289,10 @@
         return true;
       };
       for (const p of ppl) {
-        if (!p.on || !one(p, p.d, p.x, p.z, p.h, p.scale)) continue;
+        if (!p.on) continue;
+        // מקרוב: הדמות המציאותית (js/people.js), כאן רק הצל הרך
+        if (p.act && p.act.ok && p.act.g.visible) blob(p.x, p.z, 0.95);
+        else if (!one(p, p.d, p.x, p.z, p.h, p.scale)) continue;
         if (p.open && nu < UMB) {
           // יד ימין אוחזת במוט, לפני הכתף
           const s = Math.sin(p.h), k = Math.cos(p.h), a = umbs.instanceMatrix.array, j = nu++ * 16, lx = (p.woman ? -0.13 : -0.15) * p.scale, lz = 0.27 * p.scale;
@@ -1300,6 +1305,7 @@
       }
       for (const p of extras) {
         if (!p.on) continue;
+        if (p.act && p.act.ok && p.act.g.visible) { blob(p.x, p.z, 0.95); continue; }
         const dx = p.x - (persp ? cp.x : px), dz = p.z - (persp ? cp.z : pz), dist = Math.hypot(dx, dz);
         if (dist > 150 || (persp && dist > 16 && dx * camD.x + dz * camD.z < -4)) continue;
         const u0 = ui, k = write(p, p.d, p.x, p.z, p.h, p.scale, dist, NEAR);
@@ -1337,7 +1343,9 @@
         return p;
       },
       dress(p, kind) {
-        const l = makeLook(rnd, kind || adult(), p.d);
+        const kd = kind || adult(), l = makeLook(rnd, kd, p.d);
+        if (p.act) p.act = null;
+        if (G.castLook) G.castLook(p, kd, rnd);
         p.woman = l.woman;
         p.scale = l.scale;
         p.d.fill(0, 20, 28);

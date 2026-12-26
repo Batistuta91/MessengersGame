@@ -46,8 +46,11 @@
       if (!bag.length || d.pipeline) return;
       d.error = true; // המנוע מדלג על ציור כל עוד הדגל דלוק
       r.pending++;
+      const ob = ro.object;
+      ob._wait = (ob._wait || 0) + 1; // החלק הזה עוד לא מצויר (js/realchar.js, ready)
       bag[0].then(() => {
         r.pending--;
+        ob._wait--;
         if (d.pipeline) d.error = false;
       });
       if (r.warming) r.warming.push(bag[0]);
@@ -118,6 +121,7 @@
         r.geoSpent++;
       }
       draw.call(r, o, m, s, c, ln, gr, cc, pass);
+      if (!m.isShadowPassMaterial) o._drawn = true;
     };
     if (r._handleObjectFunction === draw) r._handleObjectFunction = slow;
     r._renderObjectDirect = slow;

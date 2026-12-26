@@ -241,6 +241,20 @@
     for (let i = 0; i < p.count; i++) { const k = pkey(p, i, 1e4); let a = m.get(k); if (!a) m.set(k, (a = [0, 0, 0])); a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); at[i] = a; }
     for (let i = 0; i < p.count; i++) { const a = at[i], l = Math.hypot(a[0], a[1], a[2]) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
   }
+  function relaxNormals(geo, times, weight) {
+    const p = geo.attributes.position, n = geo.attributes.normal, ix = geo.index.array, id = new Map(), rep = new Int32Array(p.count), P = [], M = [], nb = [];
+    for (let i = 0; i < p.count; i++) { const k = pkey(p, i, 1e4); if (!id.has(k)) { id.set(k, P.length); P.push([p.getX(i), p.getY(i), p.getZ(i)]); M.push([n.getX(i), n.getY(i), n.getZ(i)]); nb.push(new Set()); } rep[i] = id.get(k); }
+    for (let i = 0; i < ix.length; i += 3) for (let j = 0; j < 3; j++) { const a = rep[ix[i + j]], b = rep[ix[i + ((j + 1) % 3)]]; if (a !== b) { nb[a].add(b); nb[b].add(a); } }
+    const w = P.map((v) => weight(v[0], v[1], v[2]));
+    for (let k = 0; k < times; k++) for (let i = 0; i < M.length; i++) {
+      if (w[i] < 0.01) continue;
+      let x = 0, y = 0, z = 0;
+      for (const j of nb[i]) { x += M[j][0]; y += M[j][1]; z += M[j][2]; }
+      const c = nb[i].size || 1, q = w[i] * 0.8, a = M[i], l0 = a[0] + (x / c - a[0]) * q, l1 = a[1] + (y / c - a[1]) * q, l2 = a[2] + (z / c - a[2]) * q, l = Math.hypot(l0, l1, l2) || 1;
+      M[i] = [l0 / l, l1 / l, l2 / l];
+    }
+    for (let i = 0; i < p.count; i++) if (w[rep[i]] >= 0.01) n.setXYZ(i, ...M[rep[i]]);
+  }
   async function prepare(g) {
     await breathe(true);
     const root = g.scene, bones = {}, parts = [];
@@ -339,9 +353,9 @@
         for (let i = 0; i < q.count; i++) {
           const x = q.getX(i), y = q.getY(i), z = q.getZ(i), ax = Math.abs(x), t = (yn - y) / (yn - yw);
           if (t < 0 || t > 1.35 || ax > 0.2) continue;
-          const c = Math.min(1, t), lim = G.lerp(zn, zw, c) + 0.030 * Math.sin(c * Math.PI) - Math.max(0, ax - 0.05) * 0.42, side = (1 - sm(0.07, 0.17, ax)) * sm(0.0, 0.05, z) * (1 - sm(1.1, 1.35, t));
+          const c = Math.min(1, t), lim = G.lerp(zn, zw, c) + 0.030 * Math.sin(c * Math.PI) - Math.max(0, ax - 0.05) * 0.34, side = (1 - sm(0.125, 0.195, ax)) * sm(0.0, 0.05, z) * (1 - sm(1.1, 1.35, t));
           // משטח חלק אחד מהצוואר למותן: גם הבליטה וגם השקע שמתחתיה נעלמים
-          if (body) { if (z > 0) q.setZ(i, Math.min(z - 0.012 * side, G.lerp(z, lim - 0.016, side))); }
+          if (body) { if (z > 0) q.setZ(i, Math.min(z - 0.026 * side, G.lerp(z, lim - 0.032, side))); }
           else q.setZ(i, G.lerp(z, lim, side));
           // רפוי במותן
           if (!body) { const k = 1 + 0.13 * Math.exp(-Math.pow((t - 0.95) / 0.3, 2)); q.setX(i, q.getX(i) * k); q.setZ(i, 0.03 + (q.getZ(i) - 0.03) * k); }
@@ -351,6 +365,8 @@
       flat(bp, true);
       await breathe(true);
       smoothNormals(tg);
+      // ההצללה בחזית חלקה: כל נורמל הוא ממוצע של שכניו, בלי קפלים שמדגישים את הגוף
+      relaxNormals(tg, 16, (x, y, z) => { const t = (yn - y) / (yn - yw); return sm(0.0, 0.14, t) * (1 - sm(1.05, 1.35, t)) * (1 - sm(0.17, 0.23, Math.abs(x))) * sm(-0.02, 0.03, z); });
       await breathe(true);
       // החצאית: המותן נצמד לחולצה, והגזרה ישרה יותר
       const q = by('bottom')[0].geo.attributes.position;
@@ -487,6 +503,10 @@
   function mat(kind, U, o) {
     const m = new T.MeshLambertMaterial({ color: o.color !== undefined ? o.color : 0xffffff, map: o.map === undefined ? white1 : o.map, normalMap: o.normalMap || null, side: o.side || T.FrontSide, vertexColors: !!o.vc, alphaTest: o.alpha || 0 });
     const uni = Object.assign({ uTone: { value: new T.Color(o.tone || 0x6b4a2c) }, uDec: { value: o.dec || new T.Vector4() }, uDecA: { value: new T.Color(o.decA || 0) }, uDecB: { value: new T.Color(o.decB || 0) } }, U);
+    m.userData.uni = uni;
+    m.userData.kind = kind;
+    m.userData.brow = !!o.brow;
+    m.userData.lash = kind === 'hair' && o.color === 0x17110d;
     const cut = o.cut || 'none', def = (o.face ? '#define HAS_FACE\n' : '') + (kind === 'eye' ? '#define IS_EYE\n' : '') + (o.brow ? '#define IS_BROW\n' : '');
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uni, { uHor: SU.uHor, uSunV: SU.uSunV, uSunC: SU.uSunC });
@@ -744,10 +764,22 @@
   const TMP = new Float32Array(4), VA = new Float32Array(3), VB = new Float32Array(3), VC = new Float32Array(3), BQ = new Float32Array(4), WQ = new Float32Array(4);
   const LOCO = ['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'];
 
+  // הבגד של הדגמים הרגילים הוא רשת אחת: החלק שמגיע לכתפיים הוא החולצה
+  function splitCloth(geo, H) {
+    const p = geo.attributes.position, ix = geo.index.array, id = new Map(), up = [], rep = new Int32Array(p.count), top = new Map(), out = [[], []];
+    const find = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
+    for (let i = 0; i < p.count; i++) { const k = pkey(p, i, 2e4); if (!id.has(k)) { id.set(k, up.length); up.push(up.length); } rep[i] = id.get(k); }
+    for (let i = 0; i < ix.length; i += 3) { const a = find(rep[ix[i]]); up[find(rep[ix[i + 1]])] = a; up[find(rep[ix[i + 2]])] = a; }
+    for (let i = 0; i < p.count; i++) { const r = find(rep[i]); top.set(r, Math.max(top.get(r) || -9, p.getY(i))); }
+    for (let i = 0; i < ix.length; i += 3) out[top.get(find(rep[ix[i]])) > H * 0.7 ? 0 : 1].push(ix[i], ix[i + 1], ix[i + 2]);
+    return out.map((q) => { const g = new T.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(q); g.boundingSphere = geo.boundingSphere; return g; });
+  }
+  const _brow = new T.Color(0x3a2a20);
   async function buildChar(m, opts) {
     N = NAMES.length;
     if (!LR) { LR = new Float32Array(N * 4); D = new Float32Array(N * 4); PO = new Float32Array(N * 3); }
-    const SCALE = opts.scale || 1.08, group = new T.Group(), root = new T.Group();
+    // height: גובה הדמות במטרים (הדגמים עצמם שונים זה מזה)
+    const SCALE = opts.height ? opts.height / m.H : opts.scale || 1.08, group = new T.Group(), root = new T.Group();
     root.scale.setScalar(SCALE);
     root.position.y = 0.012; // סוליה מעל פני הריצוף (שכבות הקרקע מונחות מילימטרים מעל 0)
     group.add(root);
@@ -767,6 +799,8 @@
       o.castShadow = !!shadow && !/^rc(hair|eye)/.test(mt.customProgramCacheKey());
       o.receiveShadow = true;
       root.add(o);
+      const kd = mt.userData.kind;
+      o.userData.role = kd === 'hair' && mt.userData.brow ? 'brow' : kd === 'hair' && mt.userData.lash ? 'lash' : kd;
       meshes.push(o);
       return o;
     };
@@ -774,8 +808,7 @@
     const has = (k) => opts[k] !== undefined && opts[k] !== null;
     const hairC = has('hair') ? opts.hair : has('beard') ? opts.beard : 0x4a3323, beardC = has('beard') ? opts.beard : hairC, covered = opts.hat || has('cap');
     // גוון עור: היעד חלקי הצבע הממוצע של המרקם, כדי שעור כהה ייצא חום ולא כתום
-    const skinC = new T.Color(0xffffff);
-    if (has('skin')) { const c = new T.Color(opts.skin), l = (c.r + c.g + c.b) / 3; c.lerp(new T.Color(l, l * 0.97, l * 0.93), 0.12); skinC.setRGB(Math.min(1.08, c.r / 0.91), Math.min(1.08, c.g / 0.735), Math.min(1.08, c.b / 0.60)); }
+    const skinOf = (h) => { const k = new T.Color(0xffffff); if (h !== undefined && h !== null) { const c = new T.Color(h), l = (c.r + c.g + c.b) / 3; c.lerp(new T.Color(l, l * 0.97, l * 0.93), 0.12); k.setRGB(Math.min(1.08, c.r / 0.91), Math.min(1.08, c.g / 0.735), Math.min(1.08, c.b / 0.60)); } return k; }, skinC = skinOf(opts.skin);
     let hatLine = 9, headGeo = null, extra = [];
     if (opts.hat) { const h = once(m, 'hat' + opts.hat, () => hatGeo(m, opts.hat)); headGeo = h.geo; hatLine = h.line; }
     else if (has('cap')) { const h = once(m, 'cap' + opts.cap, () => capGeo(m, opts.cap)); headGeo = h.geo; hatLine = h.line; }
@@ -795,22 +828,32 @@
     const dec = new T.Vector4(apron ? 1 : opts.shirtFront ? -1 : 0, m.H, wide, pack ? 1 : 0);
     const cover = m.woman ? m.RP[IX.neck_01 * 3 + 1] - 0.004 : topC ? m.RP[IX.neck_01 * 3 + 1] - 0.075 : 0;
     let cloth = null;
+    const roles = { top: [], bottom: [], jeans: null };
     for (const p of m.parts) {
       const tex = { map: p.map || null, normalMap: p.normalMap };
       if (p.map) p.map.colorSpace = T.NoColorSpace;
       if (p.map) p.map.anisotropy = 4;
-      if (p.kind === 'body') add(p.geo, mat('skin', U, { ...tex, tone: has('tichel') ? opts.tichel : 0, color: skinC, face: 1, dec: new T.Vector4(cover, wide, m.mouthY, m.mouthZ), decA: topC || 0, decB: botC ? botC.clone().multiplyScalar(0.45) : 0 }), true);
+      if (p.kind === 'body') add(p.geo, mat('skin', U, { ...tex, tone: has('tichel') ? opts.tichel : 0, color: skinC, face: 1, dec: new T.Vector4(cover, wide, m.mouthY, m.mouthZ), decA: topC || 0, decB: botC ? botC.clone().multiplyScalar(0.93) : 0 }), true);
       else if (p.kind === 'brow') add(p.geo, mat('hair', U, { map: p.map, color: new T.Color(hairC).lerp(new T.Color(0x3a2a20), 0.25), soft: 1, side: T.DoubleSide, brow: 1 }));
       else if (p.kind === 'lash') add(p.geo, mat('hair', U, { map: p.map, color: 0x17110d, alpha: 0.5, side: T.DoubleSide, face: 1 }));
       else if (p.kind === 'eye') add(p.geo, mat('eye', U, { map: p.map, tone: opts.eyes || [0x5b3a20, 0x4a3420, 0x6a5232, 0x55663f, 0x4a6478][(hairC >> 3) % 5] }));
       else if (p.kind === 'beard' || p.kind === 'mous') { if (!opts.noBeard) add(p.geo, mat('hair', U, { map: p.map, color: beardC, side: T.DoubleSide, face: 1, soft: 1 }), p.kind === 'beard'); }
       else if (p.kind === 'hair') { if (!has('tichel')) add(p.geo, mat('hair', U, { map: p.map, color: hairC, alpha: 0.45, side: T.DoubleSide, cut: covered ? 'hat' : /short03/i.test(p.name) ? 'fringe' : /bob0/i.test(p.name) ? 'bob' : 'none' }), true); }
       else if (p.kind === 'shoes') { const lt = has('shoes'); add(p.geo, mat('shoes', U, { map: lt ? null : p.map, normalMap: p.normalMap, dec: new T.Vector4(/shoes06/.test(p.name) ? 1 : 0, 0, 0, 0), color: lt ? opts.shoes : /shoes06/.test(p.name) ? 0x5a5656 : /shoes03/.test(p.name) ? 0xbcbcbc : 0x8a8a8a }), true); }
-      else if (p.kind === 'bottom' && m.woman) add(p.geo, mat('skirt', U, { map: null, color: botC, side: T.DoubleSide, dec: new T.Vector4(0, m.H, 0, 0) }), true);
-      else {
+      else if (p.kind === 'bottom' && m.woman) add(p.geo, mat('skirt', U, { map: null, color: botC, side: T.DoubleSide, dec: new T.Vector4(0, m.H, 0, 0) }), true).userData.role = 'bottom';
+      else if (opts.free && p.kind === 'cloth' && !m.woman) {
+        // חולצה ומכנס כשתי רשתות, כדי שלכל אדם יהיו צבעים משלו (tint)
+        const [g1, g2] = once(m, 'split' + p.name, () => splitCloth(p.geo, m.H));
+        roles.top.push(add(g1, mat('cloth', U, { normalMap: p.normalMap, color: 0xffffff, dec, decA: apron ? opts.apron : 0, decB: pack ? opts.backpack : 0, side: T.DoubleSide }), true).material);
+        const lo = add(g2, mat('cloth', U, { ...tex, color: 0xffffff, dec, side: T.DoubleSide }), true).material;
+        roles.bottom.push(lo);
+        roles.jeans = p.map;
+        cloth = p.geo;
+      } else {
         const c = p.kind === 'top' ? topC : p.kind === 'bottom' ? botC : /suit0/.test(p.name) && opts.suitTone ? new T.Color(opts.suitTone) : new T.Color(0xffffff);
         // חליפה כהה עם גוון (למשל כחול): המרקם שחור, לכן מכפילים בגוון בהיר
         add(p.geo, mat('cloth', U, { ...tex, color: c, dec: m.woman ? new T.Vector4(2, m.belt, 0, 0) : dec, decA: m.woman ? botC : apron ? opts.apron : 0, decB: pack ? opts.backpack : 0, side: T.DoubleSide }), true);
+        if (p.kind === 'top' || p.kind === 'bottom') meshes[meshes.length - 1].userData.role = p.kind;
         if (p.kind !== 'bottom') cloth = p.geo;
       }
     }
@@ -819,7 +862,7 @@
     if (opts.shirtFront && suit) add(await once(m, 'shirt', () => shirtFront(m, suit.geo)), mat('cloth', U, { color: 0xffffff, vc: true, side: T.DoubleSide }));
     await breathe(true);
     // ---------- חלקים שצמודים לעצם אחת ----------
-    const hooks = [];
+    const hooks = [], HEADK = opts.head || 1, HK3 = new T.Vector3(HEADK, HEADK, HEADK); // head: ראש גדול יחסית לגוף (ילדים)
     const hook = (bone, geo, kind, o, shadow) => {
       const mt = mat(kind, U, Object.assign({ vc: true, side: T.DoubleSide }, o)), me = new T.Mesh(geo, mt);
       geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0.9, 0), 1.75);
@@ -1026,6 +1069,8 @@
         turnL(LR, S2, b * 0.5 * k, 0, -lean * 0.12 * k);
         turnL(LR, S3, b * 0.3 * k, 0, 0);
       }
+      // גוף נוטה קדימה מעל שולחן עבודה
+      if (st.lean) { turnL(LR, S1, st.lean * 0.45, 0, 0); turnL(LR, S2, st.lean * 0.35, 0, 0); turnL(LR, S3, st.lean * 0.2, 0, 0); }
       if (st.talk) { turnL(LR, S3, 0.02 * Math.sin(tt * 2.1), 0.05 * Math.sin(tt * 0.9), 0); }
 
       // ---------- מבט ----------
@@ -1130,6 +1175,21 @@
           qmix(D, L.c * 4, WQ, 0, w.ride);
           fk(0, (i) => inHand[i] === s + 1);
         }
+      } else if (st.hands) {
+        // ידיים אל נקודות נתונות: [x, y, z, כמה האצבעות סגורות, כיוון האצבעות x, y, z] במטרים, יחסית לדמות
+        for (let s = 0; s < 2; s++) {
+          const H = st.hands[s];
+          if (!H) continue;
+          const L = ARM[s], sg = s ? -1 : 1, h = L.c * 3, curl = H[3] === undefined ? 0.9 : H[3];
+          for (let i = 0; i < N; i++) if (inHand[i] === s + 1) qmix(LR, i * 4, GRIP.rot, i * 4, curl);
+          if (H.length > 4) basisQ(BQ, 0, H[4], H[5], H[6], -sg, 0.1, 0.12); else basisQ(BQ, 0, -sg * 0.18, -0.35, 0.92, -sg, 0.1, 0);
+          qmul(WQ, 0, BQ, 0, L.qh, 0);
+          for (let c = 0; c < 3; c++) VB[c] = -(RP[L.mid * 3 + c] - RP[h + c]) * 0.62;
+          vrot(VA, 0, WQ, 0, VB, 0);
+          limb(L, H[0] / SCALE + VA[0], (H[1] - root.position.y + 0.03) / SCALE + VA[1], H[2] / SCALE + VA[2], sg * 0.75, -0.7, -0.4);
+          D.set(WQ, L.c * 4);
+          fk(0, (i) => inHand[i] === s + 1);
+        }
       } else if (w.phone > 0.02) {
         // טלפון לאוזן: מרפק למטה ולצד, המכשיר מקביל ללחי
         const L = ARM[1], h = L.c * 3;
@@ -1144,10 +1204,10 @@
 
       // ---------- מטריצות העצמות ----------
       for (let i = 0; i < m.order.length; i++) {
-        const o = m.order[i] === undefined ? 0 : m.order[i], q = o * 4, C = m.C[i], k = i * 16, x = D[q], y = D[q + 1], z = D[q + 2], u = D[q + 3];
+        const o = m.order[i] === undefined ? 0 : m.order[i], hk = o === IX.head ? HEADK : 1, q = o * 4, C = m.C[i], k = i * 16, x = D[q], y = D[q + 1], z = D[q + 2], u = D[q + 3];
         const a = 1 - 2 * (y * y + z * z), b = 2 * (x * y - z * u), c = 2 * (x * z + y * u), d = 2 * (x * y + z * u), e = 1 - 2 * (x * x + z * z), f = 2 * (y * z - x * u), g1 = 2 * (x * z - y * u), h = 2 * (y * z + x * u), j = 1 - 2 * (x * x + y * y);
         for (let n = 0; n < 16; n += 4) {
-          const X = C[n], Y = C[n + 1], Z = C[n + 2];
+          const X = C[n] * hk, Y = C[n + 1] * hk, Z = C[n + 2] * hk;
           BM[k + n] = a * X + b * Y + c * Z;
           BM[k + n + 1] = d * X + e * Y + f * Z;
           BM[k + n + 2] = g1 * X + h * Y + j * Z;
@@ -1160,6 +1220,7 @@
         Q1.set(D[i * 4], D[i * 4 + 1], D[i * 4 + 2], D[i * 4 + 3]);
         me.matrix.makeRotationFromQuaternion(Q1);
         VB[0] = -RP[i * 3]; VB[1] = -RP[i * 3 + 1]; VB[2] = -RP[i * 3 + 2];
+        if (HEADK !== 1 && i === IX.head) { me.matrix.scale(HK3); VB[0] *= HEADK; VB[1] *= HEADK; VB[2] *= HEADK; }
         vrot(VA, 0, D, i * 4, VB, 0, PO, i * 3);
         me.matrix.elements[12] = VA[0]; me.matrix.elements[13] = VA[1]; me.matrix.elements[14] = VA[2];
         // בישיבה וברכיבה הציציות עולות אל צד הירך
@@ -1194,9 +1255,42 @@
     }
     update(0, {});
     first = true;
-    let fp = null;
+    let fp = null, done = false, asked = false;
+    // החלפת צבעים בדמות קיימת: אותו דגם עובר מאדם לאדם
+    function tint(o) {
+      const fit = (c, k) => { soft(c, k); return c.setRGB(Math.max(c.r, 0.095), Math.max(c.g, 0.098), Math.max(c.b, 0.11)); };
+      const tc = o.top !== undefined ? fit(new T.Color(o.top), m.woman ? 0.12 : 0.08) : null, bc = o.bottom !== undefined ? fit(new T.Color(o.bottom), 0.08) : null;
+      const sk2 = skinOf(o.skin), hc = new T.Color(o.hair);
+      for (const me of meshes) {
+        const mt = me.material, r = me.userData.role, un = mt.userData.uni;
+        if (r === 'skin') { mt.color.copy(sk2); if (tc && topPart) un.uDecA.value.copy(tc); if (bc && botPart) un.uDecB.value.copy(bc).multiplyScalar(0.93); }
+        else if (r === 'hair') mt.color.copy(hc);
+        else if (r === 'brow') mt.color.copy(hc).lerp(_brow, 0.25);
+        else if (r === 'top' && tc) { mt.color.copy(tc); if (m.woman && bc) un.uDecA.value.copy(bc); }
+        else if (r === 'bottom' && bc) mt.color.copy(bc);
+      }
+      if (tc) for (const mt of roles.top) mt.color.copy(tc);
+      if (bc) for (const mt of roles.bottom) {
+        const j = o.jeans ? roles.jeans : null, w = j || white1;
+        if (mt.map !== w) mt.map = w;
+        // ג׳ינס: המרקם כבר כחול, הצבע רק מבהיר או מכהה אותו
+        if (j) mt.color.setScalar(0.62 + bc.b * 0.7);
+        else mt.color.copy(bc);
+      }
+    }
     return {
-      group, update,
+      group, update, tint,
+      teleport() { first = true; },
+      // כל החלקים כבר צוירו פעם אחת באמת (js/engine.js בונה ברקע, חלק אחרי חלק)
+ready() {
+        if (done) return true;
+        const all = meshes.concat(hooks.map((h) => h[1]));
+        // עד שהכול מוכן מציירים גם חלקים שמחוץ למסך (נעליים), אחרת הבדיקה לא תסתיים כשעומדים קרוב
+        if (!asked) { asked = true; for (const o of all) { o._cull = o.frustumCulled; o.frustumCulled = false; } }
+        if (!all.every((o) => o._drawn && !o._wait)) return false;
+        for (const o of all) o.frustumCulled = o._cull;
+        return (done = true);
+      },
       // איפה אנחנו במחזור ההליכה (0..1) — לתזמון קול הצעדים
       gait: () => ph,
       get speed() { return v; },

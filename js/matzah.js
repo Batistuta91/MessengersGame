@@ -355,7 +355,7 @@
       // js/game.js מצייר את החדר במקום את העיר כל עוד המאפייה פתוחה
       view() {
         if (!st || !G.makeBakery) return null;
-        if (!room) room = G.makeBakery({ isTouch, LIMIT, zone: zoneOf });
+        if (!room) room = G.makeBakery({ isTouch, LIMIT, zone: zoneOf, ver: api.ver });
         if (fresh) {
           fresh = false;
           room.reset();
@@ -364,7 +364,7 @@
         const now = performance.now(), dt = last3 ? Math.min(0.05, (now - last3) / 1000) : 0.016;
         last3 = now;
         room.update(st, dt);
-        if (warm < 15) warm = G.renderer && G.renderer.pending ? 0 : warm + 1;
+        if (warm < 15) warm = (G.renderer && G.renderer.pending) || room.waiting ? 0 : warm + 1;
         return room;
       },
       get room() {

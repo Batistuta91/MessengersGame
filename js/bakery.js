@@ -245,7 +245,7 @@
     const mine = [-1, 1].map((s) => ({ s, h: hand(s, M.skin), a: limb(M.shirt), w: limb(M.skin), c: limb(M.shirt), p: V3(s * 0.2, 1, 0.3), to: V3(0, 0, 0), dir: V3(0, 0, -1), fold: 0, f: 0 }));
     const elbow = V3(0, 0, 0), wr = V3(0, 0, 0), wr2 = V3(0, 0, 0), fw = V3(0, 0, 0);
 
-    const NOD = [];
+    let waiting = 0; // אופים שעוד לא הוחלפו בדמות המציאותית
     function baker(x, z, ry, q) {
       const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
       const sk = q.dark ? M.skin2 : M.skin, hr = M.hair[q.hair];
@@ -261,13 +261,34 @@
       const cap = add(new T.Mesh(new T.SphereGeometry(0.115, 18, 10, 0, 6.2832, 0, 1.75), hr), 0, 0.02, -0.014, true, hd); cap.scale.set(0.94, 1.08, 1); cap.rotation.x = -0.42;
       if (q.beard) { const b = add(new T.Mesh(new T.SphereGeometry(0.098, 18, 14), hr), 0, -0.075, 0.03, true, hd); b.scale.set(0.98, q.beard, 0.82); const mo = ball(0.034, hr, 0, -0.043, 0.093, false, hd); mo.scale.set(1.35, 0.42, 0.6); const lip = box(0.03, 0.007, 0.01, mat(0xb05a48), 0, -0.063, 0.108, false, hd); lip.visible = true; }
       if (q.hat) { cyl(0.112, 0.118, 0.11, M.apron, 0, 0.125, -0.01, true, hd, 20); } else { const k = add(new T.Mesh(new T.SphereGeometry(0.1, 18, 8, 0, 6.2832, 0, 1.0), q.kip ? mat(q.kip) : M.black), 0, 0.045, -0.02, false, hd); k.rotation.x = -0.2; }
+      const simple = [];
       const arms = [-1, 1].map((s) => ({ s, u: limb(M.shirt), e: ball(0.0505, M.shirt, 0, 0, 0, true), f: limb(M.shirt), h: hand(-s, sk) }));
-      const S = V3(0, 0, 0), E1 = V3(0, 0, 0), o1 = V3(0, 0, 0);
+      for (const a of arms) simple.push(a.u, a.e, a.f, a.h.g);
+      // דמות מציאותית (js/realchar.js) מחליפה את הפשוטה ברגע שכולה מוכנה
+      const holder = new T.Group(); holder.position.set(x, 0, z); holder.rotation.y = ry; scene.add(holder);
+      let rc = null, swapped = false;
+      if (q.real && G.loadNPCChar) queue.push((next) => G.loadNPCChar(o.ver || '1', q.real[0], Object.assign({ free: true, apron: q.apron }, q.real[1]), (c) => {
+        rc = c; holder.add(c.group);
+        c.group.traverse((m) => { if (m.isMesh) { m.receiveShadow = false; m.frustumCulled = false; } });
+        holder.position.y = -5; // מתחת לרצפה עד שכל החלקים מוכנים בכרטיס המסך
+        c.tint({ top: 0xf1f0ea, bottom: 0x23252b, skin: q.real[1].skin, hair: q.real[1].hair });
+        next();
+      }, () => { waiting--; next(); }));
+      if (q.real && G.loadNPCChar) waiting++;
+      const S = V3(0, 0, 0), E1 = V3(0, 0, 0), o1 = V3(0, 0, 0), hd2 = [[0, 0, 0, 0], [0, 0, 0, 0]], st = { moving: false, hands: hd2, lean: 0, look: { x: 0, y: 0, z: 0 } };
       const c = Math.cos(ry), sn = Math.sin(ry);
       return {
         g, up, hd, x, z,
         // הידיים מגיעות לנקודות בעולם: כתף → מרפק → כף יד
-        pose(L, Rr, lean, look, fold) {
+        pose(L, Rr, lean, look, fold, dt, seeX, seeY, seeZ) {
+          if (rc) {
+            const set = (h, t) => { const dx = t.x - x, dz = t.z - z; h[0] = dx * c - dz * sn; h[1] = t.y; h[2] = dx * sn + dz * c; h[3] = Math.min(1, (fold === undefined ? 0.35 : fold) * 0.9); };
+            set(hd2[0], L); set(hd2[1], Rr);
+            st.lean = lean * 1.75; st.look.x = seeX; st.look.y = seeY; st.look.z = seeZ;
+            rc.update(dt, st);
+            if (!swapped && rc.ready()) { swapped = true; waiting--; holder.position.y = 0; g.visible = false; for (const m of simple) m.visible = false; }
+            if (swapped) return;
+          }
           up.rotation.x = lean; hd.rotation.set(look[0] - lean * 0.6, look[1], look[2] || 0);
           arms.forEach((a, i) => {
             const t = i ? Rr : L, lx = -a.s * 0.205 * (q.w || 1), ly = 0.9 + 0.5 * Math.cos(lean), lz = 0.5 * Math.sin(lean);
@@ -281,12 +302,14 @@
         },
       };
     }
-    const B1 = baker(1.55, -0.93, 0, { hair: 0, beard: 1.15, hat: 1, apron: 0x3d6080 });
-    const B2 = baker(0.1, -0.95, 0.08, { hair: 3, beard: 1.45, glass: 1, dark: 1, w: 1.1, apron: 0xe4dcc8 });
-    const B3 = baker(-2.12, -1.42, -0.95, { hair: 2, beard: 0.95, kip: 0x27407a, w: 0.97, apron: 0x7d4d30 });
-    const B4 = isTouch ? null : baker(2.98, -0.92, -0.25, { hair: 1, kip: 0x3a3a40, dark: 1, w: 0.92, apron: 0x66785a });
+    const queue = [], run = () => { const f = queue.shift(); if (f) f(run); };
+    const B1 = baker(1.55, -0.76, 0, { hair: 0, beard: 1.15, hat: 1, apron: 0x3d6080, real: ['dati', { height: 1.76, kippah: 0x17181c, hair: 0x2a1c12, beard: 0x2a1c12, skin: 0xd6a27c }] });
+    const B2 = baker(0.1, -0.77, 0.08, { hair: 3, beard: 1.45, glass: 1, dark: 1, w: 1.1, apron: 0xe4dcc8, real: ['nachman', { height: 1.74, kippah: 0x101114, kippahPlain: true, hair: 0xb9b2a8, beard: 0xc9c4ba, glasses: true, skin: 0xe0b89a }] });
+    const B3 = baker(-2.12, -1.42, -0.95, { hair: 2, beard: 0.95, kip: 0x27407a, w: 0.97, apron: 0x7d4d30, real: ['secular2', { height: 1.78, kippah: 0x23315c, hair: 0x6a4224, skin: 0xe6bf9c }] });
+    const B4 = isTouch ? null : baker(2.98, -0.76, -0.25, { hair: 1, kip: 0x3a3a40, dark: 1, w: 0.92, apron: 0x66785a, real: ['striped', { height: 1.72, kippah: 0x17181c, hair: 0x17120f, skin: 0xb87f56 }] });
+    run();
     // מה שהאופים עצמם מכינים
-    const d1 = newDisc(), d2 = newDisc(); shape(d1.geometry, 0.27, 0.008, 0, 0.1, 3); shape(d2.geometry, 0.3, 0.006, 0, 0, 5); d2.material = matzaM[2]; d1.position.set(1.55, TY + 0.003, -0.3); d2.position.set(0.12, TY + 0.003, -0.32); scene.add(d1, d2);
+    const d1 = newDisc(), d2 = newDisc(); shape(d1.geometry, 0.27, 0.008, 0, 0.1, 3); shape(d2.geometry, 0.3, 0.006, 0, 0, 5); d2.material = matzaM[2]; d1.position.set(1.55, TY + 0.003, -0.31); d2.position.set(0.12, TY + 0.003, -0.32); scene.add(d1, d2);
     const pin1 = cyl(0.017, 0.017, 0.62, M.pin, 1.55, TY + 0.035, -0.3, true); pin1.rotation.order = 'YXZ';
     const red2 = new T.Group(); scene.add(red2); const red2W = wheel(red2); cyl(0.012, 0.014, 0.16, M.woodDark, 0, 0.12, -0.05, true, red2, 10).rotation.x = -0.4;
     const pole = cyl(0.014, 0.014, 2.1, M.pin, 0, 0, 0, true, scene, 10), drape = newDisc(); drape.material = matzaM[3]; scene.add(drape);
@@ -420,19 +443,19 @@
       }
 
       // ---- האופים ----
-      const a1 = t * 5.2, s1 = Math.sin(a1), y1 = Math.sin(t * 1.3) * 0.5; pin1.position.set(1.55, TY + 0.03, -0.3 + s1 * 0.08); pin1.rotation.set(0, y1, Math.PI / 2); d1.rotation.y = t * 0.5;
-      const hx = (s) => [1.55 + s * 0.24 * Math.cos(y1), TY + 0.058, -0.3 + s1 * 0.08 - s * 0.24 * Math.sin(y1) - 0.02];
-      B1.pose(tv1.set(...hx(1)), tv2.set(...hx(-1)), 0.24 + s1 * 0.05, [0.42, Math.sin(t * 0.7) * 0.12], 0.8);
-      const a2 = Math.sin(t * 2.6), z2 = -0.32 + Math.round(Math.sin(t * 0.42) * 1.4) * 0.09; red2.position.set(0.12 + a2 * 0.24, TY + 0.052, red2.position.z + (z2 - red2.position.z) * Math.min(1, dt * 5)); red2W.rotation.z = -a2 * 6;
-      B2.pose(tv1.set(0.36, TY + 0.04, -0.42), tv2.set(red2.position.x, TY + 0.2, red2.position.z - 0.13), 0.2, [0.45, a2 * 0.1], 0.6);
+      const a1 = t * 5.2, s1 = Math.sin(a1), y1 = Math.sin(t * 1.3) * 0.5; pin1.position.set(1.55, TY + 0.03, -0.35 + s1 * 0.07); pin1.rotation.set(0, y1, Math.PI / 2); d1.rotation.y = t * 0.5;
+      const hx = (s) => [1.55 + s * 0.24 * Math.cos(y1), TY + 0.058, -0.35 + s1 * 0.07 - s * 0.24 * Math.sin(y1) - 0.02];
+      B1.pose(tv1.set(...hx(1)), tv2.set(...hx(-1)), 0.24 + s1 * 0.05, [0.42, Math.sin(t * 0.7) * 0.12], 0.95, dt, 1.55, 0.9, -0.2);
+      const a2 = Math.sin(t * 2.6), z2 = -0.35 + Math.round(Math.sin(t * 0.42) * 1.4) * 0.09; red2.position.set(0.12 + a2 * 0.24, TY + 0.052, red2.position.z + (z2 - red2.position.z) * Math.min(1, dt * 5)); red2W.rotation.z = -a2 * 6;
+      B2.pose(tv1.set(0.34, TY + 0.02, -0.44), tv2.set(red2.position.x, TY + 0.2, red2.position.z - 0.13), 0.2, [0.45, a2 * 0.1], 0.85, dt, 0.12 + a2 * 0.15, 0.9, -0.25);
       // איש התנור: מוט ארוך עם מצה תלויה, נכנס לתנור ויוצא
       // כשהשליח ליד התנור הוא מחכה בצד
       away += ((view === 'oven' ? 0 : 1) - away) * Math.min(1, dt * 9);
       const c3 = (t * 0.16) % 1, in3 = ss(0.08, 0.3, c3) * (1 - ss(0.62, 0.82, c3)) * away, hxz = [G.lerp(-2.42, -2.6, in3), 1.26, G.lerp(-1.02, -0.86, in3)], tip = [G.lerp(-1.9 - away, -3.05, in3), G.lerp(1.62 + (1 - away) * 0.5, 1.3, in3), G.lerp(0.02 - (1 - away) * 0.3, -0.72, in3)];
       tv1.set(...hxz); tv2.set(...tip); fw.copy(tv2).sub(tv1).normalize(); elbow.copy(tv1).addScaledVector(fw, 0.95); wr2.copy(tv1).addScaledVector(fw, -0.4); link(pole, wr2, elbow, 1); pole.scale.y = elbow.distanceTo(wr2) / 2.1;
       drape.position.copy(elbow).addScaledVector(fw, -0.2); drape.rotation.set(0, Math.atan2(fw.x, fw.z), 0); drape.visible = c3 < 0.5 && in3 < 0.97 && away > 0.6;
-      wr.copy(tv1).addScaledVector(fw, -0.2); B3.pose(wr3.copy(tv1).addScaledVector(fw, 0.12), wr4.copy(wr), 0.08 + in3 * 0.12, [0.05, -0.1 + in3 * 0.3], 1.05);
-      if (B4) { const s4 = Math.sin(t * 4.4); db4.scale.set(1 + s4 * 0.08, 0.62 - s4 * 0.09, 1 - s4 * 0.04); B4.pose(tv1.set(2.93, TY + 0.13 - s4 * 0.02, -0.4), tv2.set(2.79, TY + 0.13 + s4 * 0.02, -0.4), 0.27 + s4 * 0.04, [0.38, Math.sin(t * 0.5) * 0.3], 0.55); }
+      wr.copy(tv1).addScaledVector(fw, -0.2); B3.pose(wr3.copy(tv1).addScaledVector(fw, 0.12), wr4.copy(wr), 0.08 + in3 * 0.12, [0.05, -0.1 + in3 * 0.3], 1.05, dt, -3.1, 1.2, -1.0);
+      if (B4) { const s4 = Math.sin(t * 4.4); db4.scale.set(1 + s4 * 0.08, 0.62 - s4 * 0.09, 1 - s4 * 0.04); B4.pose(tv1.set(2.93, TY + 0.13 - s4 * 0.02, -0.4), tv2.set(2.79, TY + 0.13 + s4 * 0.02, -0.4), 0.27 + s4 * 0.04, [0.38, Math.sin(t * 0.5) * 0.3], 0.5, dt, 2.86 - Math.max(0, Math.sin(t * 0.5)) * 1.2, 1.0 + Math.max(0, Math.sin(t * 0.5)) * 0.5, -0.3); }
 
       // ---- אש, אור, חלקיקים, שעון ----
       const fl = 0.82 + 0.1 * Math.sin(t * 11) + 0.08 * Math.sin(t * 17.3 + 1);
@@ -453,6 +476,6 @@
     }
     let away = 1, seed = 7, discDirty = -1, fly0heat = 0;
     const tv1 = V3(0, 0, 0), tv2 = V3(0, 0, 0), wr3 = V3(0, 0, 0), wr4 = V3(0, 0, 0);
-    return { scene, camera: cam, reset, update, cams: CAMS };
+    return { scene, camera: cam, reset, update, cams: CAMS, get waiting() { return waiting; } };
   };
 })();
