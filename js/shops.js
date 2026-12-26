@@ -820,7 +820,8 @@
 
   // ================= תכנון: מיקומים לכל העיר (אקראיות נפרדת) =================
   X.plan = function (C) {
-    const { W, roads, isFree, nearestRoad, tileAt, tiles } = C, rs = G.rng(80177), keep = [];
+    const { W, roads, isFree, nearestRoad, tileAt, tiles } = C, keep = [];
+    let rs = G.rng(80177);
     for (const set of [W.spots || {}, W.places || {}])
       for (const k in set) for (const p of Array.isArray(set[k]) ? set[k] : [set[k]]) if (p && p.x !== undefined) keep.push(p);
     const okK = (x, z, d) => !keep.some((p) => Math.hypot(p.x - x, p.z - z) < (d || 7.5));
@@ -828,9 +829,10 @@
     const it = (k, x, z, a, v, o) => add(x, z, Object.assign({ k, x, z, a, v: v || 0 }, o));
 
     // ---------- דוכנים לפני החנויות: צמוד לקיר, המדרכה עצמה נשארת פנויה ----------
-    for (const t of [...tiles.values()]) for (const s of t.shops) {
+    const dress = (s) => {
       const e = s.e, f = frameAt(e.mx, e.mz, e.nx, e.nz), a = Math.atan2(e.nx, e.nz), k = s.k = C.SHOPS.indexOf(s.kind), H = s.fl / 2;
-      s.v = (rs() * 3) | 0;
+      const v0 = (rs() * 3) | 0;
+      if (!s.row) s.v = v0;
       s.aw = k === 3 ? rs() < 0.25 : rs() < 0.72;
       // פריט במרחק o מהקיר: רדיוס r פנוי, ולפחות 2 מטר בינו לבין שפת הכביש
       const place = (kind, u, o, r, v, opt) => {
@@ -872,7 +874,8 @@
           W.addCircle(x, z, 0.12);
         }
       }
-    }
+    };
+    for (const t of [...tiles.values()]) for (const s of t.shops) dress(s);
 
     // ---------- לאורך הכבישים: תחנות, ארונות חשמל, מכסים וסבכות ----------
     const stops = [];
@@ -944,11 +947,14 @@
         done = true;
       } }
     }
+    // שורות החנויות ברחוב הראשי: אחרונות, במחולל אקראי משלהן
+    rs = G.rng(80178);
+    for (const { t, s } of C.extra || []) { t.shops.push(s); dress(s); }
   };
 
   // רחבה מרוצפת מקיר החנות ועד המדרכה: ארבע פינות [x, z]
   X.apron = function (s, q) {
-    const e = s.e, f = frameAt(e.mx, e.mz, e.nx, e.nz), H = s.fl / 2 + 0.6, d = Math.min(7, q.d - q.seg.w / 2 - 2.2);
+    const e = s.e, f = frameAt(e.mx, e.mz, e.nx, e.nz), H = s.fl / 2 + 0.6, d = Math.min(s.row ? 16 : 7, q.d - q.seg.w / 2 - 2.2);
     if (d < 0.3) return null;
     return [[-H, d], [H, d], [H, 0], [-H, 0]].map((p) => { const v = V(f, p[0], 0, p[1]); return [v[0], v[2]]; });
   };
