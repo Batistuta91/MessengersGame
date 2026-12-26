@@ -222,10 +222,9 @@
         }
     }
 
-    // צומת אמיתי: שלושה כיוונים ומעלה. occ — הרכבים שקיבלו זכות מעבר ועוד לא פינו אותו
+    // צומת אמיתי: שלושה כיוונים ומעלה
     for (const n of N) {
       n.deg = new Set((n.inc || []).map((e) => e.from).concat(n.out.map((e) => e.to))).size;
-      n.occ = [];
     }
 
     // ---------- מודלים (מופעים) ----------
@@ -349,8 +348,12 @@
       c.ax = w ? w[0][2] : c.len * 0.3;
       c.wb = w ? c.ax - w[w.length - 1][2] : c.len * 0.6;
       c.hw = c.info ? c.info.W / 2 : c.bus ? 1.25 : 0.9;
+      c.cls = c.bike ? 3 : c.bus ? 2 : c.len > 5.5 ? 1 : 0;
       c.turnD = c.bus ? 10 : c.len > 5.5 ? 7.5 : c.bike ? 4.2 : 5.5;
       c.roll = c.steer = c.off = c.brk = c.side = 0;
+      c.m = null; // המסלול בצומת הבא (או בצומת שבו הרכב נמצא)
+      c.pos = c.back = c.idle = c.got = 0;
+      c.no = '';
       c.holds = [];
     });
 
@@ -364,8 +367,6 @@
       // ברחוב שחונים בו: הנתיב צמוד יותר לאמצע, כך שעוברים ליד הרכבים החונים ולא דרכם
       if (!e.ring && e.speed < 10 && W.parkOff) e.L = Math.min(e.L, W.parkOff(e.w) - 2.05);
       e.h = Math.atan2(e.dx, e.dz);
-      // קטע קצר בתוך צומת (בין שני מסלולים של שדרה): לא עוצרים בו, מפנים את הצומת
-      e.inner = !e.ring && e.len < 18 && e.from.deg > 2 && e.to.deg > 2;
     }
     // רוכבים: צמוד לשפת הכביש; ברחוב עם חניה — לצד הרכבים החונים, רחוק מדלת נפתחת
     for (const e of edges) e.edge = e.ring ? 0 : -Math.max(0, (e.speed < 10 && W.parkOff ? W.parkOff(e.w) - 1.55 : e.w / 2 - 0.55) - e.L);
@@ -483,33 +484,6 @@
         }
       };
       const probe = { turnD: 5.5 };
-      // קו עצירה: רחוק מספיק כדי שמי שחוצה או פונה בצומת יעבור לפני הממתינים, גם כשהרחובות נפגשים באלכסון
-      for (const n of N) {
-        if (n.deg < 3) continue;
-        for (const e of n.inc || []) {
-          let need = 0;
-          const ex = n.x - e.dz * e.L, ez = n.z + e.dx * e.L, chk = (x, z, dx, dz) => {
-            const rx = x - ex, rz = z - ez, back = -(rx * e.dx + rz * e.dz), lat = Math.abs(rx * e.dz - rz * e.dx);
-            const dot = dx * e.dx + dz * e.dz;
-            // רכב ממול בנתיב שלו לא מפריע; מי שחוצה באלכסון צריך גם מקום לחרטום
-            if (back > need && back < 13 && lat < (dot < -0.93 ? 1.6 : 2.9) && dot < 0.8) need = back;
-          };
-          if (!e.ring && !e.inner) for (const a of n.inc) if (a !== e) for (const o of n.out) {
-            if (o.to === a.from || o.to === e.from) continue;
-            const d = turnLen(probe, a, o);
-            for (let u = 0; u <= 1; u += 0.1) { const p = bez(a, o, d, u); chk(p.x, p.z, p.dx, p.dz); }
-            // ההמשך, גם דרך קטעים קצרצרים של עיקול
-            let q = o, left = 16;
-            for (let g = 0; g < 4 && left > 0 && q; g++) {
-              for (let t = 0; t < Math.min(q.len, left); t += 1.5) chk(q.from.x + q.dx * t - q.dz * q.L, q.from.z + q.dz * t + q.dx * q.L, q.dx, q.dz);
-              left -= q.len;
-              const f = q;
-              q = q.to.out.filter((z) => z.to !== f.from).sort((A, B) => Math.abs(G.wrapAngle(A.h - f.h)) - Math.abs(G.wrapAngle(B.h - f.h)))[0];
-            }
-          }
-          e.stopD = need ? Math.min(need + 2.4, e.len < 16 ? 11 : Math.max(6, e.len - 8)) : 0;
-        }
-      }
       for (const e of edges) {
         for (let t = 0; t <= e.len; t += 1.5) test(e.from.x + e.dx * t - e.dz * e.L, e.from.z + e.dz * t + e.dx * e.L, e.dx, e.dz);
         for (const n of e.to.out) {
@@ -527,6 +501,12 @@
         return false;
       });
     }
+    // הרווח בין שני רכבים (שלילי = חופפים)
+    function gapOf(a, b) {
+      const dx = b.x - a.x, dz = b.z - a.z, la = a.len / 2, lb = b.len / 2, c = Math.abs(a.dx * b.dx + a.dz * b.dz), s = Math.abs(a.dx * b.dz - a.dz * b.dx);
+      return Math.max(Math.abs(dx * a.dx + dz * a.dz) - la - lb * c - b.hw * s, Math.abs(dx * a.dz - dz * a.dx) - a.hw - lb * s - b.hw * c,
+        Math.abs(dx * b.dx + dz * b.dz) - lb - la * c - a.hw * s, Math.abs(dx * b.dz - dz * b.dx) - b.hw - la * s - a.hw * c);
+    }
     // האם רכב שיתקדם עוד מעט ייכנס לתוך רכב אחר? (שני מלבנים מסובבים)
     function hits(a, b, adv, m) {
       const dx = b.x - a.x - a.dx * adv, dz = b.z - a.z - a.dz * adv, la = a.len / 2 + m, wa = a.hw + m, lb = b.len / 2, wb = b.hw;
@@ -534,9 +514,181 @@
       return Math.abs(dx * a.dx + dz * a.dz) < la + lb * c + wb * s && Math.abs(dx * a.dz - dz * a.dx) < wa + lb * s + wb * c
         && Math.abs(dx * b.dx + dz * b.dz) < lb + la * c + wa * s && Math.abs(dx * b.dz - dz * b.dx) < wb + la * s + wa * c;
     }
+    const bend = (a, b) => G.wrapAngle(b.h - a.h);
+    // cls: 0 מכונית, 1 משאית, 2 אוטובוס, 3 רוכב — כל אחד סורק שטח אחר בפנייה
+    const probeC = { turnD: 5.5, e: null, pe: null, nx: null };
+    const BODY = [0, 1, 2, 3].map((k) => { const q = cars.filter((c) => c.cls === k), mx = (f) => Math.max(...q.map((c) => c[f])); return q.length ? { len: mx('len'), hw: mx('hw'), ax: mx('ax'), wb: mx('wb'), turnD: q[0].turnD } : null; });
+    // תנוחות הרכב לאורך מסלול בצומת (הסרן הקדמי על הקו, האחורי נגרר). s = מקום הסרן הקדמי, 0 בנקודת הכניסה;
+    // מתחיל כ־12 מטר לפניה ונגמר כשכל הרכב כבר ביציאה
+    function poses(E, s, from, end, B) {
+      const P = [];
+      let rx = 0, rz = 0;
+      probeC.turnD = B.turnD;
+      for (let i = 0; i < E.length; i++) {
+        const e = E[i];
+        probeC.e = e; probeC.pe = E[i - 1] || null; probeC.nx = E[i + 1] || null;
+        for (let t = Math.max(0, from - s); t < e.len && s + t < end; t += 0.9) {
+          const p = pathAt(probeC, t), x = p.x, z = p.z;
+          if (!P.length) { rx = x - p.dx * B.wb; rz = z - p.dz * B.wb; }
+          let dx = x - rx, dz = z - rz;
+          const l = Math.hypot(dx, dz) || 1;
+          dx /= l; dz /= l; rx = x - dx * B.wb; rz = z - dz * B.wb;
+          P.push({ x: x - dx * B.ax, z: z - dz * B.ax, dx, dz, s: s + t, len: B.len, hw: B.hw });
+        }
+        s += e.len;
+      }
+      return P;
+    }
+    // ---------- רשת הנסיעה: מקטעים וצמתים ----------
+    // במפה צומת אחד בנוי לעתים מכמה נקודות סמוכות (שדרה מפוצלת, כיכר). כולן יחד הן צומת אחד (K): נכנסים אליו רק כשכל המסלול
+    // עד היציאה פנוי, ויש ביציאה מקום לרכב. בין הצמתים — מקטע (link): שרשרת קטעים בלי הסתעפות, שבה פשוט נוסעים זה אחרי זה.
+    const onward = (e) => { if (e.to.deg !== 2 || e.to.K) return null; const o = e.to.out.filter((q) => q.to !== e.from); return o.length === 1 ? o[0] : null; };
+    const pred = (e) => { if (e.from.deg !== 2) return null; const o = (e.from.inc || []).filter((q) => q.from !== e.to); return o.length === 1 ? o[0] : null; };
+    const links = [];
+    {
+      const up = new Map(), root = (n) => { while (up.has(n)) n = up.get(n); return n; }, join = (a, b) => { a = root(a); b = root(b); if (a !== b) up.set(a, b); };
+      const NEAR = 26, member = new Set(N.filter((n) => n.deg > 2));
+      // עיקול שבו שני רכבים שנפגשים זה מול זה היו נוגעים זה בזה — גם הוא נקודה שנכנסים אליה לפי תור
+      for (const n of N) {
+        if (n.deg !== 2 || n.out.length !== 2 || !n.inc || n.inc.length !== 2) continue;
+        const e = n.inc[0], o = onward(e);
+        if (!o || Math.abs(bend(e, o)) < 0.2) continue;
+        const e2 = n.inc[1], o2 = onward(e2);
+        if (!o2) continue;
+        const B = BODY[e.speed > 9 ? 2 : e.w > 7.5 ? 1 : 0] || BODY[0], go = (a, b) => { const p = pred(a), q = onward(b), E = [a, b]; let s0 = -a.len; if (p && a.len < 14) { E.unshift(p); s0 -= p.len; } if (q && b.len < 14) E.push(q); return poses(E, s0, -13, 13, B); };
+        const A = go(e, o), C = go(e2, o2);
+        if (A.some((p) => C.some((q) => hits(p, q, 0, 0.06)))) member.add(n);
+      }
+      for (const e of edges) if (e.ring) { member.add(e.from); member.add(e.to); join(e.from, e.to); e.core = true; }
+      for (const e0 of edges) {
+        if (e0.ring || !member.has(e0.from)) continue;
+        const L = [e0];
+        let len = e0.len, e = e0;
+        while (len < NEAR && !member.has(e.to) && L.length < 12) { const n = onward(e); if (!n || n.ring) break; L.push((e = n)); len += n.len; }
+        if (len < NEAR && member.has(e.to) && e.to !== e0.from) for (const q of L) { q.core = true; member.add(q.from); member.add(q.to); join(q.from, q.to); }
+      }
+      const K = new Map();
+      for (const n of member) { const r = root(n); if (!K.has(r)) K.set(r, { nodes: [], holds: [], out: [], sig: null, line: [] }); (n.K = K.get(r)).nodes.push(n); }
+      for (const k of K.values()) for (const n of k.nodes) if (n.signal && !k.sig) k.sig = n.signal;
+      const chain = (e0) => {
+        const l = { edges: [], len: 0, from: e0.from.K || null, end: null, stop: 0, trap: false, cars: [] };
+        for (let e = e0; e && !e.link; e = e.to.K ? null : onward(e)) { e.link = l; e.ls = l.len; e.li = l.edges.length; l.edges.push(e); l.len += e.len; }
+        l.last = l.edges[l.edges.length - 1];
+        l.end = l.last.to.K || null;
+        if (l.from) l.from.out.push(l);
+        links.push(l);
+      };
+      for (const e of edges) if (!e.core && !e.link && (e.from.K || e.from.deg !== 2)) chain(e);
+      for (const e of edges) if (!e.core && !e.link) chain(e);
+      // מבוי סתום: לא נכנסים אליו (אין בו איפה להסתובב). כביש שיוצא מהמפה — כן
+      const back = (a, b) => a.last.to === b.edges[0].from && b.edges[0].to === a.last.from;
+      for (const l of links) if (!l.end) l.trap = !(W.out && W.out(l.last.to.x, l.last.to.z) > -25);
+      // שני כבישים שחוצים זה את זה במפה בלי צומת (גשר, מחלף): במשחק הכול בגובה הקרקע, אז בקטן מביניהם לא נוסעים
+      {
+        const cell = new Map(), ck = (x, z) => (Math.floor(x / 4) + 8192) * 16384 + Math.floor(z / 4) + 8192, rank = (l) => l.last.w * 100 + Math.min(99, l.len / 20);
+        for (const l of links) for (const e of l.edges) for (let t = 1; t < e.len; t += 2) {
+          const x = e.from.x + e.dx * t - e.dz * e.L, z = e.from.z + e.dz * t + e.dx * e.L, s = e.ls + t, o = { l, x, z, s };
+          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of cell.get(ck(x + i * 4, z + j * 4)) || []) {
+            if (q.l === l || q.l.trap || l.trap || (q.x - x) ** 2 + (q.z - z) ** 2 > 3.6) continue;
+            // קרוב לצומת משותף — שם יש כבר ניהול של זכות קדימה
+            const near = (a, b) => a && a === b, A = s < 20 ? l.from : null, B = l.len - s < 20 ? l.end : null, C = q.s < 20 ? q.l.from : null, D = q.l.len - q.s < 20 ? q.l.end : null;
+            if (near(A, C) || near(A, D) || near(B, C) || near(B, D) || back(l, q.l) || (l.from && l.from === q.l.from && l.end === q.l.end)) continue;
+            const w = rank(l) < rank(q.l) ? l : q.l;
+            w.trap = w.over = true;
+            for (const r of links) if (back(w, r) && r.edges[0].to === w.last.from) r.trap = r.over = true;
+          }
+          const k = ck(x, z);
+          if (cell.has(k)) cell.get(k).push(o);
+          else cell.set(k, [o]);
+        }
+      }
+      for (let k = 0, ch = true; ch && k < 30; k++) { ch = false; for (const l of links) if (!l.trap && l.end && l.end.out.every((o) => o.trap || back(l, o))) ch = l.trap = true; }
+      for (const l of links) l.back = back;
+      // רוכב: יש לו שוליים משלו רק ברחוב רחב. ברחוב צר ובצומת הוא נוסע בטור עם המכוניות
+      for (const e of edges) if (e.core) e.edge = 0;
+      for (const l of links) { const m = Math.max(...l.edges.map((e) => e.edge)); for (const e of l.edges) e.edge = m > -1.9 ? 0 : m; }
+    }
+    // כל המסלולים דרך הצומת מקטע מסוים: אחד לכל יציאה, הקצר והישר ביותר
+    function movesOf(l, cls) {
+      const L0 = l.mv || (l.mv = [null, null, null, null]);
+      if (L0[cls]) return L0[cls];
+      const Q = [{ e: l.last, c: 0, p: null }], best = new Map([[l.last, 0]]), ex = new Map();
+      while (Q.length) {
+        let k = 0;
+        for (let i = 1; i < Q.length; i++) if (Q[i].c < Q[k].c) k = i;
+        const q = Q.splice(k, 1)[0];
+        if (q.c > best.get(q.e)) continue;
+        for (const o of q.e.to.out) {
+          if (o.to === q.e.from) continue;
+          const c = q.c + o.len + 5 * Math.abs(bend(q.e, o)), n = { e: o, c, p: q };
+          if (!o.core) { if (o.link && (!ex.has(o.link) || ex.get(o.link).c > c)) ex.set(o.link, n); }
+          else if (!best.has(o) || best.get(o) > c) { best.set(o, c); Q.push(n); }
+        }
+      }
+      const out = (L0[cls] = []);
+      for (const [to, n] of ex) {
+        const seq = [];
+        for (let q = n; q.p; q = q.p) seq.unshift(q.e);
+        const E = [l.last, ...seq];
+        let sharp = 0, len = 0;
+        for (let i = 1; i < E.length; i++) { sharp = Math.max(sharp, Math.abs(bend(E[i - 1], E[i]))); if (i < E.length - 1) len += E[i].len; }
+        out.push({ link: l, cls, seq, out: to, len, sharp, tot: Math.abs(bend(l.last, to.edges[0])), ring: seq.some((e) => e.ring), back: l.back(l, to), with: new Map(), pts: null });
+      }
+      return out;
+    }
+    const before = (l, d) => { const E = []; let a = 0; for (let i = l.edges.length - 1; i >= 0 && a < d; i--) { E.unshift(l.edges[i]); a += l.edges[i].len; } return [E, a]; };
+    function pathPts(m) {
+      if (m.pts) return m.pts;
+      const B = BODY[m.cls], [pre, a] = before(m.link, 14), post = [];
+      let b = 0;
+      for (let i = 0; i < m.out.edges.length && b < B.len + 9; i++) { post.push(m.out.edges[i]); b += m.out.edges[i].len; }
+      return (m.pts = poses(pre.concat(m.seq.slice(0, -1), post), -a, -12, m.len + Math.min(b, B.len + 6), B));
+    }
+    // היכן שני מסלולים מתנגשים: קטעים [a0,a1] על a מול [b0,b1] על b
+    function zones(a, b) {
+      let Z = a.with.get(b);
+      if (Z) return Z;
+      Z = [];
+      const A = pathPts(a), B = pathPts(b), R = (((BODY[a.cls].len + BODY[b.cls].len) / 2 + 2) ** 2);
+      let z = null;
+      for (const p of A) {
+        // b1 — המקום האחרון של השני שבו הוא עוד חוצה את הדרך שלי; אחריו הוא פשוט נוסע לפניי
+        let b0 = 1e9, b1 = -1e9;
+        for (const q of B) {
+          const dx = p.x - q.x, dz = p.z - q.z;
+          if (dx * dx + dz * dz > R || !hits(p, q, 0, 0.21)) continue;
+          b0 = Math.min(b0, q.s);
+          if (p.dx * q.dx + p.dz * q.dz < 0.93) b1 = Math.max(b1, q.s);
+        }
+        if (b0 > 1e8) { if (z && p.s - z.a1 > 2) z = null; continue; }
+        if (!z) Z.push((z = { a0: p.s, a1: p.s, b0, b1 }));
+        else { z.a1 = p.s; z.b0 = Math.min(z.b0, b0); z.b1 = Math.max(z.b1, b1); }
+      }
+      a.with.set(b, Z);
+      return Z;
+    }
+    // קו העצירה של מקטע: המרחק מהצומת שבו החרטום של הראשון בתור לא נמצא בשטח שאף רכב אחר סורק
+    function stopLine(l) {
+      if (l.stop) return l.stop;
+      const e = l.last, K = l.end, P = [], B = BODY[0], [pre, a] = before(l, 30), mineP = poses(pre, -a, -28, 0, B).reverse();
+      for (const o of links4(K)) if (o !== l && !o.trap) for (const k of [0, 1, 2]) if (BODY[k] && (k < 2 || links4(K).some((q) => q.last.w > 8.5))) for (const m of usable(o, k)) {
+        for (const p of pathPts(m)) if (Math.abs(p.x - e.to.x) < 34 && Math.abs(p.z - e.to.z) < 34) P.push(p);
+      }
+      const over = B.len / 2 - B.ax, base = K.sig && K.sig.n === e.to ? 7.6 : Math.min(7, e.w / 2 + 2.2), max = Math.max(3, Math.min(19, l.len - 6));
+      let d = 0;
+      for (const p of mineP) {
+        const q = -p.s - over;
+        if (q < Math.min(base, max) || q > max) continue;
+        if (!P.some((o) => hits(p, o, 0, 0.22))) { d = q; break; }
+      }
+      return (l.stop = d || Math.min(base, max));
+    }
+
+    const links4 = (K) => K.in || (K.in = links.filter((l) => l.end === K));
     // אינדקס קטעים לפי משבצות של 200 מטר — כדי למצוא מהר קטע ליד השחקן גם בעיר גדולה
     const egrid = new Map();
     for (const e of edges) {
+      if (e.link && e.link.trap || e.core) continue;
       const k = Math.floor(e.from.x / 200) + ',' + Math.floor(e.from.z / 200);
       if (!egrid.has(k)) egrid.set(k, []);
       egrid.get(k).push(e);
@@ -547,17 +699,57 @@
         const a = egrid.get(cx + i + ',' + (cz + j));
         if (a) for (const e of a) out.push(e);
       }
-      return out.length ? out : edges;
+      return out.length ? out : edges.filter((e) => e.link && !e.link.trap);
     }
-    const leave = (c, n) => {
-      const i = n.occ.indexOf(c);
-      if (i >= 0) n.occ.splice(i, 1);
+    const leave = (c, h) => {
+      const i = h.K.holds.indexOf(h);
+      if (i >= 0) h.K.holds.splice(i, 1);
     };
+    const quit = (c) => { for (const h of c.holds) leave(c, h); c.holds.length = 0; };
+    // המסלולים שרכב כזה בכלל ייסע בהם
+    function usable(l, cls) {
+      const U = l.us || (l.us = [null, null, null, null]);
+      if (U[cls]) return U[cls];
+      const all = movesOf(l, cls);
+      let M = all.filter((m) => !m.out.trap && !m.back);
+      if (!M.length) M = all.filter((m) => !m.out.trap);
+      if (!M.length) M = all;
+      // אוטובוס: בלי פניות חדות, ומעדיף רחובות ראשיים; משאית לא נכנסת לרחוב צר, ורוכב לא לכיכר
+      const w = cls === 0 ? [] : M.filter((m) => (cls === 3 ? !m.ring : cls === 1 ? m.out.edges[0].w > 7.5 : m.sharp < 1.75 && m.out.edges[0].speed > 9));
+      return (U[cls] = w.length ? w : M);
+    }
+    // לאן ממשיכים מהצומת הבא: מעדיפים ישר, לפעמים פונים
+    function choose(c, l) {
+      if (!l.end) return null;
+      let M = usable(l, c.cls);
+      if (c.bus) {
+        const st = M.filter((m) => m.out.edges.some((e) => e.stops));
+        if (st.length && rnd() < 0.35) return st[0];
+      }
+      // מקטע קצר מהרכב: אין איפה לעמוד בו
+      const fit = M.filter((m) => !m.out.end || m.out.len > c.len + stopLine(m.out) + 4);
+      if (fit.length) M = fit;
+      if (!M.length) return null;
+      if (rnd() < 0.55) return M.reduce((a, m) => (m.tot < a.tot ? m : a));
+      return M[(rnd() * M.length) | 0];
+    }
+    // הקטע הבא במסלול של הרכב
+    function follow(c) {
+      const e = c.e, l = e.link;
+      if (l) {
+        if (l.edges[e.li + 1]) return l.edges[e.li + 1];
+        if (!c.m || c.m.link !== l) c.m = choose(c, l);
+        return c.m ? c.m.seq[0] : null;
+      }
+      const i = c.m ? c.m.seq.indexOf(e) : -1;
+      return i >= 0 ? c.m.seq[i + 1] || null : null;
+    }
     function spawn(c, px, pz, far) {
       const near = edgesNear(px, pz);
-      for (const h of c.holds) leave(c, h.n);
-      c.holds.length = 0;
-      c.pe = c.nx = c.n2 = null;
+      quit(c);
+      c.pe = c.nx = c.m = null;
+      c.no = '';
+      c.seen = 0;
       c.off = c.ghost = c.stuck = c.brk = c.idle = 0;
       c.queue = 0;
       c.jam = c.scan = false;
@@ -567,16 +759,25 @@
       for (let k = 0; k < 40; k++) {
         const e = line.length && k < 15 ? line[(rnd() * line.length) | 0] : near[(rnd() * near.length) | 0];
         const d = Math.hypot(e.from.x - px, e.from.z - pz);
-        if (d > (far ? 70 : 15) && d < (c.bike ? 125 : 230) && (!c.bus || e.speed > 9) && (!c.bike || (e.w < 12 && !e.ring && !e.inner))) {
+        if (d > (far ? 70 : 15) && d < (c.bike ? 125 : 230) && (!c.bus || e.speed > 9) && (!c.bike || e.w < 12) && (c.cls !== 1 || e.w > 7.5) && e.len > 4) {
           c.e = e;
           c.t = rnd() * (line.length && k < 15 ? Math.max(1, e.stops[0].t - 12) : e.len);
           c.v = e.speed * 0.6;
+          c.pos = e.ls + c.t;
+          // לא על קו הכניסה למקטע ולא מעבר לקו העצירה
+          if ((c.pos < c.len + 8 || (e.link.end && c.pos > e.link.len - stopLine(e.link) - c.len / 2 - 1))) continue;
+          // וגם לא למקטע שכבר מלא, או שמישהו בדרך אליו
+          if (!c.bike) {
+            let used = c.len + 2.6;
+            for (const o of cars) if (o !== c && !o.bike && o.e && o.x !== 1e5 && (o.e.link === e.link || (o.m && o.m.out === e.link && o.holds.length))) used += o.len + 2.6;
+            if (e.link.end && used > e.link.len - stopLine(e.link)) continue;
+          }
           place(c, true);
           // שני אוטובוסים צמודים נתקעים זה בזה בכיכרות
           if (c.bus && k < 30 && cars.some((o) => o !== c && o.bus && o.e && Math.hypot(o.x - c.x, o.z - c.z) < 130)) continue;
           // לא מציבים רכב על רכב אחר
           if (cars.some((o) => o !== c && o.e && Math.hypot(o.x - c.x, o.z - c.z) < (o.len + c.len) / 2 + 3)) continue;
-          c.nx = nextEdge(c);
+          c.nx = follow(c);
           return;
         }
       }
@@ -589,71 +790,79 @@
         c.im.setMatrixAt(c.idx, m4.makeTranslation(c.x, -50, c.z));
         return;
       }
-      c.e = edges[(rnd() * edges.length) | 0];
+      c.e = edges.find((e) => e.link && !e.link.trap) || edges[0];
       c.t = 0;
+      c.pos = 0;
       place(c, true);
-      c.nx = nextEdge(c);
-    }
-    const bend = (a, b) => G.wrapAngle(b.h - a.h);
-    function nextEdge(c, e) {
-      e = e || c.e;
-      const at = e.to, back = e.from;
-      let opts = at.out.filter((o) => o.to !== back);
-      // אוטובוס: בלי פניות חדות, ומעדיף רחובות ראשיים
-      if (c.bus) {
-        const wide = opts.filter((o) => Math.abs(bend(e, o)) < 1.9), main = wide.filter((o) => o.speed > 9 || o.ring), st = main.filter((o) => o.stops);
-        if (st.length && !e.ring && rnd() < 0.35) return st[0];
-        if (main.length) opts = main;
-        else if (wide.length) opts = wide;
-      }
-      if (!opts.length) opts = at.out;
-      if (!opts.length) return null;
-      // בכיכר יוצאים באחת היציאות הראשונות ולכל המאוחר ברביעית; קודם רוב הרכבים הסתובבו בה סיבובים שלמים וסתמו אותה
-      if (e.ring) {
-        const exits = opts.filter((o) => !o.ring);
-        if (exits.length && (rnd() < 0.5 || (c.laps = (c.laps || 0) + 1) > 3)) return exits[(rnd() * exits.length) | 0];
-      } else c.laps = 0;
-      // מעדיפים להמשיך ישר, אבל לפעמים פונים
-      opts.sort((a, b) => Math.abs(bend(e, a)) - Math.abs(bend(e, b)));
-      return rnd() < 0.55 ? opts[0] : opts[(rnd() * opts.length) | 0];
-    }
-    // האם שני רכבים מתנגשים בצומת? לא — אם באו מאותו כיוון, או זה מול זה בלי פנייה שמאלה
-    function crosses(a, b, o) {
-      if (o.from === a) return false;
-      if (o.to === b) return true;
-      return !(a.dx * o.from.dx + a.dz * o.from.dz < -0.7 && bend(a, b) < 0.5 && bend(o.from, o.to) < 0.5);
+      c.x = c.z = 1e5;
     }
     let mine = null; // הרכב שהשחקן נוהג בו עכשיו
-    function askNode(c, n, E, X) {
-      if (c.holds.some((h) => h.n === n)) return true;
-      // בתוך הכיכר יש זכות קדימה; הנכנסים אליה ממתינים למי שכבר מתקרב מתוכה
-      // (מי שמחכה כבר כמה שניות משתלב ברווח קטן יותר — אחרת כיכר עמוסה מרעיבה את הכניסות אליה)
-      const gap = (c.idle || 0) > 5 ? 36 : 100;
-      if (!E.ring && X && X.ring)
-        for (const o of cars) if (o !== c && o.e && o.e.ring && !(o.nx && !o.nx.ring)) { // מי שיוצא מהכיכר לפני הכניסה הזו לא מפריע
-          const rx = n.x - o.x, rz = n.z - o.z, d = rx * rx + rz * rz;
-          if (d < gap && rx * o.dx + rz * o.dz > -o.len / 2) return false;
+    // האם מותר להיכנס עכשיו לצומת במסלול m? ריק = מותר; אחרת הסיבה: 'space' אין מקום ביציאה, 'line' מי שלפניו עוד לא קיבל, 'cross' מישהו חוצה
+    function ask(c, m, left) {
+      const K = m.link.end;
+      // מי שלפניי באותו מקטע נכנס קודם
+      // (רוכב עובר את הצומת לבדו: לא נכנסים איתו זה לצד זה)
+      const side = c.bike && c.off < -1;
+      let first = null;
+      if (side) for (const o of m.link.cars) if (!o.bike && !o.holds.some((h) => h.m.link === m.link) && (!first || o.pos > first.pos)) first = o;
+      for (const o of m.link.cars) {
+        if (o === c) continue;
+        const h = o.holds.find((h) => h.m.link === m.link);
+        if (h) continue;
+        if (o.bike && o.off < -1 && !c.bike) {
+          if (o === c.kb && c.kbT > 0) return (c.why = 1, 'line'); // הרוכב עומד לי בדרך: הוא ראשון
+          if (o.no !== 'red' && o.idle > 6 && o.idle > c.idle + 3 && c.pos <= o.pos + 3) return (c.why = 2, 'line'); continue; }
+        if (side && o.bike) { if (o.pos > c.pos || (o.pos === c.pos && o.id < c.id)) return (c.why = 9, 'line'); continue; }
+        if (side ? o.pos > c.pos + 3 || (o.pos > c.pos - 7 && o === first && o.no !== 'line' && !(c.idle > 6 && c.idle > o.idle + 3)) : o.pos > c.pos || (o.pos === c.pos && o.id < c.id)) return (c.why = 3, 'line');
+      }
+      for (const h of K.holds) if (h.m.link === m.link && h.c !== c && (h.c.bike || c.bike) && h.s < h.c.len + (c.bike && h.c.bike && !side ? -9 : 4) && (h.s > -left || side)) return (c.why = 4, 'line');
+      // מקום ביציאה: כל מי שכבר שם או בדרך לשם, צפופים בתור, ועוד אני
+      if (!c.bike) {
+        let used = c.len + 2.6, tail = 1e9, slow = false;
+        for (const o of m.out.cars) if (o.bike) used += 2.8; else { used += o.len + 2.6; const r = o.pos - o.ax - o.len / 2; if (r < tail) { tail = r; slow = o.v < 2; } }
+        let coming = 0;
+        for (const h of K.holds) if (h.m.out === m.out && h.s < h.m.len) { used += h.c.len + 2.6; coming += h.c.len + 2.6; }
+        const room = m.out.end ? m.out.len - stopLine(m.out) - 7 : 1e9;
+        if (used > room && used > c.len + 2.7) return 'space';
+        if (tail < c.len + 4 + coming && slow) return 'space';
+      }
+      // רכב השחקן שכבר נוסע בצומת או מגיע אליו
+      if (mine && Math.abs(mine.v) > 1.5) {
+        const sx = Math.sin(mine.h) * Math.sign(mine.v), sz = Math.cos(mine.h) * Math.sign(mine.v);
+        if (pathPts(m).some((p) => { const rx = p.x - mine.x, rz = p.z - mine.z, al = rx * sx + rz * sz; return p.s > 1 - left && al > 0 && al < 5 + Math.abs(mine.v) * 1.3 && Math.abs(rx * sz - rz * sx) < 2.4; })) return 'cross';
+      }
+      // מי שכבר עומד בתור של כניסה אחרת, ואין לו איפה לעמוד בלי שאגע בו: הוא נכנס קודם
+      if (m.sharp > 0.3 || c.cls === 1 || c.bus) for (const l of links4(K)) if (l !== m.link) for (const o of l.cars) {
+        if (l.len - o.pos > 16 || o.v > 1.5 || o.holds.some((h) => h.K === K)) continue;
+        if (pathPts(m).some((p) => p.s > -left && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 100 && hits(p, o, 0, 0.04))) return 'cross';
+      }
+      for (const h of K.holds) {
+        if (h.c === c || h.m.link === m.link) continue;
+        // הוא עומד ומחכה דווקא לי
+        if (h.c.who === c && h.c.idle > 3) continue;
+        // מי שכבר יצא מהצומת אל המקטע שלי ועומד מאחוריי
+        if (h.c.e.link === m.link) continue;
+        for (const z of zones(m, h.m)) {
+          if (h.s > z.b1 + 0.4) continue;
+          if (m.ring && h.m.ring && z.b0 - h.s > (z.a0 + left) * 1.2 + (c.v < 3 ? 10 : 6)) continue;
+          return 'cross';
         }
-      // וגם לשחקן שכבר נוסע בתוך הכיכר
-      if (!E.ring && X && X.ring && mine) {
-        const rx = n.x - mine.x, rz = n.z - mine.z;
-        if (Math.abs(mine.v) > 1 && rx * rx + rz * rz < gap && rx * Math.sin(mine.h) + rz * Math.cos(mine.h) > 0) return false;
       }
-      // לא נכנסים לצומת אם אין לאן לצאת ממנו
-      if (X && cars.some((o) => o !== c && o.e === X && (X.ring ? o.v < 0.3 && o.t < 4 : o.v < 1.5 && (X.inner || o.t < c.len + o.len * 0.8 + 2)))) return false;
-      // היציאה מתעקלת אחרי כמה מטרים: מי שעומד מעבר לעיקול סוגר גם את הצומת
-      if (X && X.len < 14 && X.to.deg === 2 && cars.some((o) => o !== c && o.e && o.e.from === X.to && o.e.to !== X.from && o.v < 1.5 && X.len + o.t < c.len + o.len * 0.8 + 2)) return false;
-      if (!E.ring && !E.inner) for (const o of n.occ) {
-        const h = o.holds.find((q) => q.n === n);
-        if (X && X.ring && h && h.s < 0 && (o.x - n.x) ** 2 + (o.z - n.z) ** 2 >= gap) continue;
-        if (h && X && crosses(E, X, h)) return false;
-      }
-      // מי שלפניו באותו נתיב עוד לא קיבל זכות: לתפוס את הצומת מאחוריו רק היה חוסם את כל השאר
-      if (!c.bike && c.scanWho && c.ahead < 9 && !c.scanWho.bike && c.scanWho.e === c.e && c.scanWho.holds && !c.scanWho.holds.some((h) => h.n === n)) return false;
-      n.occ.push(c);
-      c.got = sigClock;
-      c.holds.push({ n, from: E, to: X, s: -1 });
+      return '';
+    }
+    // סדר הוגן: מי שמחכה הרבה יותר זמן, ורק החוצים מונעים ממנו להיכנס — נכנס לפניי
+    function polite(c, m) {
+      for (const l of links4(m.link.end)) if (l !== m.link) for (const o of l.cars)
+        if ((o.no === 'cross' || o.no === 'shy') && o.m && o.m.link === l && (o.idle || 0) > (c.idle || 0) + 4 && zones(m, o.m).length) return false;
       return true;
+    }
+    function enter(c, m, left) {
+      const h = { c, m, K: m.link.end, s: -left };
+      h.K.holds.push(h);
+      c.holds.push(h);
+      c.got = sigClock;
+      c.no = '';
+      c.gave = 0;
     }
     const px0 = player.x, pz0 = player.z;
     for (const c of cars) spawn(c, px0, pz0, false);
@@ -782,6 +991,53 @@
 
     // ---------- עדכון ----------
     let nearby = 0, blinkT = 0, frame = 0;
+    const LOOK = [0.7, 1.6, 2.8, 4.2, 6, 8], rects = [], busy = [], ghostCar = { x: 0, z: 0, dx: 0, dz: 1, len: 0, hw: 0, rx: 0, rz: 0 };
+    // איפה הרכב יעמוד אחרי צעד קדימה — בלי להזיז אותו
+    // מפנה מקום מאחור: אם צמודים אליי — קודם הם זזים קצת אחורה
+    function retreat(c, d, n) {
+      if (canBack(c, d)) { c.back = d; return true; }
+      if (n > 0 && c.e && c.e.link) for (const o of c.e.link.cars) if (o !== c && o.pos < c.pos && c.pos - o.pos < (c.len + o.len) / 2 + d + 1.5 && !(o.back > 0) && o.v < 0.3) return retreat(o, d + 0.4, n - 1);
+      return false;
+    }
+    // כמה תנוחות לאורך ההמשך, כשהזנב נגרר בהדרגה
+    const TR = [0, 1, 2, 3, 4, 5].map(() => ({ x: 0, z: 0, dx: 0, dz: 1, len: 0, hw: 0 }));
+    function trail(c) {
+      let rx = c.rx, rz = c.rz;
+      for (let i = 0; i < LOOK.length; i++) {
+        const p = pathAt(c, c.t + LOOK[i]), g = TR[i], fx = p.x + p.dz * c.off, fz = p.z - p.dx * c.off, dx = fx - rx, dz = fz - rz, l = Math.hypot(dx, dz) || 1;
+        g.dx = dx / l; g.dz = dz / l; g.x = fx - g.dx * c.ax; g.z = fz - g.dz * c.ax; g.len = c.len; g.hw = c.hw;
+        rx = fx - g.dx * c.wb; rz = fz - g.dz * c.wb;
+      }
+    }
+    function peek(c, step, off) {
+      const p = pathAt(c, c.t + step), g = ghostCar, fx = p.x + p.dz * off, fz = p.z - p.dx * off;
+      let dx = fx - c.rx, dz = fz - c.rz;
+      const l = Math.hypot(dx, dz);
+      if (l > 0.01) { dx /= l; dz /= l; } else { dx = c.dx; dz = c.dz; }
+      g.dx = dx; g.dz = dz; g.x = fx - dx * c.ax; g.z = fz - dz * c.ax; g.len = c.len; g.hw = c.hw;
+      return g;
+    }
+    // האם הצעד הזה מכניס את הרכב לתוך רכב אחר? (מי שכבר חופף רשאי רק להתרחק)
+    function bump(c, step, off) {
+      const g = peek(c, step, off), R = c.len / 2 + 7;
+      const bad = (o) => {
+        const rx = o.x - g.x, rz = o.z - g.z;
+        if (rx > R || rx < -R || rz > R || rz < -R ) return false;
+        // מי שממש מאחוריי: מותר להתקדם ממנו גם כשהזנב מסתובב קצת
+        const k = gapOf(g, o);
+        if (step >= 0 && !c.bike && k > -0.08 && (o.x - c.x) * c.dx + (o.z - c.z) * c.dz < -0.4 * (c.len + o.len) && Math.abs((o.x - c.x) * c.dz - (o.z - c.z) * c.dx) < (o.who === c ? 3.2 : 1.6)) return false;
+        return k < (c.bike ? -0.04 : 0.01) && k < gapOf(c, o) - 1e-5;
+      };
+      for (const o of cars) if (o !== c && o.e && bad(o)) return o;
+      for (const o of rects) if (bad(o)) return o;
+      return null;
+    }
+    const canStep = (c, d) => !cars.some((o) => o !== c && o.e && hits(c, o, d, 0) && !hits(c, o, 0, 0));
+    // נסיגה קצרה: מי שעומד לפני הצומת מפנה מקום למי שתקוע מולו
+    function canBack(c, d) {
+      if (!c.e || c.bike || c.back > 0 || c.wait > 0 || c.t < d + 0.3) return false;
+      return !cars.some((o) => o !== c && o.e && hits(c, o, -d - 0.3, 0) && !hits(c, o, 0, 0)) && !rects.some((o) => hits(c, o, -d - 0.4, 0));
+    }
     // מיקומי המכשולים והרכבים גם במערכים שטוחים: רוב הזוגות רחוקים ונפסלים בלי לגעת באובייקטים
     const obst = [], OX = new Float64Array(1024), OZ = new Float64Array(1024);
     function update(dt, ctx) {
@@ -789,20 +1045,21 @@
       const px = ctx.px, pz = ctx.pz;
       // מכשולים כעיגולים קטנים לאורך כל רכב (ולא עיגול אחד ענק) — כך אוטובוס שפונה לא חוסם רחוב שלם
       let no = 0;
-      const put = (x, z, r, car) => {
+      const put = (x, z, r, car, veh) => {
         const o = obst[no] || (obst[no] = {});
         no++;
         OX[no - 1] = o.x = x;
         OZ[no - 1] = o.z = z;
         o.r = r;
         o.car = car;
+        o.veh = !!veh;
       };
       mine = (ctx.driving && ctx.vehicles.find((v) => Math.abs(v.x - px) + Math.abs(v.z - pz) < 0.05)) || null;
       if (!ctx.driving) put(px, pz, 0.5, null);
       for (const v of ctx.vehicles) {
         if (Math.abs(v.x - px) + Math.abs(v.z - pz) > 400) continue;
         const fx = Math.sin(v.h), fz = Math.cos(v.h);
-        for (const k of v.P.offs) put(v.x + fx * k, v.z + fz * k, v.P.r, null);
+        for (const k of v.P.offs) put(v.x + fx * k, v.z + fz * k, v.P.r, null, v.P.len > 1.4);
       }
       for (const o of cars) {
         if (o.x === 1e5) continue;
@@ -812,6 +1069,18 @@
           const k = a * ((2 * i) / (n - 1) - 1);
           put(o.x + o.dx * k, o.z + o.dz * k, o.hw, o);
         }
+      }
+      // כלי רכב אחרים (של השחקן, מונית, אירועים) כמלבנים: דרכם לא עוברים אף פעם
+      rects.length = 0;
+      for (const v of ctx.vehicles) if (v.P.len && Math.abs(v.x - px) + Math.abs(v.z - pz) < 400) rects.push({ x: v.x, z: v.z, dx: Math.sin(v.h), dz: Math.cos(v.h), len: (v.m && v.m.info && v.m.info.L) || v.P.len, hw: v.m && v.m.info ? v.m.info.W / 2 : 0.95 });
+      for (const l of busy) l.cars.length = 0;
+      busy.length = 0;
+      for (const c of cars) {
+        const l = c.e && c.x !== 1e5 ? c.e.link : null;
+        if (!l) continue;
+        c.pos = c.e.ls + c.t;
+        if (!l.cars.length) busy.push(l);
+        l.cars.push(c);
       }
       nearby = 0;
       frame++;
@@ -829,7 +1098,7 @@
         if (Math.hypot(c.x - px, c.z - pz) > (c.bike ? 140 : 260)) {
           if ((c.retry = (c.retry || 0) - dt) > 0) continue;
           // בלילה ובגשם פחות רוכבים
-          if (c.bike && c.x !== 1e5 && c.rank >= NBIKE * (night > 0.5 ? 0.4 : 1) * (1 - 0.7 * wet)) { for (const h of c.holds) leave(c, h.n); c.holds.length = 0; c.x = c.z = 1e5; }
+          if (c.bike && c.x !== 1e5 && c.rank >= NBIKE * (night > 0.5 ? 0.4 : 1) * (1 - 0.7 * wet)) { quit(c); c.x = c.z = 1e5; }
           if (c.bike && c.rank >= NBIKE * (night > 0.5 ? 0.4 : 1) * (1 - 0.7 * wet)) { c.retry = 2; if (pools.visible) setLights(c, 0); continue; }
           spawn(c, px, pz, true);
           if (c.x === 1e5) {
@@ -839,15 +1108,16 @@
         }
         e = c.e;
         // מה יש לפנינו? מסתכלים לאורך המסלול (גם בעקומה), לא רק ישר
-        let ahead = 99, who = null, still = false, dodge = 0;
+        let ahead = 99, who = null, still = false, dodge = 0, sv = 99;
         if ((c.id + frame) & (c.bike ? 3 : 1) && c.scan) {
           // סריקת מכשולים בכל תמונה שנייה (חצי מהרכבים בכל פעם); בינתיים ממשיכים עם התוצאה הקודמת
           ahead = c.ahead - c.v * dt;
           who = c.scanWho;
           still = c.still;
           dodge = c.dodge;
+          sv = c.sv - c.v * dt;
         } else if (c.ghost <= 0 || c.side) {
-          const q = pathAt(c, c.t + 4.5), lx = q.x - c.x, lz = q.z - c.z, ll = Math.hypot(lx, lz) || 1, ux = lx / ll, uz = lz / ll, front = c.len / 2, X0 = c.x, Z0 = c.z;
+          const q = pathAt(c, c.t + 4.5), lx = q.x + q.dz * c.off - c.x, lz = q.z - q.dx * c.off - c.z, ll = Math.hypot(lx, lz) || 1, ux = lx / ll, uz = lz / ll, front = c.len / 2, X0 = c.x, Z0 = c.z;
           for (let i = 0; i < no; i++) {
             const rx = OX[i] - X0;
             if (rx > 26 || rx < -26) continue;
@@ -864,6 +1134,7 @@
             // שניים שחוסמים זה את זה: אחד מוותר, אחרת שניהם תקועים
             if (o.car && o.car.who === c && c.id < o.car.id) continue;
             const a = along - front - o.r;
+            if (o.veh && a < sv) sv = a;
             if (a < ahead) {
               ahead = a;
               who = o.car;
@@ -871,7 +1142,7 @@
               // כמה צריך לסטות כדי לעבור לידו, ולאיזה צד (חיובי = שמאלה)
               if (still) {
                 const la = rx * uz - rz * ux, need = c.hw + o.r + 0.5 - Math.abs(la);
-                dodge = la > 0 ? -Math.min(need, 2) : Math.min(need, 2.8);
+                dodge = la > 0 && (!o.veh || need < 0.9 || c.bike) ? -Math.min(need, 2) : Math.min(la > 0 ? c.hw + o.r + 0.5 + la : need, 3.4);
               }
             }
           }
@@ -881,64 +1152,105 @@
         c.scanWho = who;
         c.still = still;
         c.dodge = dodge;
+        c.sv = sv;
+        c.stV = still && sv < 60 && sv < ahead + 0.01;
+        // מי שלפנינו באותו מקטע: לפי המרחק לאורך הדרך, גם מעבר לעיקול
+        const lk = e.link, over = c.len / 2 - c.ax, H0 = c.holds[c.holds.length - 1];
+        let vl = who ? Math.max(0, who.v * (who.dx * c.dx + who.dz * c.dz)) : 0;
+        const tail = (list, from) => {
+          for (const o of list) {
+            if (o === c || o.pos < from || (o.pos === from && o.id > c.id) || (o.bike ? o.off < -1 && !(c.bike && c.off < -1) : c.bike && c.off < -1)) continue;
+            const g = o.pos - o.ax - o.len / 2 - from - over;
+            if (g < ahead) { ahead = g; who = o; vl = o.v; still = false; }
+          }
+        };
+        if (lk) tail(lk.cars, c.pos);
+        else if (H0 && H0.m === c.m) tail(H0.m.out.cars, H0.s - H0.m.len);
+        // בצומת מסתכלים לאורך המסלול עצמו: איפה הרכב יהיה בעוד כמה מטרים, ומי עומד שם
+        let made = false;
+        if (!lk || c.holds.length) for (const o of cars) {
+          const rx = o.x - c.x, rz = o.z - c.z;
+          if (o === c || !o.e || rx > 20 || rx < -20 || rz > 20 || rz < -20) continue;
+          // שנינו עצרנו זה בגלל זה: אחד ממשיך
+          if (o.who === c && o.v < 0.2 && c.id < o.id) continue;
+          if (!made) { trail(c); made = true; }
+          let g0 = null;
+          for (let i = 0; i < 6; i++) {
+            const d = LOOK[i];
+            if (d + 1.2 > ahead) break;
+            const g = TR[i], ox = o.x - g.x, oz = o.z - g.z, R = (c.len + o.len) / 2 + 1;
+            if (ox * ox + oz * oz > R * R) continue;
+            const k = gapOf(g, o);
+            if (k > 0.02) continue;
+            if (g0 === null) g0 = gapOf(c, o);
+            if (k > g0 - 0.01) continue;
+            ahead = d + 1.2; who = o; still = false;
+            vl = Math.max(0, o.v * (o.dx * g.dx + o.dz * g.dz));
+            break;
+          }
+        }
         c.who = ahead < 3 ? who : null;
+        c.ahead2 = ahead;
+        if (who && who.bike && ahead < 4 && c.idle > 1.5) { c.kb = who; c.kbT = 2; }
+        c.kbT = (c.kbT || 0) - dt;
         const vmax = c.bike ? Math.min(c.vmax, e.speed) : e.speed;
         let target = vmax, base = c.bike ? e.edge : 0;
-        if (ahead < 2.0) target = 0;
-        else if (ahead < 11) target = Math.min(target, ((ahead - 2.0) / 9) * e.speed);
+        // רכב עומד בנתיב: מחכים במרחק שמשאיר מקום לעקוף אותו
+        if (sv < 40 && sv > 3 && c.ghost <= 0) target = Math.min(target, Math.sqrt(9 * Math.max(0, sv - (c.bus ? 10 : 7.5))));
+        // מהירות שממנה עוד אפשר לעצור שני מטרים אחרי מי שלפנינו
+        if (ahead < 40) target = Math.min(target, ahead < 2 ? (ahead > 1.2 ? Math.min(vl, 3) : 0) : Math.sqrt(vl * vl + 9 * (ahead - 2)));
         // בין רוכב לרוכב מספיק רווח קטן
         if (c.bike && who && ahead > 0.8) target = Math.max(target, Math.min(vmax, (ahead - 0.8) * 1.2));
         const left = e.len - c.t, turn = c.nx ? bend(e, c.nx) : 0, sharp = Math.abs(turn);
         if (left < 12 && sharp > 0.45) target = Math.min(target, (c.bus ? 4 : 5.2) + Math.max(0, left - c.turnD) * 0.8);
         if (c.pe && c.t < c.turnD && Math.abs(bend(c.pe, e)) > 0.45) target = Math.min(target, c.bus ? 4.5 : 6);
-        // הצומת הבא: לפעמים הקטע האחרון לפניו קצרצר (עיקול של כמה מטרים), ואז מסתכלים דרכו כבר מהקטע הזה
-        const via = !!(c.nx && e.to.deg === 2 && c.nx.len < 16 && c.nx.to.deg > 2 && !e.ring && !c.nx.ring);
-        if (via && !c.n2) c.n2 = nextEdge(c, c.nx);
-        const J = via ? c.nx : e, jn = J.to, jl = via ? left + J.len : left;
-        if (jn.deg > 2 && jl < 8) target = Math.min(target, 8);
-        // רמזור: עוצרים לפני קו העצירה כשאדום או צהוב
-        const sig = jn.signal, over = c.len / 2 - c.ax;
-        let red = false;
-        const toStop = jl - over - Math.max(J.stopD || 0, sig ? 7.6 : Math.min(7, J.w / 2 + 2.2));
-        if (sig) {
-          const st = stateOf(sig, axisOf(J));
-          if (st !== 'g' && toStop > -1.5 && !J.inner) {
+        // הצומת הבא
+        const K = lk && lk.end, toEnd = K ? lk.len - c.pos : 99;
+        let red = false, yields = false, toStop = 99;
+        if (c.bike) {
+          // משתלב מהשוליים לנתיב רק אחרי שקיבל זכות מעבר
+          if (!lk || c.holds.some((h) => h.K === lk.end && h.s < 0)) base = 0;
+          // אוטובוס שפונה צריך את הפינה שלי: עולה רגע על המדרכה
+          else if (c.idle > 1 && cars.some((o) => !o.bike && o.blk === c)) base = e.edge - 1.4;
+        }
+        if (K && toEnd < 34) {
+          if (toEnd < 8 + c.len / 2) target = Math.min(target, 8);
+          if (!c.m || c.m.link !== lk) { c.m = choose(c, lk); if (e === lk.last) c.nx = c.m ? c.m.seq[0] : null; }
+          toStop = toEnd - over - stopLine(lk);
+          let H = c.holds.find((h) => h.K === K && h.s < 0);
+          // רמזור: עוצרים לפני קו העצירה כשאדום או צהוב
+          if (K.sig && toStop > -1.2 && stateOf(K.sig, axisOf(lk.last)) !== 'g') {
             red = true;
-            if (toStop < 0.5) target = 0;
-            else if (toStop < 14) target = Math.min(target, (toStop / 14) * e.speed);
+            // קיבל זכות מעבר והאור התחלף לפני שנכנס: מחזיר אותה
+            if (H) { leave(c, H); c.holds.splice(c.holds.indexOf(H), 1); H = null; }
           }
-        }
-        // קיבל זכות מעבר אבל האור התחלף לפני שנכנס: מחזיר אותה, אחרת הוא חוסם מרחוק את מי שיש לו ירוק
-        if (red) {
-          const i = c.holds.findIndex((h) => h.n === jn && h.s < 0);
-          if (i >= 0) {
-            leave(c, jn);
-            c.holds.splice(i, 1);
+          // קיבל זכות ולא נכנס (משהו חוסם אותו): מוותר עליה לזמן קצר, אחרים עוברים בינתיים
+          if (H && c.idle > 2 && sigClock - c.got > 2.5 && toStop > -0.8) { leave(c, H); c.holds.splice(c.holds.indexOf(H), 1); H = null; c.shy = 1.2; }
+          c.shy = (c.shy || 0) - dt;
+          // מי שנדחה שואל שוב כמה פעמים בשנייה, לא בכל תמונה
+          const again = c.no && c.no !== 'red' && c.v < 0.3 && (c.askT = (c.askT || 0) - dt) > 0;
+          if (!again) c.no = red ? 'red' : '';
+          if (!again && !red && !H && c.m && toStop < 11) {
+            c.askT = 0.14;
+            const left = e.len - c.t, free = e !== lk.last || left > c.turnD + 0.2;
+            c.no = c.shy > 0 ? 'shy' : ask(c, c.m, toEnd) || (c.gave > 14 || polite(c, c.m) ? '' : 'turn');
+            if (c.no === 'turn') c.gave = (c.gave || 0) + 0.14;
+            // מחכה כבר הרבה: פונה לרחוב אחר שהדרך אליו פנויה, כמו נהג שמתייאש מהפקק
+            if (c.no && c.idle > 7 && c.shy <= 0 && toStop < 3 && free && c.no !== 'line')
+              for (const m of usable(lk, c.cls)) {
+                if (m === c.m || m.out.trap || m.back || (m.out.end && m.out.len < c.len + stopLine(m.out) + 4) || ask(c, m, toEnd)) continue;
+                c.m = m;
+                if (e === lk.last) c.nx = m.seq[0];
+                c.no = '';
+                break;
+              }
+            if (!c.no) enter(c, c.m, toEnd);
           }
-        }
-        // קיבל זכות מעבר ועומד לפני הצומת (משהו חוסם אותו): מוותר עליה לזמן קצר, אחרים עוברים בינתיים
-        if ((c.idle || 0) > 1.5 && sigClock - c.got > 1.8 && c.holds.length && toStop > -1) {
-          const i = c.holds.findIndex((h) => h.n === jn && h.s < 0);
-          if (i >= 0) {
-            leave(c, jn);
-            c.holds.splice(i, 1);
-            c.shy = 1;
+          if (c.no) {
+            yields = !red;
+            target = toStop < 0.4 ? 0 : Math.min(target, Math.sqrt(9 * (toStop - 0.3)));
           }
-        }
-        c.shy = (c.shy || 0) - dt;
-        // זכות מעבר בצומת: ממתינים לפני הצומת עד שהמסלול פנוי
-        let yields = false;
-        if (!red && jn.deg > 2 && toStop < 9 && c.ghost <= 0 && (c.shy > 0 || !askNode(c, jn, J, via ? c.n2 : c.nx)) && toStop > -1.5) {
-          // מחכה כבר הרבה: פונה לרחוב אחר שהדרך אליו פנויה, כמו נהג שמתייאש מהפקק
-          if (!via && (c.idle || 0) > 7 && !(c.shy > 0) && toStop < 2.5 && left > c.turnD + 0.3) for (const o of jn.out) {
-            if (o === c.nx || o.to === J.from || o.inner || (o.len < 25 && !o.ring) || (c.bus && (o.speed < 9 || Math.abs(bend(J, o)) > 1.5)) || !askNode(c, jn, J, o)) continue;
-            c.nx = o;
-            c.n2 = null;
-            break;
-          }
-          yields = true;
-          target = toStop < 0.5 ? 0 : Math.min(target, (toStop / 9) * e.speed);
-        }
+        } else c.no = '';
         // אוטובוס בתחנה: נצמד למדרכה, עוצר, מחכה לנוסעים וממשיך
         c.dwell = 0;
         if (c.bus && e.stops) for (const s of e.stops) {
@@ -960,15 +1272,15 @@
           c.wait -= dt;
           c.v = 0;
         }
-        // לעולם לא נכנסים לתוך רכב אחר, גם כשזכות הקדימה לא ברורה
-        if (c.v > 0 && !(c.ghost > 0 && !c.side)) for (const o of cars) {
+        // מישהו עומד ממש מולנו (גם אם זכות הקדימה לא ברורה): עוצרים לפניו
+        if (c.v > 0) for (const o of cars) {
           const rx = o.x - c.x, rz = o.z - c.z;
           if (o === c || !o.e) continue;
           if (rx > 14 || rx < -14 || rz > 14 || rz < -14 || rx * c.dx + rz * c.dz < 0) continue;
-          const adv = 0.35 + c.v * 0.12;
-          // כבר חופפים זה לזה: אחד יוצא קודם, אחרת שניהם נעולים
-          if (c.id < o.id && hits(c, o, 0, -0.05)) continue;
-          if (hits(c, o, adv, 0.08) && !(o.blk === c && c.id < o.id && !hits(c, o, 0.1, 0))) {
+          const k = gapOf(peek(c, 0.3 + c.v * 0.12, c.off), o);
+          if (k < 0.03 && k < gapOf(c, o) - 0.002) {
+            // נוסעים באותו כיוון והוא מהיר ממני — אין צורך לעצור
+            if (o.v > c.v && o.dx * c.dx + o.dz * c.dz > 0.9) continue;
             c.v = 0;
             target = 0;
             c.blk = o;
@@ -980,72 +1292,107 @@
         // אור בלם: מאט ממש, או עומד
         const braking = c.v < v0 - 1.2 * dt || c.v < 0.15 ? 1 : 0;
         c.brk = dt > 0.0005 ? G.moveToward(c.brk, braking, dt * (braking ? 12 : 5)) : c.brk;
-        // תקוע זמן רב מאחורי משהו שלא זז: עוקפים. תור ברמזור הוא לא "תקוע"
-        // (המספר = המקום בתור; מעגל של רכבים שחוסמים זה את זה גדל עד 20 ומתאפס)
-        const q0 = who && ahead < 3 ? who.queue || (who.jam ? 1 : 0) : 0;
-        // גם מי שנותן זכות קדימה הוא ״תור״ ולא ״תקוע״: אחרת אחרי 9 שניות הוא נדחף לתוך הכיכר ונערם על מי שבתוכה
-        c.queue = red || yields ? 1 : q0 && q0 < 20 ? q0 + 1 : 0;
-        c.jam = still && ahead < 3;
-        if (c.v < 0.3 && target < 0.3 && !c.queue) c.stuck += dt;
-        else c.stuck = Math.max(0, c.stuck - dt);
-        // גם תור אמיתי זז לפחות פעם במחזור רמזור; מי שלא זז יותר מזה — בפקק סגור במעגל, ומשתחרר
-        c.idle = c.v < 0.3 ? (c.idle || 0) + dt : 0;
-        if (c.idle > 24) {
+        c.idle = c.v < 0.3 && !c.dwell ? c.idle + dt : 0;
+        c.stuck = c.v < 0.3 && still && ahead < 3 && !red ? c.stuck + dt : 0;
+        // נעולים זה מול זה: מי שעוד לא נכנס לצומת נסוג מטר־שניים ומפנה
+        const jam = c.blk || (c.idle > 4 && ahead < 2.2 && who && (who.blk === c || who.scanWho === c || who.who === c || (c.idle > 6 && who.e && who.e.link && who.e.link !== e.link && who.no)) ? who : null);
+        if (jam && c.idle > 2.5 && !(e.link && jam.e && jam.e.link === e.link)) {
+          const o = jam;
+          if (!(o.back > 0 || o.wait > 0)) for (const q of [o.holds && !o.holds.length ? o : null, c.holds.length ? null : c, o.holds ? o : null, c]) if (q && canBack(q, 1.5)) { q.back = 1.5; break; }
+        }
+        const rx0 = c.x - px, rz0 = c.z - pz, far = Math.hypot(rx0, rz0), unseen = ctx.vx === undefined ? far > 90 : far > 150 || (far > 14 && rx0 * ctx.vx + rz0 * ctx.vz < 0);
+        // פקק שלא נפתר, במקום שלא רואים: הרכב ממשיך ברחוב אחר
+        if (c.idle > (unseen ? 20 : far > 70 ? 45 : 90)) {
           c.idle = 0;
-          c.stuck = 10;
+          spawn(c, px, pz, true);
+          continue;
         }
         // מכשול עומד (רכב חונה, השחקן): סוטים ימינה מיד אם אפשר, או עוקפים משמאל כשהנתיב הנגדי פנוי
-        if (still && ahead < 8 && c.ghost <= 0 && !red) {
-          const free = dodge < 0 || c.stuck > 5 || !cars.some((o) => {
+        if (still && ahead < (c.stV ? 15 : 8) && c.ghost <= 0 && !red && (c.stV || c.stuck > 2.5 || ahead > 3)) {
+          const free = dodge < 0 || c.stuck > 12 || !cars.some((o) => {
             const rx = o.x - c.x, rz = o.z - c.z, al = rx * c.dx + rz * c.dz, la = rx * c.dz - rz * c.dx;
-            return o !== c && al > -4 && al < 30 && la > 0.8 && la < 5.5;
+            return o !== c && al > -4 && al < 34 && la > 0.8 && la < 5.5 && !(o.v < 0.2 && o.dx * c.dx + o.dz * c.dz > 0.5);
           });
           if (free) {
             c.ghost = 4.5;
-            c.side = dodge;
-            c.stuck = 0;
+            c.side = c.off + dodge;
+            if (Math.abs(c.side) < 0.05) c.side = 0.05;
+            // צמוד מדי בשביל לצאת: קודם קצת אחורה
+            if (ahead < 5) retreat(c, 3, 4);
           }
-        } else if (c.stuck > 9) {
-          // פקק שלא נפתר: רחוק מהשחקן — הרכב עובר לרחוב אחר; קרוב אליו — מתקדם לאט
-          c.stuck = 0;
-          // (גם רכב קרוב שמאחורי הגב; מה שרואים — מחכה קודם בסבלנות)
-          const rx = c.x - px, rz = c.z - pz, far = Math.hypot(rx, rz);
-          if (far > 60 || (far > 14 && ctx.vx !== undefined && rx * ctx.vx + rz * ctx.vz < 0)) {
+        }
+        // לא הצלחתי לצאת מאחוריו: קצת אחורה וסטייה גדולה יותר
+        if (c.ghost > 0 && c.side && c.blk && !c.blk.model && c.idle > 1.5 && !(c.back > 0) && retreat(c, 3, 4) && c.back > 0) { c.side += Math.sign(c.side) * 0.4; c.idle = 0; }
+        // עוד לא עברתי את הרכב העומד: לא חוזרים לנתיב
+        if (c.ghost > 0 && c.side) for (const o of rects) {
+          const rx = o.x - c.x, rz = o.z - c.z, al = rx * c.dx + rz * c.dz;
+          if (Math.abs(rx * c.dz - rz * c.dx) < 4 && al > -(c.len + o.len) / 2 - 1.5 && al < 14) { c.ghost = Math.max(c.ghost, 1.3); break; }
+        }
+        c.ghost -= dt;
+        let step = 0;
+        if (c.back > 0) {
+          const d = Math.min(c.back, 1.3 * dt), q = pathAt(c, c.t - d - c.wb), rx = q.x + q.dz * c.off, rz = q.z - q.dx * c.off;
+          c.v = 0;
+          c.back -= d;
+          if (c.t - d < 0.1 || !canStep(c, -d)) c.back = 0;
+          else {
+            c.t -= d;
+            for (const h of c.holds) h.s -= d;
+            // הגב חוזר אל קו הנסיעה, לאט
+            c.rx += G.clamp(rx - c.rx, -2 * d, 2 * d);
+            c.rz += G.clamp(rz - c.rz, -2 * d, 2 * d);
+          }
+          if (c.back <= 0 && !(c.ghost > 0)) c.wait = 2;
+          place(c);
+        } else {
+          let off = G.moveToward(c.off, c.ghost > 0.8 ? c.side : base, dt * Math.min(2.4, c.v * (c.ghost > 0 && c.side ? 0.75 : 0.6) + (c.bike ? 0.3 : 0)));
+          step = c.v * dt;
+          // הכלל שאין לו יוצא מן הכלל: רכב לא נכנס לתוך רכב
+          if (step > 0 || off !== c.off) {
+            // רוכב עומד שזז הצידה: כל האופניים זזים, לא רק החזית
+            const sl = c.bike && step < 0.01 ? off - c.off : 0, sx = c.dz * sl, sz = -c.dx * sl;
+            c.rx += sx; c.rz += sz;
+            let o = bump(c, step, off);
+            // מישהו לידי מפריע לזוז הצידה: ממשיכים ישר
+            if (o && step > 0 && off !== c.off && !bump(c, step, c.off)) { o = null; off = c.off; }
+            if (o) {
+              c.rx -= sx; c.rz -= sz;
+              step = 0;
+              off = c.off;
+              c.v = 0;
+              c.blk = o;
+              c.blkT = 0.4;
+            }
+          }
+          c.off = off;
+          c.t += step;
+          for (let i = c.holds.length - 1; i >= 0; i--) {
+            const h = c.holds[i];
+            h.s += step;
+            // כל הרכב כבר ביציאה: הצומת פנוי
+            if (h.s > h.m.len + c.len + 6.5) {
+              leave(c, h);
+              c.holds.splice(i, 1);
+            }
+          }
+          let guard = 0, gone = false;
+          while (c.t > c.e.len && guard++ < 6) {
+            const n = c.nx || follow(c);
+            if (!n) {
+              gone = true;
+              break;
+            }
+            c.t -= c.e.len;
+            c.pe = c.e;
+            c.e = n;
+            c.nx = follow(c);
+          }
+          if (gone) {
             spawn(c, px, pz, true);
             continue;
           }
-          if ((c.pat = (c.pat || 0) + 1) < 3) continue;
-          c.pat = 0;
-          c.ghost = 2.5;
-          c.side = 0;
+          place(c);
         }
-        c.ghost -= dt;
-        c.off = G.moveToward(c.off, c.ghost > 0.8 ? c.side : base, dt * Math.min(2, c.v * 0.6));
-        const step = c.v * dt;
-        c.t += step;
-        for (let i = c.holds.length - 1; i >= 0; i--) {
-          const h = c.holds[i];
-          if (h.s >= 0 && (h.s -= step) < 0) {
-            leave(c, h.n);
-            c.holds.splice(i, 1);
-          }
-        }
-        let guard = 0;
-        while (c.t > c.e.len && guard++ < 4) {
-          const n = c.nx || nextEdge(c);
-          if (!n) {
-            spawn(c, px, pz, true);
-            break;
-          }
-          // עברנו את מרכז הצומת: משחררים אותו אחרי שכל אורך הרכב יצא
-          for (const h of c.holds) if (h.n === c.e.to && h.s < 0) h.s = c.len * 0.8 + 3;
-          c.t -= c.e.len;
-          c.pe = c.e;
-          c.e = n;
-          c.nx = c.n2 || nextEdge(c);
-          c.n2 = null;
-        }
-        place(c);
         q4.setFromAxisAngle(UP, c.h);
         p3.set(c.x, 0, c.z);
         m4.compose(p3, q4, s3);
@@ -1083,16 +1430,37 @@
     return {
       cars,
       edges,
+      links,
+      dbg: { zones, pathPts, stopLine, links4, usable, gapOf },
+      why(c) { // לבדיקות: שרשרת הסיבות לעמידה
+        const out = [], seen = new Set();
+        for (let q = c; q && !seen.has(q) && out.length < 14; ) {
+          seen.add(q);
+          if (!q.model) { out.push('RECT'); break; }
+          const l = q.e.link;
+          out.push([q.id, ['c', 'T', 'B', 'k'][q.cls], Math.round(q.x), Math.round(q.z), q.no + (q.no === 'line' ? q.why : ''), 'v' + q.v.toFixed(1), 'i' + q.idle.toFixed(0), q.blk ? 'BLK' : '', q.still ? 'still' : '', 'a' + (q.ahead2 || 0).toFixed(1), l ? 'r' + (l.len - q.pos).toFixed(1) + '/' + (l.stop || 0).toFixed(1) : 'in', q.holds.map((h) => 'h' + h.s.toFixed(1) + '/' + h.m.len.toFixed(0)).join('+'), q.back > 0 ? 'back' : '', q.wait > 0 ? 'wait' : ''].filter(Boolean).join(' '));
+          let n = q.blk || (q.ahead2 < 4 ? q.who || q.scanWho : null);
+          if (!n && q.no === 'cross') { const h = l.end.holds.find((h) => h.c !== q && zones(q.m, h.m).some((z) => h.s <= z.b1 + 0.4)); n = h && h.c; }
+          if (!n && q.no === 'space') n = q.m.out.cars.filter((o) => !o.bike).sort((a, b) => a.pos - b.pos)[0] || (l.end.holds.find((h) => h.m.out === q.m.out) || {}).c;
+          if (!n && q.no === 'line') n = l.cars.filter((o) => o.pos > q.pos).sort((a, b) => a.pos - b.pos)[0];
+          q = n;
+        }
+        if (seen.size && out.length < 14) out.push('END');
+        return out;
+      },
       // לבדיקות: הצבת רכב על קטע מסוים
       putCar(c, e, t) {
-        for (const h of c.holds) leave(c, h.n);
-        c.holds.length = 0;
+        quit(c);
+        c.m = null;
+        c.no = '';
+        c.back = c.idle = 0;
+        c.pos = e.link ? e.ls + t : 0;
         c.e = e;
         c.t = t;
-        c.pe = c.n2 = null;
+        c.pe = null;
         c.ghost = c.off = 0;
         place(c, true);
-        c.nx = nextEdge(c);
+        c.nx = follow(c);
       },
       update,
       signals: signals.map((s) => ({ x: s.n.x, z: s.n.z })),
