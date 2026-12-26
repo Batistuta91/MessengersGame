@@ -29,6 +29,7 @@
   const camO = new T.OrthographicCamera(-10, 10, 10, -10, 30, 280);
   const camP = new T.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 980);
   let camera = camO;
+  let room3 = null; // חדר פנימי שמצויר במקום העיר (מאפיית המצות)
   const tp = { yaw: 0, pitch: 0.22, vanOff: 0, lookT: 0, dist: 4.4 };
   const CAM_OFF = new T.Vector3(70, 70, 70);
   const CAM_DIR = CAM_OFF.clone().normalize();
@@ -363,7 +364,7 @@
       },
       render() {
         const U = mat.uniforms;
-        const wetV = Q.wet && G.STREET ? G.STREET.U.uWet.value : 0, want = conf(Q, !!camera.isPerspectiveCamera, wetV > 0.02);
+        const wetV = Q.wet && G.STREET && !room3 ? G.STREET.U.uWet.value : 0, want = conf(Q, !!camera.isPerspectiveCamera, wetV > 0.02);
         if ((want.fx || AAT) && !F) {
           F = makeFx();
           sizeFx();
@@ -380,7 +381,7 @@
         mat.uniforms.cfar.value = camera.far;
         mat.uniforms.persp.value = camera.isPerspectiveCamera ? 1 : 0;
         renderer.setRenderTarget(rt);
-        renderer.render(scene, camera);
+        renderer.render(room3 ? room3.scene : scene, camera);
         if (!fx && AAT) {
           run(pick(cur), F.full);
           run(F.aa, null);
@@ -496,6 +497,24 @@
     sortN = frameNo;
     if (frameNo % Q.shadowEvery === 0 || frameNo < 5) sun.shadow.needsUpdate = true;
     if (post && S.settings.shadows && frameNo > 2) post.prepare(renderer.buildLimit < 1e9 && (mode === 'title' ? frameNo % 4 === 0 : renderer.isGPU && frameNo % 20 === 0));
+    room3 = mode === 'matzah' && MZ ? MZ.view() : null;
+    if (room3) {
+      // בתוך החדר: בלי שמש, לילה וגשם של העיר
+      camera = room3.camera;
+      G.updateScene(room3.scene);
+      const U = post && post.mat.uniforms, n0 = U && U.night.value, w0 = U && U.warm.value.clone();
+      if (U) {
+        U.night.value = 0.35;
+        U.warm.value.setRGB(1.01, 1, 0.98);
+      }
+      if (post && S.settings.shadows) post.render();
+      else renderer.render(room3.scene, camera);
+      if (U) {
+        U.night.value = n0;
+        U.warm.value.copy(w0);
+      }
+      return;
+    }
     G.updateScene(scene);
     if (S.settings.shadows) renderMirrors();
     if (post && S.settings.shadows) post.render();

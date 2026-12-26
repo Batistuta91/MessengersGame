@@ -420,32 +420,68 @@ body.touch #bigmap .bm-tip { display: none; }
 @keyframes loadPulse { 50% { opacity: .45; } }
 
 /* מאפיית מצות */
-#matzah { z-index: 75; }
-#matzah .mz-card { background: #1d140e; border: 3px solid #d6a050; border-radius: 12px; padding: 12px 14px; width: min(680px, 96vw); max-height: 100vh; max-height: 100dvh; overflow-y: auto; box-sizing: border-box; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.6); text-align: center; }
-#matzah .mz-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
-#matzah .mz-head b { color: #ffd23f; font-size: 20px; }
-#matzah #mz-clock { font-weight: 800; font-size: 18px; }
-#matzah #mz-clock.low { color: #ff6b6b; }
-#matzah #mz-count { font-weight: 700; color: #f3d38a; }
-#matzah #mz-exit { padding: 6px 12px; font-size: 15px; white-space: nowrap; touch-action: manipulation; }
-#matzah canvas { width: 100%; height: auto; max-height: calc(100vh - 190px); max-height: calc(100dvh - 190px); object-fit: contain; border-radius: 8px; display: block; }
-#matzah .mz-tip { margin: 8px 0; min-height: 22px; font-size: 15px; opacity: .9; }
-#matzah .mz-btns { display: flex; gap: 10px; justify-content: center; direction: ltr; }
-#matzah .mz-btns .btn { min-width: 140px; font-size: 22px; padding: 12px 18px; touch-action: manipulation; direction: rtl; }
+#matzah { z-index: 75; background: none; padding: 0; display: block; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
+#matzah.hidden { display: none; }
+body.in-bakery #touch, body.in-bakery #hud, body.in-bakery #toasts { visibility: hidden; }
+#matzah .mz-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 22px max(14px, env(safe-area-inset-left)); background: linear-gradient(rgba(20,10,4,.72), rgba(20,10,4,0)); }
+#matzah #mz-exit { padding: 7px 14px; font-size: 15px; white-space: nowrap; touch-action: manipulation; }
+#matzah .mz-steps { display: flex; gap: 6px; }
+#matzah .mz-steps span { padding: 5px 14px; border-radius: 99px; background: rgba(30,17,8,.62); border: 1px solid rgba(255,220,160,.25); font-size: 15px; font-weight: 700; color: rgba(255,240,215,.6); transition: background .2s, color .2s, transform .2s; }
+#matzah .mz-steps span.ok { color: #9fe3b4; }
+#matzah .mz-steps span.on { background: #ffd23f; border-color: #ffd23f; color: #3a2108; transform: scale(1.08); }
+#matzah .mz-info { display: flex; gap: 12px; align-items: center; font-weight: 800; font-size: 19px; text-shadow: 0 1px 4px #000; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#matzah #mz-count { color: #ffdf9a; font-size: 22px; }
+#matzah #mz-clock.low { color: #ff8d7d; }
+#matzah .mz-low { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; background: linear-gradient(rgba(20,10,4,0), rgba(20,10,4,.74)); }
+#matzah .mz-tip { font-size: 16px; font-weight: 600; text-align: center; text-shadow: 0 1px 4px #000; }
+#matzah .mz-bar { position: relative; width: min(460px, 74vw); height: 22px; border-radius: 99px; background: rgba(24,12,5,.86); border: 2px solid rgba(255,226,170,.55); direction: ltr; }
+#matzah .mz-bar i { position: absolute; top: 0; bottom: 0; }
+#matzah .mz-bar .f { left: 0; border-radius: 99px; background: linear-gradient(#ffe9b0, #eab558); }
+#matzah .mz-bar .z, #matzah .mz-bar .n { display: none; }
+#matzah .mz-bar.holes .z, #matzah .mz-bar.oven .z, #matzah .mz-bar.holes .n, #matzah .mz-bar.oven .n { display: block; }
+#matzah .mz-bar .z { background: #3fd67c; border-radius: 5px; }
+#matzah .mz-bar.oven .z { background: rgba(255,196,60,.42); box-shadow: inset 0 0 0 2px #ffd23f; z-index: 1; }
+#matzah .mz-bar.oven .f { background: linear-gradient(90deg, #fff1cf, #f3b04a 70%, #c9401f); background-size: min(460px, 74vw) 100%; }
+#matzah .mz-bar .n { width: 6px; margin-left: -3px; top: -6px; bottom: -6px; border-radius: 4px; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.7); z-index: 2; }
+#matzah .mz-bar b { position: absolute; inset: 0; line-height: 19px; text-align: center; font-size: 13px; color: #fff; text-shadow: 0 1px 3px #000, 0 0 3px #000; direction: rtl; z-index: 3; }
+#matzah .mz-btns { display: flex; gap: 14px; justify-content: center; direction: ltr; }
+#matzah .mz-btns .btn { min-width: 170px; font-size: 22px; padding: 12px 20px; touch-action: manipulation; direction: rtl; }
+#matzah .mz-flash { position: absolute; top: 24%; left: 0; right: 0; padding: 0 12px; text-align: center; font-size: 40px; font-weight: 900; opacity: 0; pointer-events: none; text-shadow: 0 3px 0 rgba(30,14,4,.85), 0 0 16px rgba(30,14,4,.9); }
+#matzah .mz-flash.good { color: #ffe07a; }
+#matzah .mz-flash.bad { color: #ff9384; }
+#matzah .mz-flash.go { animation: mzPop .95s ease-out both; }
+@keyframes mzPop { 0% { opacity: 0; transform: scale(.6); } 18% { opacity: 1; transform: scale(1.1); } 30% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-18px); } }
+#matzah.over .mz-top, #matzah.over .mz-low, #matzah.over .mz-flash { display: none; }
+#matzah .mz-end { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, 94vw); max-height: 94vh; max-height: 94dvh; overflow-y: auto; box-sizing: border-box; padding: 16px 20px; text-align: center; background: rgba(32,18,9,.9); border: 2px solid #d6a050; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.6); touch-action: pan-y; }
+#matzah .mz-end.hidden { display: none; }
 #matzah .mz-end h2 { color: #ffd23f; margin: 6px 0; }
 #matzah .mz-stats { list-style: none; padding: 0; margin: 8px auto; max-width: 340px; }
 #matzah .mz-stats li { display: flex; justify-content: space-between; padding: 4px 6px; border-bottom: 1px dashed rgba(255,255,255,.15); }
 #matzah .mz-note { opacity: .8; font-size: 14px; }
 #matzah .stars { font-size: 34px; color: #ffd23f; }
-/* טלפון לרוחב: הכול חייב להיכנס לגובה המסך */
+/* טלפון לרוחב */
 @media (max-height: 500px) {
-  #matzah .mz-card { padding: 6px 10px; }
-  #matzah .mz-head { margin-bottom: 4px; }
-  #matzah .mz-head b { font-size: 15px; }
-  #matzah #mz-clock { font-size: 14px; }
-  #matzah .mz-tip { margin: 4px 0; min-height: 0; font-size: 12px; }
-  #matzah .mz-btns .btn { padding: 6px 14px; font-size: 16px; }
-  #matzah canvas { max-height: calc(100vh - 118px); max-height: calc(100dvh - 118px); }
+  #matzah .mz-top { padding-top: max(6px, env(safe-area-inset-top)); }
+  #matzah #mz-exit { padding: 4px 10px; font-size: 13px; }
+  #matzah .mz-steps span { font-size: 12px; padding: 3px 10px; }
+  #matzah .mz-info { font-size: 15px; gap: 9px; }
+  #matzah #mz-count { font-size: 17px; }
+  #matzah .mz-low { gap: 6px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  #matzah .mz-tip { font-size: 12px; }
+  #matzah .mz-bar { height: 16px; }
+  #matzah .mz-bar b { line-height: 13px; font-size: 11px; }
+  #matzah .mz-btns .btn { padding: 7px 16px; font-size: 17px; min-width: 140px; }
+  #matzah .mz-flash { font-size: 30px; }
+  #matzah .mz-end { padding: 8px 16px; }
+  #matzah .mz-end h2 { font-size: 18px; margin: 2px 0; }
+  #matzah .stars { font-size: 24px; }
+  #matzah .mz-stats { margin: 4px auto; font-size: 13px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; max-width: 420px; }
+  #matzah .mz-stats li { padding: 2px 4px; }
+  #matzah .mz-note { font-size: 12px; margin: 4px 0; }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  #matzah .mz-top { flex-wrap: wrap; }
+  #matzah .mz-steps { order: 3; width: 100%; justify-content: center; }
 }
 
 /* כותרת משנה באנגלית במסך הפתיחה */
