@@ -514,8 +514,16 @@
       camP.updateProjectionMatrix();
     }
   }
-  const isFirst = () => S.settings.cam === 'first' && mode !== 'title' && !camShot;
-  const isThird = () => S.settings.cam !== 'iso' && mode !== 'title';
+  // הטעינה מתחילה (מוסתרת) במבט של המשחק עצמו, ורק אחריו מסך הפתיחה: מה שהמשחק צריך עולה לכרטיס המסך כבר אז,
+  // ולא בלחיצה על ״שחקו״
+  let peek = 1;
+  renderer.domElement.style.visibility = 'hidden';
+  const endPeek = () => {
+    peek = -frameNo;
+    renderer.domElement.style.visibility = '';
+  };
+  const isFirst = () => S.settings.cam === 'first' && (mode !== 'title' || peek > 0) && !camShot;
+  const isThird = () => S.settings.cam !== 'iso' && (mode !== 'title' || peek > 0);
   let lastPixMode = null;
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -2733,6 +2741,8 @@
       $('btn-play').textContent = bootPct ? 'טוען… ' + bootPct + '%' : 'טוען…';
       return setTimeout(bootReady, 120);
     }
+    if (peek > 0) endPeek();
+    if (mode === 'title' && frameNo < 4 - peek && performance.now() - bootT < 27000) return setTimeout(bootReady, 60);
     renderer.buildLimit = 7; // אלפיות שנייה לפריים (js/engine.js)
     // המפה הקטנה מצוירת כבר במסך הפתיחה, ולא בלחיצה על ״שחקו״
     if (mode === 'title') drawMinimap();
@@ -2781,6 +2791,7 @@
   let rescueT = 0;
   function startPlay() {
     mode = 'play';
+    if (peek > 0) endPeek();
     rescue(true);
     keepAwake();
     if (S.flags.justTraveled) {
@@ -3957,7 +3968,7 @@
     }
   }
   function updateEnv(dt) {
-    const h = mode === 'title' ? 18.5 : S.time;
+    const h = mode === 'title' && !(peek > 0) ? 18.5 : S.time;
     const wet = SKY.weather(dt, (M && M.rain) || 0), rain = SKY.over();
     const e = SKY.evalEnv(h, rain), night = e.n;
     scene.background.copy(e.hor);
@@ -4405,7 +4416,7 @@
       updateCam();
     } else {
       camera = camO;
-      if (mode === 'title') titleCam(dt);
+      if (mode === 'title' && !(peek > 0)) titleCam(dt);
       else followCam(dt);
       updateCam();
       camO.position.copy(camTarget).add(CAM_OFF);

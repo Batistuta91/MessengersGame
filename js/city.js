@@ -2426,6 +2426,79 @@
         }
       }
     }
+    // רחובות ראשיים: גדר חיה וקבוצות פריחה בין המדרכה לדשא, וערוגות באי התנועה שבין שני הכיוונים (אקראיות נפרדת)
+    if (ST) {
+      const rh = G.rng(42017), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0, st = few ? 1.7 : 1.15;
+      const big = roads.filter((r) => r.cls === 'major' && r.w >= 8), keep = [];
+      for (const set of [W.spots || {}, W.places || {}])
+        for (const k in set) for (const p of Array.isArray(set[k]) ? set[k] : [set[k]]) if (p && p.x !== undefined) keep.push(p);
+      const bush = (x, z, k, sc) => { const t = tileAt(x, z); (t.xb || (t.xb = [])).push([k, x, z, rh() * 6.28, sc, 0]); };
+      const lim = W.HALF + 25, seg = [], ord = new Map(roads.map((r, i) => [r, i]));
+      for (const r of big) for (let i = 1; i < r.pts.length; i++) if (r.oneway) seg.push([r, r.pts[i - 1], r.pts[i]]);
+      // המרחק לשפת הכביש הקרוב האחר, לאורך הניצב
+      let pair = [];
+      const across = (x, z, nx, nz) => {
+        let best = null;
+        for (const [r, a, b] of pair) {
+          const ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez);
+          if (L < 0.1 || Math.abs(ex * nx + ez * nz) > L * 0.2) continue;
+          const dt = nx * ez - nz * ex, qx = a[0] - x, qz = a[1] - z, d = (qx * ez - qz * ex) / dt, t = (qx * nz - qz * nx) / dt;
+          if (d > 0 && d < 24 && t >= 0 && t <= 1 && (!best || d < best.d)) best = { d, r };
+        }
+        return best;
+      };
+      // מתרחקים מצמתים, כדי לא להסתיר למי שפונה
+      const cross = (rd, x, z) => {
+        let hit = false;
+        near(x - 9, z - 9, x + 9, z + 9, (o) => {
+          if (hit || o.t !== 4 || o.rd === rd || o.rd.cls === 'path') return;
+          const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez, t = L2 ? G.clamp(((x - o.ax) * ex + (z - o.az) * ez) / L2, 0, 1) : 0;
+          if (Math.hypot(x - o.ax - ex * t, z - o.az - ez * t) < o.w / 2 + 4.5 && !(o.rd.oneway && rd.oneway && o.rd.name === rd.name)) hit = true;
+        });
+        return hit;
+      };
+      const close = (list, rd, x1, z1, x2, z2) => list.filter(([r, a, b]) => r !== rd && !(a[0] < x1 && b[0] < x1) && !(a[0] > x2 && b[0] > x2) && !(a[1] < z1 && b[1] < z1) && !(a[1] > z2 && b[1] > z2));
+      for (const rd of big) {
+        const X = rd.pts.map((p) => p[0]), Z = rd.pts.map((p) => p[1]);
+        rd.mate = rd.oneway ? close(seg, rd, Math.min(...X) - 24, Math.min(...Z) - 24, Math.max(...X) + 24, Math.max(...Z) + 24) : [];
+      }
+      for (const rd of big) for (const side of [1, -1]) {
+        let run = 0, kind = 0, gap = 0, next = 3;
+        for (let i = 1; i < rd.pts.length; i++) {
+          const [ax, az] = rd.pts[i - 1], [bx, bz] = rd.pts[i], L = Math.hypot(bx - ax, bz - az);
+          if (L < 0.1) continue;
+          const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side;
+          // רק קטעים שקרובים לקטע הזה
+          const x1 = Math.min(ax, bx) - 24, x2 = Math.max(ax, bx) + 24, z1 = Math.min(az, bz) - 24, z2 = Math.max(az, bz) + 24;
+          pair = next < L ? close(rd.mate, rd, x1, z1, x2, z2) : [];
+          for (; next < L; next += st) {
+            const x = ax + ux * next, z = az + uz * next;
+            if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
+            if (run <= 0) {
+              if (gap <= 0) { gap = 2 + rh() * 5; kind = rh() < 0.6 ? 0 : rh() < 0.5 ? 1 : 2; run = -1; }
+              gap -= st;
+              if (gap <= 0) run = kind ? 4 + rh() * 4 : 9 + rh() * 16;
+              continue;
+            }
+            run -= st;
+            const m = rd.oneway ? across(x, z, nx, nz) : null;
+            if (m) {
+              const g = m.d - rd.w / 2 - m.r.w / 2;
+              if (g < 1.1 || g > 9 || ord.get(rd) > ord.get(m.r)) continue;
+              const px = x + nx * (rd.w / 2 + g / 2), pz = z + nz * (rd.w / 2 + g / 2);
+              if (cross(rd, px, pz) || !isFree(px, pz, 0.35) || keep.some((p) => Math.hypot(p.x - px, p.z - pz) < 6)) continue;
+              bush(px, pz, kind, Math.min(0.95, 0.55 + g * 0.12));
+              continue;
+            }
+            const px = x + nx * (rd.w / 2 + 3.75), pz = z + nz * (rd.w / 2 + 3.75);
+            if (!isFree(px, pz, 0.3) || !W.isGrass(px, pz) || cross(rd, px, pz) || keep.some((p) => Math.hypot(p.x - px, p.z - pz) < 7)) continue;
+            bush(px, pz, kind, 0.72 + rh() * 0.2);
+          }
+          next -= L;
+        }
+      }
+      for (const rd of big) delete rd.mate;
+    }
     if (PK)
       PK.plan({
         W, D, scene, TILE, HALF: W.HALF, pip, near, nearRoads, isFree, addSeg, addCircle: W.addCircle, tileAt, decal: W.decal, areaAt: (x, z) => W.areaAt(x, z),
