@@ -578,8 +578,9 @@
         S.door = { x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, e };
         if (!b.shop && !b.used && fam !== 'ind') { f.ga |= 1 << kd % 12; if (n > 12) f.ga &= 0xfff; }
         if (S.stair && n > 2 && b.levels > 2) { m2 |= 1 << kd % 12; a &= ~(1 << kd % 12); }
-        if (b.used || b.shop) f.g0 = b.shop ? R.BLANK : m;
+        if (b.used || b.shop) f.g0 = m;
       }
+      if (e.shop) f.g0 = R.BLANK; // קיר חלק רק איפה שיש חנות
       f.r = rowsOf(m, al, alt2); f.m = a + 4096 * m2;
       f.gr = rowsOf(f.g0, ga, ga); f.gm = f.ga;
       f.bal = S.bal && !short && !f.nob && b.levels >= (fam === 'villa' ? 2 : 3) && !b.used ? a : 0;

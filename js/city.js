@@ -2770,7 +2770,7 @@
     }
     // רחוב ראשי של ממש: שורת חנויות צמודות בכל קומת קרקע שפונה אליו (אקראיות נפרדת — שום דבר אחר בעיר לא זז)
     function shopRows() {
-      const MAIN = { hod: ['דרך רמתיים'] }[W.cityId], out = [];
+      const MAIN = { hod: ['דרך רמתיים'], pt: ['חיים עוזר', 'ההסתדרות', 'חובבי ציון', 'זאב אורלוב'], rh: ['הרב שלום שבזי', 'יהושע בן נון'] }[W.cityId], out = [];
       if (!MAIN) return out;
       const r = G.rng(90210), bag = [];
       let last = -1;
@@ -2784,10 +2784,11 @@
         return k;
       };
       for (const b of B) {
-        if (b.used || b.office || b.land || b.area < 60 || b.area > 3000 || !b.edges) continue;
+        // בתים פרטיים עם גג רעפים נשארים בתים
+        if (b.used || b.office || b.land || b.area < 60 || b.area > 3000 || !b.edges || (b.gable && W.cityId !== 'hod')) continue;
         for (const e of b.edges) {
           if (e.L < 5.4) continue;
-          const q = nearestRoad(e.mx, e.mz, 32, (o) => o.cls === 'major' && o.rd && MAIN.includes(o.rd.name));
+          const q = nearestRoad(e.mx, e.mz, 32, (o) => o.cls !== 'path' && o.rd && MAIN.includes(o.rd.name));
           if (!q || q.d > q.seg.w / 2 + 15.5 || (e.nx * (q.x - e.mx) + e.nz * (q.z - e.mz)) / q.d < 0.75) continue;
           const old = b.shop && tileAt(b.cx, b.cz).shops.find((s) => s.e === e), ux = (e.bx - e.ax) / e.L, uz = (e.bz - e.az) / e.L, H = e.L / 2 - 0.35;
           for (const [u0, u1] of old ? [[-H, -old.fl / 2 - 0.25], [old.fl / 2 + 0.25, H]] : [[-H, H]]) {
@@ -2797,11 +2798,13 @@
             for (let i = 0; i < n; i++) {
               const u = u0 + (i + 0.5) * w, x = e.mx + ux * u, z = e.mz + uz * u;
               // קיר של שכן, חומה או עמדה צמודים לחזית: אין שם חנות
-              if (!isFree(x + e.nx * 1.5, z + e.nz * 1.5, 0.7)) continue;
+              if (!isFree(x + e.nx * 1.1, z + e.nz * 1.1, 0.4)) continue;
+              // שני מבנים חופפים במפה: חזית אחת מספיקה
+              if ((W.shops || []).some((q) => Math.hypot(q.x - x - e.nx * 1.6, q.z - z - e.nz * 1.6) < 3.6)) continue;
               const k = next();
               e.shop = b.shop = true;
               out.push({ t: tileAt(b.cx, b.cz), s: { e: Object.assign({}, e, { mx: x, mz: z, L: w, shop: true, h: b.h + (b.gable ? 0 : BL ? 0.4 : 0.7) }), fl: Math.min(w - 0.3, 14), kind: SHOPS[(k / 3) | 0], v: k % 3, row: true } });
-              W.shops.push({ x: x + e.nx * 1.6, z: z + e.nz * 1.6, ang: Math.atan2(e.nx, e.nz), nx: e.nx, nz: e.nz, ux, uz });
+              (W.shops || (W.shops = [])).push({ x: x + e.nx * 1.6, z: z + e.nz * 1.6, ang: Math.atan2(e.nx, e.nz), nx: e.nx, nz: e.nz, ux, uz });
             }
           }
         }
@@ -2815,7 +2818,7 @@
       SX.plan({ W, roads, isFree, nearestRoad, tileAt, tiles, SHOPS, extra: shopRows() });
       // רחבה מרוצפת לפני כל חנות (במקום דשא עד הקיר)
       for (const t of tiles.values()) for (const s of t.shops) {
-        const q = nearestRoad(s.e.mx, s.e.mz, s.row ? 32 : 16, (o) => o.cls === 'major'), P = q && SX.apron(s, q);
+        const q = nearestRoad(s.e.mx, s.e.mz, s.row ? 32 : 16, (o) => o.cls === 'major' || (s.row && o.cls !== 'path')), P = q && SX.apron(s, q);
         if (!P) continue;
         s.ap = P;
         const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]);
