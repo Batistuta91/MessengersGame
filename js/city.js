@@ -204,7 +204,8 @@
         if (!ok || o.t !== 4) return;
         const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez;
         const t = L2 ? G.clamp(((x - o.ax) * ex + (z - o.az) * ez) / L2, 0, 1) : 0;
-        const pad = o.rd.cls === 'path' || o.rd.t === 'service' ? 0.25 : 3;
+        // בכביש מפוצל אין מדרכה בצד האי: הדשא מתחיל מיד אחרי אבן השפה
+        const pad = o.rd.cls === 'path' || o.rd.t === 'service' ? 0.25 : o.rd.split && (z - o.az) * ex - (x - o.ax) * ez < 0 ? 0.45 : 3;
         // הריבון של הכביש ממשיך עד 4 מטר מעבר לקצה הקטע
         if (Math.hypot(x - o.ax - ex * t, z - o.az - ez * t) < o.w / 2 + pad) ok = false;
       });
@@ -232,11 +233,13 @@
       if (G.LANDMARKS && G.LANDMARKS.skipRoad(r)) continue; // גשר הולכי רגל: מודל, לא שביל על הכביש
       if (t === 'construction' || t === 'proposed' || t === 'platform') continue;
       const cls = MAJOR.has(r.t) ? 'major' : PATHS.has(t) ? 'path' : 'minor';
-      const w = RW[t] || (cls === 'major' ? 9 : cls === 'path' ? 2 : 6);
+      // דרך רמתיים: שני נתיבים לכל כיוון, מדרכה רק בצד ימין, וביניהם אי תנועה נטוע (js/landmarks.js, site ram)
+      const split = W.cityId === 'hod' && r.n === 'דרך רמתיים' && r.o === 1;
+      const w = split ? 7 : RW[t] || (cls === 'major' ? 9 : cls === 'path' ? 2 : 6);
       const pts = [];
       for (let i = 0; i < r.p.length; i += 2) pts.push([r.p[i], r.p[i + 1]]);
       if (pts.length < 2) continue;
-      const rd = { pts, cls, w, t, name: r.n, ne: r.ne, oneway: r.o === 1 };
+      const rd = { pts, cls, w, t, name: r.n, ne: r.ne, oneway: r.o === 1, split };
       roads.push(rd);
       for (let i = 0; i < pts.length - 1; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
@@ -593,7 +596,7 @@
         ribbon(zoneOf(r.cls === 'major' ? zMajor : zMinor, r), r.pts, r.w, r.cls === 'major' ? 0.04 : 0.034, 1, r.w, 0, 'join', zoneOf(zMinor, r));
         if (r.t !== 'service') {
           ribbon(zoneOf(zWalk, r), r.pts, 2.8, 0.03, 1, 2, r.w / 2 + 1.4, 'join');
-          ribbon(zoneOf(zWalk, r), r.pts, 2.8, 0.03, -1, 2, -(r.w / 2 + 1.4), 'join');
+          if (!r.split) ribbon(zoneOf(zWalk, r), r.pts, 2.8, 0.03, -1, 2, -(r.w / 2 + 1.4), 'join');
         }
         if (r.name === 'הבנים') ribbon(bufFlood, r.pts, r.w + 1, 0.06, 1, 4, 0);
       }
@@ -2321,7 +2324,7 @@
           if (d >= nextT) {
             nextT = d + 9 + rnd() * 6;
             for (const side of [1, -1]) {
-              if (rnd() < 0.4) continue;
+              if (rnd() < 0.4 || (rd.split && side < 0)) continue;
               const tx = x + nx * side * (rd.w / 2 + 2.6), tz = z + nz * side * (rd.w / 2 + 2.6);
               if (treeOK(tx, tz, 1.2)) {
                 const palm = rd.cls === 'major' && rnd() < 0.45;
@@ -2333,7 +2336,7 @@
           if ((rd.cls === 'major' || (rd.cls === 'minor' && rd.w >= 5)) && d >= nextL) {
             nextL = d + (rd.cls === 'major' ? 24 : 32) + rnd() * 6;
             const lx = x + nx * (rd.w / 2 + 0.9), lz = z + nz * (rd.w / 2 + 0.9);
-            if (treeOK(lx, lz, 0.6)) {
+            if (!rd.split && treeOK(lx, lz, 0.6)) {
               lamps.push([lx, lz, Math.atan2(-nx, -nz)]);
               // הזווית: הזרוע פונה לכביש
               tileAt(lx, lz).lamps.push([lx, lz, Math.atan2(-nx, -nz)]);
@@ -2413,7 +2416,7 @@
         for (let i = 0; i < rd.pts.length - 1; i++) {
           const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az);
           for (; next < acc + L; next += gap * (0.6 + rs() * 0.8)) {
-            const s = next - acc, ux = (bx - ax) / L, uz = (bz - az) / L, side = rs() < 0.5 ? 1 : -1, off = side * (rd.w / 2 + 2.35);
+            const s = next - acc, ux = (bx - ax) / L, uz = (bz - az) / L, side = rs() < 0.5 || rd.split ? 1 : -1, off = side * (rd.w / 2 + 2.35);
             const x = ax + ux * s - uz * off, z = az + uz * s + ux * off, u = rs();
             const kind = rd.cls === 'major' ? (u < 0.5 ? 'bench' : 'bin') : u < 0.25 ? 'bench' : u < 0.6 ? 'bin' : 'dump';
             const rad = kind === 'bin' ? 0.3 : 0.75;
@@ -2462,7 +2465,7 @@
         const X = rd.pts.map((p) => p[0]), Z = rd.pts.map((p) => p[1]);
         rd.mate = rd.oneway ? close(seg, rd, Math.min(...X) - 24, Math.min(...Z) - 24, Math.max(...X) + 24, Math.max(...Z) + 24) : [];
       }
-      for (const rd of big) for (const side of [1, -1]) {
+      for (const rd of big) for (const side of rd.split ? [1] : [1, -1]) {
         let run = 0, kind = 0, gap = 0, next = 3;
         for (let i = 1; i < rd.pts.length; i++) {
           const [ax, az] = rd.pts[i - 1], [bx, bz] = rd.pts[i], L = Math.hypot(bx - ax, bz - az);
@@ -2491,6 +2494,7 @@
               continue;
             }
             const px = x + nx * (rd.w / 2 + 3.75), pz = z + nz * (rd.w / 2 + 3.75);
+            if (rd.split && px > 425 && pz > -410 && pz < -354) continue; // גן הגיבורים: שם יש קיר אבן
             if (!isFree(px, pz, 0.3) || !W.isGrass(px, pz) || cross(rd, px, pz) || keep.some((p) => Math.hypot(p.x - px, p.z - pz) < 7)) continue;
             bush(px, pz, kind, 0.72 + rh() * 0.2);
           }
@@ -3198,7 +3202,7 @@
       let len = 0;
       for (let i = 0; i < rd.pts.length - 1; i++) len += Math.hypot(rd.pts[i + 1][0] - rd.pts[i][0], rd.pts[i + 1][1] - rd.pts[i][1]);
       if (len < 40) continue;
-      for (const side of [1, -1]) {
+      for (const side of rd.split ? [1] : [1, -1]) {
         const off = side * (rd.w / 2 + 1.4);
         const pts = rd.pts.map((p, i) => {
           const a = rd.pts[Math.max(0, i - 1)], b = rd.pts[Math.min(rd.pts.length - 1, i + 1)];

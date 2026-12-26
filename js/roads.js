@@ -242,7 +242,8 @@
       };
       const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
       const CH = 0.115;
-      const colorAt = (rd, k, edge) => {
+      const colorAt = (rd, k, edge, inner) => {
+        if (inner) return k % 2 ? WHT : GREYS[0].clone().multiplyScalar(0.28);
         const u = hash(rd.pts[0][0], rd.pts[0][1]);
         if (edge < 13) return k % 2 ? WHT : RED;
         if (u < (rd.cls === 'major' ? 0.45 : 0.22)) return k % 2 ? WHT : BLU;
@@ -275,7 +276,7 @@
             const m = (a + e) / 2, mx = o.ax + ux * m + N[0] * h, mz = o.az + uz * m + N[1] * h;
             if (!mine(mx, mz) || inOther(mx + N[0] * 0.05, mz + N[1] * 0.05, rd, close)) continue;
             const edge = Math.min(J0 ? m - s0 : 99, J1 ? s1 - m : 99);
-            curb(o.ax + ux * a + N[0] * h, o.az + uz * a + N[1] * h, o.ax + ux * e + N[0] * h, o.az + uz * e + N[1] * h, N, N, colorAt(rd, k, edge), CH, CH);
+            curb(o.ax + ux * a + N[0] * h, o.az + uz * a + N[1] * h, o.ax + ux * e + N[0] * h, o.az + uz * e + N[1] * h, N, N, colorAt(rd, k, edge, rd.split && side < 0), CH, CH);
           }
         }
         // פס בין s0..s1 לאורך, בין l0..l1 לרוחב

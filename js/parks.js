@@ -518,7 +518,7 @@
       if (L < 5 || r() < 0.35) continue;
       let nx = -ez / L, nz = ex / L;
       if (!C.pip(ax + ex / 2 + nx, az + ez / 2 + nz, p)) { nx = -nx; nz = -nz; }
-      for (let s = 1; s < L - 1; s += 0.95) { if (((s / 11) | 0) % 3 === 2) continue; const x = ax + (ex / L) * s + nx * 0.7, z = az + (ez / L) * s + nz * 0.7; if (hd < 260 && C.isFree(x, z, 0.4) && offRoad(x, z, 0.4) && offP(x, z, 0.5) && C.clear(x, z, 7)) { bush(x, z, 0.95 + r() * 0.2, r() < 0.04 ? 1 : 0, r); hd++; } }
+      for (let s = 1; s < L - 1; s += 0.95) { if (((s / 11) | 0) % 3 === 2) continue; const x = ax + (ex / L) * s + nx * 0.7, z = az + (ez / L) * s + nz * 0.7; if (C.W.cityId === 'hod' && x < 436 && x > 424 && z > -412 && z < -350) continue; if (hd < 260 && C.isFree(x, z, 0.4) && offRoad(x, z, 0.4) && offP(x, z, 0.5) && C.clear(x, z, 7)) { bush(x, z, 0.95 + r() * 0.2, r() < 0.04 ? 1 : 0, r); hd++; } }
     }
     // עצים, שיחים וסלעים
     for (let k = 0, m = Math.min(90, A / 95); k < m; k++) { const [x, z] = rp(); if (ok(p, x, z, 2.3, 0.8) && offP(x, z, 0.9)) { C.tree(x, z, 0.95 + r() * 0.65, r() < 0.12); C.addCircle(x, z, 0.45); } }
