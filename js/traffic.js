@@ -995,8 +995,14 @@
     // איפה הרכב יעמוד אחרי צעד קדימה — בלי להזיז אותו
     // מפנה מקום מאחור: אם צמודים אליי — קודם הם זזים קצת אחורה
     function retreat(c, d, n) {
+      if (!c.e || c.back > 0 || c.wait > 0) return false;
+      d = Math.min(d, c.t - 0.35);
+      if (d < 0.6) return false;
       if (canBack(c, d)) { c.back = d; return true; }
-      if (n > 0 && c.e && c.e.link) for (const o of c.e.link.cars) if (o !== c && o.pos < c.pos && c.pos - o.pos < (c.len + o.len) / 2 + d + 1.5 && !(o.back > 0) && o.v < 0.3) return retreat(o, d + 0.4, n - 1);
+      // מישהו צמוד מאחור (גם אם הוא עוד בצומת): שיזוז קודם
+      if (n > 0) for (const o of cars)
+        if (o !== c && o.e && Math.abs(o.x - c.x) < 14 && Math.abs(o.z - c.z) < 14 && o.dx * c.dx + o.dz * c.dz > 0.2 && o.v < 0.3 && !(o.back > 0) && !(o.wait > 0) && hits(c, o, -d - 0.3, 0) && !hits(c, o, 0, 0) && retreat(o, d + 0.4, n - 1)) return true;
+      if (d > 1.3 && canBack(c, d / 2)) { c.back = d / 2; return true; }
       return false;
     }
     // כמה תנוחות לאורך ההמשך, כשהזנב נגרר בהדרגה
@@ -1035,8 +1041,8 @@
     const canStep = (c, d) => !cars.some((o) => o !== c && o.e && hits(c, o, d, 0) && !hits(c, o, 0, 0));
     // נסיגה קצרה: מי שעומד לפני הצומת מפנה מקום למי שתקוע מולו
     function canBack(c, d) {
-      if (!c.e || (c.bike && c.idle < 2.5) || c.back > 0 || c.wait > 0 || c.t < d + 0.3) return false;
-      return !cars.some((o) => o !== c && o.e && hits(c, o, -d - 0.3, 0) && !hits(c, o, 0, 0)) && !rects.some((o) => hits(c, o, -d - 0.4, 0));
+      if (!c.e || (c.bike && c.idle < 0.8) || c.back > 0 || c.wait > 0 || c.t < d + 0.3) return false;
+      return !cars.some((o) => o !== c && o.e && hits(c, o, -d - 0.3, 0) && !hits(c, o, 0, 0)) && !rects.some((o) => hits(c, o, -d - 0.4, 0) && !hits(c, o, 0, 0));
     }
     // מיקומי המכשולים והרכבים גם במערכים שטוחים: רוב הזוגות רחוקים ונפסלים בלי לגעת באובייקטים
     const obst = [], OX = new Float64Array(1024), OZ = new Float64Array(1024);
