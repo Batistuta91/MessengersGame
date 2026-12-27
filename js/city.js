@@ -215,7 +215,7 @@
         const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez;
         const t = L2 ? G.clamp(((x - o.ax) * ex + (z - o.az) * ez) / L2, 0, 1) : 0;
         // בכביש מפוצל אין מדרכה בצד האי: הדשא מתחיל מיד אחרי אבן השפה
-        const pad = o.rd.cls === 'path' || o.rd.t === 'service' ? 0.25 : o.rd.split && (z - o.az) * ex - (x - o.ax) * ez < 0 ? 0.45 : 3;
+        const pad = o.rd.cls === 'path' || o.rd.t === 'service' ? 0.25 : (o.rd.split || o.rd.isl) && (z - o.az) * ex - (x - o.ax) * ez < 0 ? 0.45 : 3;
         // הריבון של הכביש ממשיך עד 4 מטר מעבר לקצה הקטע
         if (Math.hypot(x - o.ax - ex * t, z - o.az - ez * t) < o.w / 2 + pad) ok = false;
       });
@@ -290,6 +290,38 @@
       return best;
     }
     W.nearestRoad = nearestRoad;
+    // כביש דו־מסלולי: שני קווים חד־סטריים נגדיים. הצד השמאלי של כל אחד הוא אי תנועה (rd.isl) — בלי מדרכה ובלי חניה
+    {
+      const cell = new Map(), one = roads.filter((r) => r.oneway && r.cls !== 'path' && r.t !== 'service' && !r.split), C = 40;
+      for (const r of one) for (let i = 1; i < r.pts.length; i++) {
+        const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], q = [r, ax, az, bx, bz];
+        for (let a = Math.floor(Math.min(ax, bx) / C); a <= Math.floor(Math.max(ax, bx) / C); a++) for (let b = Math.floor(Math.min(az, bz) / C); b <= Math.floor(Math.max(az, bz) / C); b++) { const k = a * 65536 + b; (cell.get(k) || (cell.set(k, []), cell.get(k))).push(q); }
+      }
+      for (const r of one) {
+        let n = 0, hit = 0, sum = 0;
+        for (let i = 1; i < r.pts.length; i++) {
+          const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
+          if (L < 0.5) continue;
+          const ux = (bx - ax) / L, uz = (bz - az) / L;
+          for (let s = Math.min(3, L / 2); s < L; s += 6) {
+            const x = ax + ux * s, z = az + uz * s;
+            let best = 99;
+            for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of cell.get((Math.floor(x / C) + a) * 65536 + Math.floor(z / C) + b) || []) {
+              if (q[0] === r) continue;
+              const ex = q[3] - q[1], ez = q[4] - q[2], l = Math.hypot(ex, ez);
+              if (l < 1 || ux * ex + uz * ez > -0.9 * l) continue;
+              const t = ((x - q[1]) * ex + (z - q[2]) * ez) / l;
+              if (t < -1 || t > l + 1) continue;
+              const px = q[1] + (ex / l) * t - x, pz = q[2] + (ez / l) * t - z, d = px * uz - pz * ux; // שמאלה מכיוון הנסיעה
+              if (d > 0) best = Math.min(best, d - r.w / 2 - q[0].w / 2);
+            }
+            n++;
+            if (best < 9) { hit++; sum += best; }
+          }
+        }
+        if (n && hit / n > 0.55) { r.isl = true; r.islW = sum / hit; }
+      }
+    }
     W.roadList = roads;
 
     // ================= GPS: המסלול הקצר ביותר ברשת הכבישים (A*) =================
@@ -608,7 +640,7 @@
         ribbon(zoneOf(r.cls === 'major' ? zMajor : zMinor, r), r.pts, r.w, r.cls === 'major' ? 0.04 : 0.034, 1, r.w, 0, 'join', zoneOf(zMinor, r));
         if (r.t !== 'service') {
           ribbon(zoneOf(zWalk, r), r.pts, 2.8, 0.03, 1, 2, r.w / 2 + 1.4, 'join');
-          if (!r.split) ribbon(zoneOf(zWalk, r), r.pts, 2.8, 0.03, -1, 2, -(r.w / 2 + 1.4), 'join');
+          if (!r.split && !r.isl) ribbon(zoneOf(zWalk, r), r.pts, 2.8, 0.03, -1, 2, -(r.w / 2 + 1.4), 'join');
         }
         if (r.name === 'הבנים') ribbon(bufFlood, r.pts, r.w + 1, 0.06, 1, 4, 0);
       }
@@ -2330,7 +2362,9 @@
       nTrees++;
     };
     // ברחוב צר חונים חצי על המדרכה, כדי שיישארו שני נתיבים פנויים. ההזזה עצמה ב־js/traffic.js, אחרי שהעיר מוכנה
-    W.parkOff = (w) => Math.max(w / 2 - 1.1, 3.15);
+    W.parkOff = (w) => (w > 8.5 ? w / 2 - 0.35 : Math.max(w / 2 - 1.1, 3.15));
+    // רחובות עורקיים (9 מטר): חניה במפרץ, חצי על המדרכה, והנתיב נשאר פנוי גם לאוטובוס
+    W.parkWide = (w) => w > 8.5 && w < 9.5;
     const treeOK = (x, z, r) => isFree(x, z, r);
     for (const rd of roads) {
       if (rd.cls === 'path' || rd.t === 'service') continue;
@@ -2452,7 +2486,7 @@
         for (let i = 0; i < rd.pts.length - 1; i++) {
           const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az);
           for (; next < acc + L; next += gap * (0.6 + rs() * 0.8)) {
-            const s = next - acc, ux = (bx - ax) / L, uz = (bz - az) / L, side = rs() < 0.5 || rd.split ? 1 : -1, off = side * (rd.w / 2 + 2.35);
+            const s = next - acc, ux = (bx - ax) / L, uz = (bz - az) / L, side = rs() < 0.5 || rd.split || rd.isl ? 1 : -1, off = side * (rd.w / 2 + 2.35);
             const x = ax + ux * s - uz * off, z = az + uz * s + ux * off, u = rs();
             const kind = rd.cls === 'major' ? (u < 0.5 ? 'bench' : 'bin') : u < 0.25 ? 'bench' : u < 0.6 ? 'bin' : 'dump';
             const rad = kind === 'bin' ? 0.3 : 0.75;
@@ -2812,6 +2846,52 @@
       }
       return out;
     }
+    // ================= שדרות: עצים במרווחים קבועים לאורך הרחובות הרחבים (אקראיות נפרדת) =================
+    function boulevards() {
+      const r = G.rng(51287), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0, keep = [];
+      for (const set of [W.spots || {}, W.places || {}])
+        for (const k in set) for (const p of Array.isArray(set[k]) ? set[k] : [set[k]]) if (p && p.x !== undefined) keep.push(p);
+      for (const p of W.busStops || []) keep.push(p);
+      for (const rd of roads) {
+        if (rd.cls !== 'major' || rd.w < 8.5 || rd.t === 'motorway') continue;
+        const palm = r() < 0.28, step = few ? 13 : 9.5, size = 0.92 + r() * 0.3;
+        for (const side of rd.split || rd.isl ? [1] : [1, -1]) {
+          let acc = 0, next = 5 + r() * 4;
+          for (let i = 0; i < rd.pts.length - 1; i++) {
+            const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, off = side * (rd.w / 2 + 2.35);
+            for (; next < acc + L; next += step) {
+              const q = next - acc, x = ax + ux * q - uz * off, z = az + uz * q + ux * off, k = r();
+              if (k < 0.1 || !isFree(x, z, 1.1) || keep.some((p) => Math.abs(p.x - x) < 6 && Math.abs(p.z - z) < 6)) continue;
+              const t = tileAt(x, z);
+              // לא מול דלת של חנות ולא צמוד לעץ קיים
+              if (t.trees.concat(t.palms).some((p) => Math.abs(p[0] - x) < 4.6 && Math.abs(p[1] - z) < 4.6 && Math.hypot(p[0] - x, p[1] - z) < 4.6)) continue;
+              if (t.shops.some((s) => Math.hypot(s.e.mx + s.e.nx * 2 - x, s.e.mz + s.e.nz * 2 - z) < 2.2)) continue;
+              (palm ? t.palms : t.trees).push([x, z, size * (0.93 + r() * 0.14)]);
+              W.addCircle(x, z, 0.4);
+            }
+            acc += L;
+          }
+        }
+      }
+      // שורת עצים באמצע אי התנועה
+      for (const rd of roads) {
+        if (!rd.isl || rd.islW < 2 || rd.cls !== 'major') continue;
+        const palm = Math.abs(Math.sin(rd.pts[0][0] * 0.013 + rd.pts[0][1] * 0.017)) < 0.35, step = few ? 15 : 10.5;
+        let acc = 0, next = 7;
+        for (let i = 0; i < rd.pts.length - 1; i++) {
+          const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, off = -(rd.w / 2 + rd.islW / 2);
+          for (; next < acc + L; next += step) {
+            const q = next - acc, x = ax + ux * q - uz * off, z = az + uz * q + ux * off;
+            if (!isFree(x, z, 0.85) || keep.some((p) => Math.abs(p.x - x) < 7 && Math.abs(p.z - z) < 7)) continue;
+            const t = tileAt(x, z);
+            if (t.trees.concat(t.palms).some((p) => Math.hypot(p[0] - x, p[1] - z) < step * 0.62)) continue;
+            (palm ? t.palms : t.trees).push([x, z, 0.8 + r() * 0.22]);
+            W.addCircle(x, z, 0.4);
+          }
+          acc += L;
+        }
+      }
+    }
     // ================= רכבים חונים בצפיפות לאורך רחובות מגורים (אקראיות נפרדת) =================
     function parkRows() {
       const r = G.rng(33391), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0, keep = [];
@@ -2820,13 +2900,17 @@
       const kg = new Map(), kk = (x, z) => Math.floor(x / 20) + ',' + Math.floor(z / 20);
       for (const p of keep) { const k = kk(p.x, p.z); (kg.get(k) || (kg.set(k, []), kg.get(k))).push(p); }
       const nearKeep = (x, z, d) => { const i = Math.floor(x / 20), j = Math.floor(z / 20); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const p of kg.get(i + a + ',' + (j + b)) || []) if (Math.hypot(p.x - x, p.z - z) < d) return true; return false; };
+      const SG = new Map();
+      for (const p of W.busStops || []) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = (Math.floor(p.x / 20) + a) + ',' + (Math.floor(p.z / 20) + b); (SG.get(k) || (SG.set(k, []), SG.get(k))).push(p); }
+      const nearStop = (x, z) => (SG.get(kk(x, z)) || []).some((p) => Math.hypot(p.x - x, p.z - z) < 16);
       for (const rd of roads) {
-        if (rd.cls !== 'minor' || rd.t === 'service' || rd.w < 6.4 || rd.split) continue;
-        const occ = (0.42 + r() * 0.4) * (few ? 0.62 : 1), off = rd.w / 2 - 1.1, sh = W.parkOff(rd.w) - off;
+        const wide = rd.cls === 'major' && W.parkWide(rd.w);
+        if ((rd.cls !== 'minor' && !wide) || rd.t === 'service' || rd.w < 6.4 || rd.split) continue;
+        const gap = wide ? 9 : 5.2, occ = (0.42 + r() * 0.4) * (few ? 0.62 : 1), off = rd.w / 2 - 1.1, sh = W.parkOff(rd.w) - off;
         for (const side of [1, -1]) {
           // ברחוב דו־סטרי כל צד חונה בכיוון הנסיעה שלו
           const flip = rd.oneway ? 0 : side > 0 ? 0 : Math.PI, one = r() < 0.18;
-          if (one) continue; // צד אחד בלי חניה
+          if (one || (rd.isl && side < 0)) continue; // צד אחד בלי חניה
           let acc = 0, next = 9;
           for (let i = 0; i < rd.pts.length - 1; i++) {
             const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az);
@@ -2835,12 +2919,12 @@
               if (!go || s < 2.6 || s > L - 2.6) continue;
               const ux = (bx - ax) / L, uz = (bz - az) / L, cx = ax + ux * s - uz * side * off, cz = az + uz * s + ux * side * off;
               // רחוק מצמתים, מכניסות לחניה וממקומות המשימה
-              let ok = !nearKeep(cx, cz, 9.5);
-              if (ok) near(cx - 5, cz - 5, cx + 5, cz + 5, (o) => {
+              let ok = !nearKeep(cx, cz, 9.5) && !(wide && nearStop(cx, cz));
+              if (ok) near(cx - gap, cz - gap, cx + gap, cz + gap, (o) => {
                 if (!ok) return true;
                 if (o.t === 4 && o.rd !== rd && o.drive) {
                   const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez || 1, t = G.clamp(((cx - o.ax) * ex + (cz - o.az) * ez) / L2, 0, 1);
-                  if (Math.hypot(cx - o.ax - ex * t, cz - o.az - ez * t) < o.w / 2 + 5.2) ok = false;
+                  if (Math.hypot(cx - o.ax - ex * t, cz - o.az - ez * t) < o.w / 2 + gap) ok = false;
                 } else if (o.t === 1) {
                   // רכב, עץ או פח שכבר עומדים שם (גם אחרי ההזזה לכיוון המדרכה)
                   for (const k of [-1.6, 1.6]) if (Math.hypot(cx - uz * side * sh + ux * k - o.x, cz + ux * side * sh + uz * k - o.z) < 1.0 + o.r + 0.1 || Math.hypot(cx + ux * k - o.x, cz + uz * k - o.z) < 1.0 + o.r + 0.1) ok = false;
@@ -2862,6 +2946,7 @@
       W.litSigns.push(m.signs);
       SX.plan({ W, roads, isFree, nearestRoad, tileAt, tiles, SHOPS, extra: shopRows() });
       parkRows();
+      boulevards();
       // רחבה מרוצפת לפני כל חנות (במקום דשא עד הקיר)
       for (const t of tiles.values()) for (const s of t.shops) {
         const q = nearestRoad(s.e.mx, s.e.mz, s.row ? 32 : 16, (o) => o.cls === 'major' || (s.row && o.cls !== 'path')), P = q && SX.apron(s, q);
@@ -3327,7 +3412,7 @@
       let len = 0;
       for (let i = 0; i < rd.pts.length - 1; i++) len += Math.hypot(rd.pts[i + 1][0] - rd.pts[i][0], rd.pts[i + 1][1] - rd.pts[i][1]);
       if (len < 40) continue;
-      for (const side of rd.split ? [1] : [1, -1]) {
+      for (const side of rd.split || rd.isl ? [1] : [1, -1]) {
         const off = side * (rd.w / 2 + 1.4);
         const pts = rd.pts.map((p, i) => {
           const a = rd.pts[Math.max(0, i - 1)], b = rd.pts[Math.min(rd.pts.length - 1, i + 1)];

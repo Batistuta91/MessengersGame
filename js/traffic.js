@@ -360,16 +360,17 @@
     const m4 = new T.Matrix4(), q4 = new T.Quaternion(), p3 = new T.Vector3(), s3 = new T.Vector3(1, 1, 1), sc = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
     // ---------- מיקום והצבה ----------
     const lane = (e) => G.clamp(e.w / 4, 1.1, 1.8);
+    const parks = (e) => W.parkOff && !e.ring && (e.speed < 10 || W.parkWide(e.w)); // רחוב שחונים בו
     for (const e of edges) {
       e.dx = (e.to.x - e.from.x) / e.len;
       e.dz = (e.to.z - e.from.z) / e.len;
       e.L = lane(e);
       // ברחוב שחונים בו: הנתיב צמוד יותר לאמצע, כך שעוברים ליד הרכבים החונים ולא דרכם
-      if (!e.ring && e.speed < 10 && W.parkOff) e.L = Math.min(e.L, W.parkOff(e.w) - 2.05);
+      if (parks(e)) e.L = Math.min(e.L, W.parkOff(e.w) - 2.05);
       e.h = Math.atan2(e.dx, e.dz);
     }
     // רוכבים: צמוד לשפת הכביש; ברחוב עם חניה — לצד הרכבים החונים, רחוק מדלת נפתחת
-    for (const e of edges) e.edge = e.ring ? 0 : -Math.max(0, (e.speed < 10 && W.parkOff ? W.parkOff(e.w) - 1.55 : e.w / 2 - 0.55) - e.L);
+    for (const e of edges) e.edge = e.ring ? 0 : -Math.max(0, (parks(e) ? W.parkOff(e.w) - 1.55 : e.w / 2 - 0.55) - e.L);
     // תחנות אוטובוס (W.busStops): לכל קטע רשימת הנקודות שבהן מרכז האוטובוס עומד מול הסככה
     for (const s of W.busStops || []) {
       let best = null, bd = 9;
