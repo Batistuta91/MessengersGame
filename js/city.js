@@ -3513,6 +3513,7 @@
         if (++n % 60 === 0) yield n;
         if (st && polyIn(a.p)) poly(a.p, st[0]);
       }
+      for (const P of W.lakes || []) if (polyIn(P.flat())) poly(P.flat(), '#7db7d6');
       g.lineCap = 'round';
       g.lineJoin = 'round';
       for (const pass of ['walk', 'road']) {

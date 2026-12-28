@@ -4286,7 +4286,7 @@
       landT = Math.max(0, landT - dt * 4);
       const side = Math.sin(g) * (0.014 + 0.006 * run) * headAmp;
       bobRoll = Math.sin(g) * 0.0035 * headAmp;
-      y = (player.sit ? 1.2 : 1.67) + player.jy - Math.cos(2 * g) * (0.014 + 0.016 * run) * headAmp - Math.sin(landT * Math.PI) * 0.07;
+      y = (player.sit ? 1.2 : 1.67) + player.jy + (player.gy || 0) - Math.cos(2 * g) * (0.014 + 0.016 * run) * headAmp - Math.sin(landT * Math.PI) * 0.07;
       x = player.x + Math.sin(tp.yaw) * 0.12 + Math.cos(tp.yaw) * side;
       z = player.z + Math.cos(tp.yaw) * 0.12 - Math.sin(tp.yaw) * side;
     }
@@ -4368,7 +4368,7 @@
       if (drv.camLook) tpTarget.set(G.lerp(drv.x, drv.camLook.x, 0.8), 1.1, G.lerp(drv.z, drv.camLook.z, 0.8));
     } else {
       dist = tp.dist;
-      height = 1.6;
+      height = 1.6 + (player.gy || 0);
       // הכתף: הדמות מעט שמאלה מהמרכז, כמו במשחקי גוף שלישי
       tpTarget.set(player.x - Math.cos(tp.yaw) * 0.35, height, player.z + Math.sin(tp.yaw) * 0.35);
     }
@@ -4382,7 +4382,8 @@
     let d = dist;
     for (const h of hits) d = Math.min(d, Math.max(0.8, h.distance - 0.35));
     tpWant.copy(tpTarget).addScaledVector(tpDir, d);
-    if (tpWant.y < 0.4) tpWant.y = 0.4;
+    const gCam = 0.4 + (W.groundY ? W.groundY(tpWant.x, tpWant.z) : 0);
+    if (tpWant.y < gCam) tpWant.y = gCam;
     camP.position.copy(tpWant);
     camP.lookAt(tpTarget.x, tpTarget.y + (drv ? (drv.camLook ? -0.7 : 0.4) : 0.1), tpTarget.z);
     rideFeel(dt);
@@ -4552,7 +4553,10 @@
 
     // שחקן וטנק
     const pb = G.animatePerson(player.p, player.phase, player.moving ? 1 : 0);
-    player.p.group.position.set(player.x, pb + player.jy, player.z);
+    // גובה הקרקע מתחת לשחקן (גשרים, גבעת התצפית)
+    const gT = W.groundY && !drv ? W.groundY(player.x, player.z) : 0;
+    player.gy = Math.abs(gT - (player.gy || 0)) > 3 ? gT : G.lerp(player.gy || 0, gT, 1 - Math.exp(-16 * dt));
+    player.p.group.position.set(player.x, pb + player.jy + player.gy, player.z);
     player.p.group.rotation.y = player.rot;
     if (player.sit) sitPose(player.p);
     for (const v of vehicles) {
@@ -4570,15 +4574,15 @@
     poseRider(dt);
     const ph3 = player.p.look3;
     ph3.x = player.x;
-    ph3.y = player.sit ? 1.25 : 1.72 + player.jy;
+    ph3.y = (player.sit ? 1.25 : 1.72 + player.jy) + player.gy;
     ph3.z = player.z;
     if (RC && RC.group.visible) {
       const riding = !!(drv && !drv.P.hide), who = speakerNow();
-      if (!riding) player.p.group.position.y = player.jy;
+      if (!riding) player.p.group.position.y = player.jy + player.gy;
       // המבט: אל מי שמדברים איתו, אחרת לכיוון שאליו מסתכלת המצלמה
       const ly = dlg ? null : G.wrapAngle(tp.yaw - (drv ? drv.h : player.rot));
       if (dlg && !dlg.npc.phone) lookP.x = dlg.npc.x, lookP.y = 1.68, lookP.z = dlg.npc.z;
-      else lookP.x = player.x + Math.sin(tp.yaw) * 8, lookP.y = 1.72 - Math.max(0, tp.pitch - 0.25) * 4, lookP.z = player.z + Math.cos(tp.yaw) * 8;
+      else lookP.x = player.x + Math.sin(tp.yaw) * 8, lookP.y = 1.72 + player.gy - Math.max(0, tp.pitch - 0.25) * 4, lookP.z = player.z + Math.cos(tp.yaw) * 8;
       pst.moving = player.moving && mode === 'play';
       pst.jy = player.jy;
       pst.sit = !!player.sit;
