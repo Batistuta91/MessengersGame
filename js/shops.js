@@ -846,6 +846,8 @@
         return true;
       };
       const both = (from, step, fn) => { for (let u = from, i = 0; u < H - 0.4; u += step) for (const sd of [1, -1]) fn(sd * u, i++); };
+      // הדלת: מכאן נכנסים פנימה (js/shopin.js)
+      (W.shopDoors || (W.shopDoors = [])).push({ x: e.mx + e.nx * 1.15, z: e.mz + e.nz * 1.15, k, v: s.v, name: K[k].names[s.v], kind: K[k].n, c: K[k].c });
       const side = rs() < 0.5 ? 1 : -1;
       if (k === 9) both(1.75, 1.3, (u, i) => place('veg', u, 0.52, 0.46, i + s.v));
       else if (k === 5) both(1.6, 1.05, (u, i) => place('flowers', u, 0.45, 0.4, i + s.v));

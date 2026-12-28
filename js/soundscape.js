@@ -423,7 +423,7 @@
     bike: { bike: true, vol: 0, wind: 0.8, road: 0.5 },
   };
   // תמהיל לפי מצב המשחק (כל מצב שלא מופיע כאן = שקט)
-  const MIX = { play: 1, dialog: 0.5, tefillin: 0.5, panel: 0.4, results: 0.35, journal: 0.35, map: 0.35, travel: 0.25 };
+  const MIX = { play: 1, dialog: 0.5, tefillin: 0.5, panel: 0.4, shop: 0.25, results: 0.35, journal: 0.35, map: 0.35, travel: 0.25 };
 
   G.makeSoundscape = function (api) {
     const { A, W, player, CROWD, isTouch } = api;

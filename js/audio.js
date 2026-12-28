@@ -297,6 +297,13 @@
     noise(t, 0.08, 700, 1.5, 0.12);
     blip(110, t + 0.02, 0.12, 'square', 0.08, sfx);
   };
+  // מספריים
+  A.snip = function () {
+    if (!A.live()) return;
+    const t = ctx.currentTime;
+    noise(t, 0.035, 5200, 2.5, 0.05);
+    noise(t + 0.07, 0.03, 6800, 3, 0.06);
+  };
   // להקת יונים מתעופפת: רצף נפנופים מהיר שנחלש
   A.flutter = function (d) {
     if (!A.live()) return;

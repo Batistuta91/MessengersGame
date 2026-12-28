@@ -498,7 +498,7 @@
     sortN = frameNo;
     if (frameNo % Q.shadowEvery === 0 || frameNo < 5) sun.shadow.needsUpdate = true;
     if (post && S.settings.shadows && frameNo > 2) post.prepare(renderer.buildLimit < 1e9 && (mode === 'title' ? frameNo % 4 === 0 : renderer.isGPU && frameNo % 20 === 0));
-    room3 = mode === 'matzah' && MZ ? MZ.view() : null;
+    room3 = mode === 'matzah' && MZ ? MZ.view() : SHOP && SHOP.active ? SHOP.view() : null;
     if (room3) {
       // בתוך החדר: בלי שמש, לילה וגשם של העיר
       camera = room3.camera;
@@ -596,6 +596,7 @@
   let TR = null; // תנועת רכבים (js/traffic.js)
   let EV = null; // אירועים דינמיים ברחוב (js/events.js)
   let BUS = null; // נסיעה באוטובוס (js/busride.js)
+  let SHOP = null; // בתוך החנויות (js/shopin.js)
   function loadSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
@@ -725,8 +726,21 @@
         player.p.group.add(rc.group);
         applyRealChar();
       },
-      () => (rcLoading = false)
+      () => (rcLoading = false),
+      S.look
     );
+  }
+  // המראה השתנה בחנות: דמות חדשה נבנית ברקע ומחליפה את הישנה
+  function relook(look) {
+    if (!RC || !G.loadRealChar) return;
+    G.loadRealChar(ASSET_V, (rc) => {
+      const old = RC;
+      RC = rc;
+      player.p.group.add(rc.group);
+      player.p.group.remove(old.group);
+      old.dispose();
+      applyRealChar();
+    }, () => {}, look);
   }
   loadRealChar();
   // ---------- כלי רכב: הטנק, מכונית, קטנוע ואופניים ----------
@@ -1208,6 +1222,7 @@
     if (c === 'Enter' && e.repeat) return e.preventDefault();
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c) && mode !== 'title') e.preventDefault();
     if (mode === 'matzah') return; // למאפייה מקשים משלה
+    if (mode === 'shop') { if (!e.repeat) SHOP.key(c); return; }
     // חלון השיתוף פתוח (מעל כל מסך): Esc / Enter סוגרים אותו, ושאר המקשים לא נוגעים במשחק
     if (shareOpen) {
       if (c === 'Escape' || c === 'Enter') closeShare();
@@ -1466,7 +1481,7 @@
     }
     const sprint = keys.ShiftLeft || keys.ShiftRight || (isTouch && joy.mag > 0.95);
     // בתהלוכה הולכים בקצב של הילדים (M.walkMax)
-    const sp = Math.min((sprint ? 9.5 : 6) * len, (M && M.walkMax && M.walkMax()) || 99);
+    const sp = Math.min((sprint ? 9.5 : 6) * (SHOP && SHOP.boost ? 1.25 : 1) * len, (M && M.walkMax && M.walkMax()) || 99);
     player.spd = sp;
     // קפיצה (רווח)
     if (keys.Space && player.jy <= 0 && player.vy <= 0) {
@@ -1902,6 +1917,14 @@
         cur = { kind: 'van', ref: v, label: v.P.enter, x: v.x, z: v.z };
       }
     }
+    // דלת של חנות: רק אם אין שם משהו אחר לעשות
+    if (SHOP && !cur) {
+      const q = SHOP.interactable(player);
+      if (q) {
+        best = q.d;
+        cur = { kind: 'quest', label: q.label, run: q.run, x: q.x, z: q.z };
+      }
+    }
     const door = W.places.chabadDoor, dd = dist(player, door);
     // מאפיית המצות ליד המטבח
     if (MZ) {
@@ -2300,8 +2323,9 @@
         show($('tefillin'), false);
         const npc = tf.npc;
         tf = null;
-        mode = 'play';
-        acceptTefillin(npc);
+        mode = npc.after ? 'shop' : 'play';
+        if (npc.after) npc.after();
+        else acceptTefillin(npc);
       }, 2200);
     }
   }
@@ -2938,6 +2962,13 @@
     first: () => isFirst() && isThird(),
   }) : null;
   const MZ = G.makeMatzah ? G.makeMatzah({ scene, W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, onClose: () => { mode = 'play'; }, isOpen: () => !!PS && PS.bakeryOpen(), onResult: (n, quit) => PS && PS.onBake(n, quit) }) : null;
+  SHOP = G.makeShopIn ? G.makeShopIn({
+    W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, city: CITY, relook,
+    onOpen: () => { mode = 'shop'; player.moving = false; },
+    onClose: () => { mode = 'play'; },
+    tefillin: startTefillin,
+    closed: () => !!(M && M.noVehicles && M.noVehicles()),
+  }) : null;
   // דפי תניא נסתרים בעיר
   const CL = G.makeCollectibles ? G.makeCollectibles({ scene, W, A, player, get S() { return S; }, toast, addJoy, addCommunity, save }) : null;
   resize();
@@ -4020,6 +4051,7 @@
     else if (drv) updateVehicle(drv, dt);
     else updatePlayer(dt);
     if (BUS && !drv) BUS.idle(dt);
+    if (SHOP) SHOP.idle(dt, player);
     for (const v of vehicles) v.hornCd -= dt;
     updateGps(dt);
     if (EV) EV.update(dt, S.mission.status === 'active' || !!M.activeQuest() || mode !== 'play');
@@ -4562,7 +4594,7 @@
   if (G.debug)
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
-      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get BUS() { return BUS; }, get PPL() { return PPL; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
+      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get BUS() { return BUS; }, get SHOP() { return SHOP; }, get PPL() { return PPL; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
       player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, SKID, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 

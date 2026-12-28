@@ -515,7 +515,7 @@
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.xyz += uSunV * 2.1;\n#endif');
       // uCut: x — מה מעל הצוואר מוסתר (גוף ראשון), y — הכול מוסתר (הצל נשאר), w — קו השיער מתחת לכובע
       const hide = o.head || /^(hair|eye)$/.test(kind) ? 'if (uCut.x > 0.5) discard;\n' : 'if (uCut.y > 0.5 || (uCut.x > 0.5 && vB.y > uJaw0 - 0.10 && abs(vB.x) < 0.13)) discard;\n';
-      const trim = cut === 'hat' ? 'if (vB.y > uCut.w + (uEye.z - 0.05 - vB.z) * -0.12) discard;\n' : cut === 'fringe' ? 'if (vB.z > uEye.z - 0.05 && abs(vB.x) < 0.078 && vB.y < uEye.y + 0.032 + 0.005 * nn(vec2(vB.x * 420.0, 0.0)) - 1.1 * max(abs(vB.x) - 0.05, 0.0)) discard;\n' : cut === 'bob' ? 'if (vB.z > uEye.z - 0.02 && abs(vB.x) < 0.052 && vB.y < uEye.y + 0.032 + 0.005 * nn(vec2(vB.x * 420.0, 0.0)) + 0.5 * max(abs(vB.x) - 0.042, 0.0)) discard;\n' : '';
+      const trim = cut === 'hat' ? 'if (vB.y > uCut.w + (uEye.z - 0.05 - vB.z) * -0.12) discard;\n' : cut === 'neat' || cut === 'crop' ? 'if ((vB.z > uEye.z - 0.05 && abs(vB.x) < 0.078 && vB.y < uEye.y + ' + (cut === 'crop' ? '0.050' : '0.036') + ' + 0.006 * sin(vB.x * 190.0) + 0.004 * sin(vB.x * 470.0)) || (vB.y < uEye.y - ' + (cut === 'crop' ? '0.004' : '0.034') + ' - 0.004 * sin(vB.z * 300.0) && vB.z < uEye.z - 0.05)) discard;\n' : cut === 'fringe' ? 'if (vB.z > uEye.z - 0.05 && abs(vB.x) < 0.078 && vB.y < uEye.y + 0.032 + 0.005 * nn(vec2(vB.x * 420.0, 0.0)) - 1.1 * max(abs(vB.x) - 0.05, 0.0)) discard;\n' : cut === 'bob' ? 'if (vB.z > uEye.z - 0.02 && abs(vB.x) < 0.052 && vB.y < uEye.y + 0.032 + 0.005 * nn(vec2(vB.x * 420.0, 0.0)) + 0.5 * max(abs(vB.x) - 0.042, 0.0)) discard;\n' : '';
       sh.fragmentShader = def + FHEAD + 'uniform float uJaw0;\n' + sh.fragmentShader
         .replace('void main() {', 'void main() {\n' + hide + trim)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + COL[kind])
@@ -686,6 +686,32 @@
     L.push([new T.TorusGeometry(0.0115, TH, 5, 12, Math.PI), c, 0, e.y + 0.0005, z, 0, 0, 0, 1, 0.55, 1]);
     return fuse(L);
   }
+  // משקפי שמש: אותה מסגרת, עבה יותר, עם עדשות כהות
+  function sunGeo(m) {
+    const e = m.eye, R = 0.0225, X = e.x + 0.001, z = e.z + m.R + 0.013, L = [[glassesGeo(m), 0x17181b]];
+    for (const s of [-1, 1]) L.push([new T.CylinderGeometry(R, R, 0.0022, 26), 0x14161a, s * X, e.y - 0.003, z - 0.001, Math.PI / 2, 0, -s * 0.1, 1.1, 1, 0.9]);
+    L.push([new T.BoxGeometry(X * 2 + R * 2, 0.005, 0.004), 0x17181b, 0, e.y + 0.0165, z]);
+    return fuse(L);
+  }
+  // פאות מסולסלות: סליל שמתחיל מעל האוזן ויורד לצד הלחי
+  function payotGeo(m, col, len) {
+    const h = headRing(m), e = m.eye, L = [];
+    let w = 0.066;
+    for (const p of m.skull) if (Math.abs(p.y - e.y) < 0.012 && p.z < e.z - 0.045 && p.z > e.z - 0.08) w = Math.max(w, Math.abs(p.x));
+    w = Math.min(w, 0.084);
+    for (const s of [-1, 1]) {
+      const P = [], N = 46, turns = len * 42;
+      for (let i = 0; i <= N; i++) { const t = i / N, a = t * turns, r = 0.0062 * Math.min(1, t * 5) * (1 - 0.35 * t); P.push(new T.Vector3(h.cx + s * (w + 0.004) + Math.cos(a) * r, e.y + 0.012 - t * len, e.z - 0.062 + Math.sin(a) * r + t * 0.006)); }
+      L.push([new T.TubeGeometry(new T.CatmullRomCurve3(P), 90, 0.0036, 6), col]);
+    }
+    return fuse(L);
+  }
+  // תספורת: שיער קרוב יותר לראש או מלא יותר
+  function hairFit(m, geo, k) {
+    const g = geo.clone(), p = g.attributes.position, h = headRing(m), y0 = m.eye.y;
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, h.cx + (p.getX(i) - h.cx) * k, y0 + (p.getY(i) - y0) * (1 + (k - 1) * 1.15), h.cz + (p.getZ(i) - h.cz) * (p.getZ(i) > h.cz ? 1 + (k - 1) * 0.6 : k));
+    return g;
+  }
   function headphonesGeo(m) {
     const h = headRing(m), r = h.rx + 0.016, y = m.eye.y - 0.012, H = h.top - y + 0.008, L = [[new T.TorusGeometry(1, 0.075, 8, 28, Math.PI), 0x26272b, h.cx, y, h.cz - 0.005, 0, 0, 0, r, H, 0.11]];
     for (const s of [-1, 1]) L.push([new T.CylinderGeometry(0.036, 0.040, 0.026, 20), 0xc8402f, h.cx + s * (r + 0.004), y, h.cz - 0.005, 0, 0, (-s * Math.PI) / 2], [new T.CylinderGeometry(0.041, 0.041, 0.016, 20), 0x1b1c1f, h.cx + s * (r - 0.012), y, h.cz - 0.005, 0, 0, Math.PI / 2]);
@@ -815,7 +841,9 @@
     else if (has('tichel')) headGeo = once(m, 'ti' + opts.tichel, () => tichelGeo(m, opts.tichel));
     else if (has('kippah')) headGeo = once(m, 'kp' + [opts.kippah, opts.kippahPlain, opts.kippahSize], () => kippahGeo(m, opts.kippah, opts.kippahPlain, opts.kippahSize));
     U.uCut.value.w = has('tichel') ? -1 : hatLine;
-    if (opts.glasses) extra.push(once(m, 'gl', () => glassesGeo(m)));
+    if (opts.glasses === 'sun') extra.push(once(m, 'sg', () => sunGeo(m)));
+    else if (opts.glasses) extra.push(once(m, 'gl', () => glassesGeo(m)));
+    if (opts.payot) extra.push(once(m, 'py' + opts.payot + '_' + hairC, () => payotGeo(m, hairC, opts.payot)));
     if (opts.headphones) extra.push(once(m, 'hp', () => headphonesGeo(m)));
     const topPart = m.parts.find((p) => p.kind === 'top'), botPart = m.parts.find((p) => p.kind === 'bottom');
     const topC = topPart ? new T.Color(has('top') ? opts.top : topPart.color) : null, botC = botPart ? new T.Color(has('bottom') ? opts.bottom : botPart.color) : null;
@@ -838,7 +866,7 @@
       else if (p.kind === 'lash') add(p.geo, mat('hair', U, { map: p.map, color: 0x17110d, alpha: 0.5, side: T.DoubleSide, face: 1 }));
       else if (p.kind === 'eye') add(p.geo, mat('eye', U, { map: p.map, tone: opts.eyes || [0x5b3a20, 0x4a3420, 0x6a5232, 0x55663f, 0x4a6478][(hairC >> 3) % 5] }));
       else if (p.kind === 'beard' || p.kind === 'mous') { if (!opts.noBeard) add(p.geo, mat('hair', U, { map: p.map, color: beardC, side: T.DoubleSide, face: 1, soft: 1 }), p.kind === 'beard'); }
-      else if (p.kind === 'hair') { if (!has('tichel')) add(p.geo, mat('hair', U, { map: p.map, color: hairC, alpha: 0.45, side: T.DoubleSide, cut: covered ? 'hat' : /short03/i.test(p.name) ? 'fringe' : /bob0/i.test(p.name) ? 'bob' : 'none' }), true); }
+      else if (p.kind === 'hair') { if (!has('tichel')) add(opts.hairFit ? once(m, 'hf' + opts.hairFit + p.name, () => hairFit(m, p.geo, opts.hairFit)) : p.geo, mat('hair', U, { map: p.map, color: hairC, alpha: 0.45, side: T.DoubleSide, cut: covered ? 'hat' : opts.hairCut ? opts.hairCut : /short03/i.test(p.name) ? 'fringe' : /bob0/i.test(p.name) ? 'bob' : 'none' }), true); }
       else if (p.kind === 'shoes') { const lt = has('shoes'); add(p.geo, mat('shoes', U, { map: lt ? null : p.map, normalMap: p.normalMap, dec: new T.Vector4(/shoes06/.test(p.name) ? 1 : 0, 0, 0, 0), color: lt ? opts.shoes : /shoes06/.test(p.name) ? 0x5a5656 : /shoes03/.test(p.name) ? 0xbcbcbc : 0x8a8a8a }), true); }
       else if (p.kind === 'bottom' && m.woman) add(p.geo, mat('skirt', U, { map: null, color: botC, side: T.DoubleSide, dec: new T.Vector4(0, m.H, 0, 0) }), true).userData.role = 'bottom';
       else if (opts.free && p.kind === 'cloth' && !m.woman) {
@@ -1309,12 +1337,13 @@ ready() {
   }
 
   // השליח (השחקן)
-  G.loadRealChar = function (ver, onReady, onFail) {
+  // look: מה שהשחקן בחר בחנויות — כובע או כיפה, משקפיים, תספורת ופאות (js/shopin.js)
+  G.loadRealChar = function (ver, onReady, onFail, look) {
     anims(ver)
       .then(() => model('shaliach', () => window.SHALIACH_GLB))
       .then((m) => {
         window.SHALIACH_GLB = null;
-        return buildChar(m, { hat: 'chabad', tzitzit: true, shirtFront: true, hair: 0x3f2c1e, beard: 0x38271b });
+        return buildChar(m, Object.assign({ hat: 'chabad', tzitzit: true, shirtFront: true, hair: 0x3f2c1e, beard: 0x38271b }, look));
       })
       .then(warm)
       .then(onReady)
