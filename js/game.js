@@ -1777,7 +1777,7 @@
     }
     if (v.P.hide && !S.flags.cabTip && S.settings.cam === 'third') {
       S.flags.cabTip = true;
-      setTimeout(() => toast('🎥 אפשר לנהוג גם מתוך הרכב — ' + (isTouch ? 'לחצו ״מצלמה״ למעלה' : 'לחצו V'), 'gold'), 5000);
+      setTimeout(() => toast('🎥 אפשר לנהוג גם מתוך הרכב — ' + (isTouch ? 'לחצו ״נהיגה מבפנים״ למעלה' : 'לחצו V'), 'gold'), 5000);
     }
     if (v.type !== 'tank' && !S.flags['tip_' + v.type]) {
       S.flags['tip_' + v.type] = true;
@@ -3307,12 +3307,16 @@
     setText($('badge-ic'), drv ? drv.P.icon : '🚶');
     document.body.classList.toggle('in-van', !!drv && !drv.bus);
     document.body.classList.toggle('in-bus', !!(drv && drv.bus));
+    // ברכב סגור הכפתור אומר מה יקרה בלחיצה הבאה
+    const inCar = !!(drv && drv.P.hide && !drv.bus);
+    setText($('cam-btn'), !inCar ? 'מצלמה' : S.settings.cam === 'first' ? '🎥 מבט על' : S.settings.cam === 'iso' ? '🎥 מאחורי הרכב' : '🚗 נהיגה מבפנים');
+    $('cam-btn').classList.toggle('hot', inCar && S.settings.cam === 'third');
     document.body.classList.toggle('dialog-open', mode !== 'play');
     const third = isThird();
     setText(
       ui.keys,
       drv
-        ? drv.bus ? 'עכבר מבט מהחלון' : 'W גז  ·  S / רווח בלם ורוורס  ·  A/D היגוי  ·  H צופר  ·  R רדיו  ·  N שיר הבא  ·  E יציאה'
+        ? drv.bus ? 'עכבר מבט מהחלון' : 'W גז  ·  S / רווח בלם ורוורס  ·  A/D היגוי  ·  V מתוך הרכב  ·  H צופר  ·  R רדיו  ·  N שיר הבא  ·  E יציאה'
         : 'WASD תנועה  ·  ' + (third ? 'עכבר מבט  ·  ' : '') + 'Shift ריצה  ·  רווח קפיצה  ·  E פעולה  ·  B/T ניווט  ·  V מצלמה  ·  Esc השהיה'
     );
     updateStreetSign();

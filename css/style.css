@@ -34,6 +34,7 @@ button { font-family: inherit; cursor: pointer; }
   background: rgba(10, 10, 14, 0.75); color: var(--yellow); border: 2px solid #e8a33a; border-radius: 4px;
   font-size: 12.5px; font-weight: 700; padding: 4px 10px;
 }
+#cam-btn.hot { background: #ffcf33; color: #1a1f3a; }
 .pill:hover { background: rgba(40, 30, 10, 0.85); }
 
 #minimap-wrap { position: fixed; left: 14px; bottom: 14px; width: 220px; }
