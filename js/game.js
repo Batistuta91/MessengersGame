@@ -578,7 +578,7 @@
   const TARGET_IDS = ['yossi', 'cohen', 'daniel', 'roi', 'ido'];
   function freshState() {
     return {
-      v: 1, joy: 0, community: 0, volunteers: 1, chabadLevel: 1, time: 7.5, radio: 0, inVan: false,
+      v: 1, joy: 0, money: 100, community: 0, volunteers: 1, chabadLevel: 1, time: 7.5, radio: 0, inVan: false,
       player: SPOT.playerStart ? { x: SPOT.playerStart.x, z: SPOT.playerStart.z, rot: SPOT.playerStart.rot } : { x: -12, z: -6.6, rot: Math.PI / 4 },
       van: SPOT.vanStart ? { x: SPOT.vanStart.x, z: SPOT.vanStart.z, h: SPOT.vanStart.h } : { x: -12, z: -2, h: -Math.PI / 2 },
       world: W.city ? 'hod-hasharon' : 'grid',
@@ -625,6 +625,8 @@
     S.flags = Object.assign(freshState().flags, saved.flags);
     S.settings = Object.assign(freshState().settings, saved.settings);
     S.quests = Object.assign({}, saved.quests || {});
+    // שמירה מלפני שהיה כסף: מקבלים גם על מה שכבר הושלם
+    if (saved.money === undefined) S.money = 100 + 60 * (Object.values(S.quests).filter((q) => q && q.status === 'complete').length + (S.mission.status === 'complete' ? 1 : 0));
   }
   // ---------- העיר הנוכחית: כל עיר זוכרת את המיקומים שלה ----------
   const CITY = W.cityId || 'hod';
@@ -1154,7 +1156,22 @@
       toast('✨ רמת שמחה ' + lv + '! העיר מרגישה את האור', 'gold');
       A.cheer && A.cheer();
       buzz([40, 60, 40, 60, 90]);
+      earn(50, 'תרומה לפעילות');
     } else if (n >= 3) buzz(30);
+  }
+  // ---------- כסף ----------
+  function earn(n, why) {
+    S.money = (S.money || 0) + n;
+    if (A.coin) A.coin();
+    toast('💰 +' + n + ' ₪' + (why ? ' · ' + why : ''), 'gold');
+    save();
+  }
+  function pay(n) {
+    if ((S.money || 0) < n) return false;
+    S.money -= n;
+    if (n && A.coin) A.coin();
+    save();
+    return true;
   }
   function addCommunity(n) {
     if (n > 0) cityStats().comm += n;
@@ -2391,6 +2408,10 @@
   // מסך תוצאות כללי — משמש גם את המשימות הנוספות
   let resultsData = null, queuedResults = null;
   function showResultsData(d) {
+    // סיום משימה: תרומה לפעילות, לפי הכוכבים
+    const gift = 40 + 20 * (d.stars === undefined ? 2 : d.stars);
+    d = Object.assign({}, d, { rows: (d.rows || []).concat([['💰 תרומה לפעילות', '+' + gift + ' ₪']]) });
+    earn(gift, 'תרומה לפעילות');
     resultsData = d;
     mode = 'results';
     $('res-stars').textContent = d.stars === undefined ? '♥' : '★'.repeat(d.stars) + '☆'.repeat(3 - d.stars);
@@ -2937,7 +2958,7 @@
   EV = G.makeEvents ? G.makeEvents({ scene, W, A, player, van, addNPC, toast, addJoy, addCommunity, save, isTouch, addVehicle, removeVehicle, enterVehicle, exitVehicle, get drv() { return drv; }, get S() { return S; }, radioLabel: (t) => showRadioLabel(t), isTouch, say: (n) => talkTo(n), trafficObstacles: () => { const o = []; if (TR) TR.obstacles(o); return o; } }) : null;
   // מאפיית המצות (משחק מיומנות ליד המטבח של בית חב״ד)
   BUS = TR && G.makeBusRide ? G.makeBusRide({
-    scene, W, A, TR, CROWD, player, isTouch, toast, addJoy, save, S,
+    scene, W, A, TR, CROWD, player, isTouch, toast, addJoy, save, S, pay,
     target: gpsTarget,
     talk: talkTo,
     getDrv: () => drv,
@@ -2963,7 +2984,11 @@
   }) : null;
   const MZ = G.makeMatzah ? G.makeMatzah({ scene, W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, onClose: () => { mode = 'play'; }, isOpen: () => !!PS && PS.bakeryOpen(), onResult: (n, quit) => PS && PS.onBake(n, quit) }) : null;
   SHOP = G.makeShopIn ? G.makeShopIn({
-    W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, city: CITY, relook,
+    W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, city: CITY, relook, pay, earn, scene,
+    mark(x, z) { gps.dest = 'point'; gps.point = { x, z }; gps.t = 0; refreshGpsBtns(); },
+    unmark(x, z) { if (gps.dest === 'point' && gps.point && gps.point.x === x && gps.point.z === z) { gps.dest = null; refreshGpsBtns(); } },
+    get gps() { return gps.dest; },
+    get drv() { return drv; },
     onOpen: () => { mode = 'shop'; player.moving = false; },
     onClose: () => { mode = 'play'; },
     tefillin: startTefillin,
@@ -3271,8 +3296,8 @@
     ui.joyFill.style.width = (S.joy % 100) + '%';
     setText(ui.joyVal, String(Math.round(S.joy)));
     setText(ui.joyLv, String(joyLevel(S.joy)));
-    setHTML(ui.stats, '<span>🤝 <b>' + S.community + '</b></span><span>🙋 <b>' + S.volunteers + '</b></span><span>🏠 <b>' + S.chabadLevel + '</b></span>' + (CL ? '<span title="דפי תניא נסתרים">📜 <b>' + CL.found + '/' + CL.total + '</b></span>' : ''));
-    setHTML(ui.tracker, trackerHTML());
+    setHTML(ui.stats, '<span class="st-money">💰 <b>' + Math.round(S.money || 0) + ' ₪</b></span><span>🤝 <b>' + S.community + '</b></span><span>🙋 <b>' + S.volunteers + '</b></span><span>🏠 <b>' + S.chabadLevel + '</b></span>' + (CL ? '<span title="דפי תניא נסתרים">📜 <b>' + CL.found + '/' + CL.total + '</b></span>' : ''));
+    setHTML(ui.tracker, trackerHTML() + (SHOP ? SHOP.jobHTML() : ''));
     const hh = Math.floor(S.time), mi = Math.floor((S.time - hh) * 60);
     setHTML(ui.clock, String(hh).padStart(2, '0') + ':' + String(mi).padStart(2, '0') + '<small>' + periodName(S.time) + '</small>');
     setText($('badge-ic'), drv ? drv.P.icon : '🚶');
@@ -4051,7 +4076,7 @@
     else if (drv) updateVehicle(drv, dt);
     else updatePlayer(dt);
     if (BUS && !drv) BUS.idle(dt);
-    if (SHOP) SHOP.idle(dt, player);
+    if (SHOP) SHOP.idle(dt, drv || player);
     for (const v of vehicles) v.hornCd -= dt;
     updateGps(dt);
     if (EV) EV.update(dt, S.mission.status === 'active' || !!M.activeQuest() || mode !== 'play');

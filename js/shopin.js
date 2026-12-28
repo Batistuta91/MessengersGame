@@ -15,6 +15,8 @@
     9: [['תפוח', 'apple', 'etz'], ['בננה', 'banana', 'ad'], ['ענבים', 'grapes', 'etz'], ['אבטיח', 'melon', 'ad']],
     11: [['שווארמה בלאפה', 'laffa', 'ha'], ['צ׳יפס', 'chips', 'ad'], ['מים קרים', 'water', 'sh']],
   };
+  const PRICE = { pizza: 12, chips: 15, water: 7, pita: 20, lemon: 10, apple: 3, choc: 8, cookies: 10, coffee: 14, cake: 16, croissant: 12, burekas: 16, tea: 8, banana: 3, grapes: 9, melon: 10, laffa: 45, flowers: 35, book: 40, candles: 15, cut: 50, payot: 15 };
+  const NIS = (n) => ' · ' + n + ' ₪';
   const NOTE = {
     apple: 'תפוח גדל על עץ', grapes: 'ענבים גדלים על עץ; על היין מברכים הגפן', banana: 'הבננה היא צמח ולא עץ, ולכן האדמה', melon: 'אבטיח גדל על הקרקע', chips: 'תפוח אדמה גדל באדמה',
     coffee: 'על משקאות מברכים שהכול', tea: 'על משקאות מברכים שהכול', water: 'על מים מברכים שהכול', lemon: 'על משקאות מברכים שהכול', choc: 'על שוקולד נהוג לברך שהכול',
@@ -25,8 +27,8 @@
     ['״לא עליך המלאכה לגמור, ולא אתה בן חורין ליבטל ממנה״', 'רבי טרפון, פרקי אבות ב׳'], ['״מצווה גוררת מצווה״', 'בן עזאי, פרקי אבות ד׳'], ['״איזהו עשיר? השמח בחלקו״', 'בן זומא, פרקי אבות ד׳'],
   ];
   const CUTS = [['קצר', 0.955, 'crop'], ['מסודר', 0.985, 'neat'], ['מלא', 1.03, null]], PAYOT = [['בלי', 0], ['קצרות', 0.075], ['ארוכות ומסולסלות', 0.15]];
-  const HATS = [['מגבעת', { hat: 'chabad' }], ['המבורג', { hat: 'homburg' }], ['כיפה שחורה', { hat: null, kippah: 0x15161a, kippahPlain: true }], ['כיפה כחולה', { hat: null, kippah: 0x23417f, kippahPlain: false }], ['כיפה לבנה', { hat: null, kippah: 0xf1efe8, kippahPlain: false }]];
-  const GLASS = [['בלי', null], ['משקפי ראייה', true], ['משקפי שמש', 'sun']];
+  const HATS = [['מגבעת', { hat: 'chabad' }, 0], ['המבורג', { hat: 'homburg' }, 120], ['כיפה שחורה', { hat: null, kippah: 0x15161a, kippahPlain: true }, 0], ['כיפה כחולה', { hat: null, kippah: 0x23417f, kippahPlain: false }, 30], ['כיפה לבנה', { hat: null, kippah: 0xf1efe8, kippahPlain: false }, 30]];
+  const GLASS = [['בלי', null, 0], ['משקפי ראייה', true, 90], ['משקפי שמש', 'sun', 70]];
   const MEN = [
     ['אבי', 'dati', { height: 1.77, kippah: 0x23315c, hair: 0x2a1c12, beard: 0x2a1c12, skin: 0xd6a27c }], ['יוסי', 'secular2', { height: 1.79, hair: 0x3a2818, skin: 0xe0b48e, noBeard: true }],
     ['מוטי', 'striped', { height: 1.74, kippah: 0x17181c, hair: 0x17120f, skin: 0xb87f56, noBeard: true }], ['שמעון', 'secular1', { height: 1.75, hair: 0x5a4230, skin: 0xe6bf9c, noBeard: true }],
@@ -275,14 +277,14 @@
   }
 
   // ================= החנויות =================
-  // api: W, A, S, isTouch, ver, toast, addJoy, addCommunity, save, onOpen(), onClose(), relook(look), tefillin(npc), noVehicles(), city
+  // api: W, A, S, isTouch, ver, toast, addJoy, addCommunity, save, pay(n), earn(n, why), mark(x, z), onOpen(), onClose(), relook(look), tefillin(npc), noVehicles(), city
   G.makeShopIn = function (api) {
     const { W, A, isTouch, toast } = api, D = W.shopDoors || [];
     if (!D.length || !G.loadNPCChar || !G.RIDE_KIT) return null;
     const root = document.createElement('div');
     root.id = 'shopin';
     root.className = 'hidden';
-    root.innerHTML = '<div class="si-top"><button class="btn ghost si-x">✕ יציאה</button><b class="si-name"></b></div><div class="si-wait"><span></span></div><div class="si-low"><div class="si-say"><b></b><span></span></div><div class="si-btns"></div></div>';
+    root.innerHTML = '<div class="si-top"><button class="btn ghost si-x">✕ יציאה</button><span class="si-money"></span><b class="si-name"></b></div><div class="si-wait"><span></span></div><div class="si-low"><div class="si-say"><b></b><span></span></div><div class="si-btns"></div></div>';
     document.body.appendChild(root);
     const q = (s) => root.querySelector(s), btns = q('.si-btns');
     let cur = null, room = null, last = 0, openAt = 0, pressAt = 0, dirty = false, boost = 0, warm = 0, list = [];
@@ -292,7 +294,13 @@
     q('.si-x').addEventListener('click', () => close());
     const S = () => api.S, look = () => S().look || (S().look = {});
     const say = (t) => { q('.si-say span').textContent = t; if (room) room.say(); };
+    const wallet = () => { q('.si-money').textContent = '💰 ' + Math.round(S().money || 0) + ' ₪'; };
+    // משלמים; אין מספיק — המוכר אומר כמה חסר ואיך מרוויחים
+    const buyFor = (n) => { if (api.pay(n)) { wallet(); return true; } say('חסרים לך ' + (n - Math.round(S().money || 0)) + ' ₪. אפשר להרוויח: קח משלוח מאחת החנויות, או סיים משימה.'); return false; };
+    const owned = (id, n) => !n || !!(S().own && S().own[id]);
+    const own = (id, n) => { if (owned(id, n)) return true; if (!buyFor(n)) return false; (S().own || (S().own = {}))[id] = 1; return true; };
     function menu(L) {
+      wallet();
       list = L;
       btns.textContent = '';
       L.forEach(([label, fn, o], i) => {
@@ -314,14 +322,14 @@
     // ---------- מה עושים בכל חנות ----------
     function home(t) {
       const k = cur.k, L = [];
-      if (FOOD[k]) for (const it of FOOD[k]) L.push([it[0], () => buy(it)]);
-      if (k === 4) L.push(['📖 לקרוא משפט', read], ['🎁 ספר לספריית בית חב״ד', () => gift('book', 'ספר חדש לספרייה', '📚')]);
-      if (k === 5) L.push(['💐 זר לשבת לבית חב״ד', () => gift('flowers', 'זר לשבת', '💐')]);
-      if (k === 6) L.push(['✂️ תספורת', cuts], ['🌀 פאות', payot]);
-      if (k === 8) L.push(['🎩 כובע או כיפה', hats], ['🕯️ נרות שבת לבית חב״ד', () => gift('candles', 'נרות שבת', '🕯️')]);
+      if (FOOD[k]) for (const it of FOOD[k]) L.push([it[0] + NIS(PRICE[it[1]]), () => buy(it)]);
+      if (k === 4) L.push(['📖 לקרוא משפט', read], ['🎁 ספר לבית חב״ד' + NIS(PRICE.book), () => gift('book', 'ספר חדש לספרייה', '📚')]);
+      if (k === 5) L.push(['💐 זר לשבת לבית חב״ד' + NIS(PRICE.flowers), () => gift('flowers', 'זר לשבת', '💐')]);
+      if (k === 6) L.push(['✂️ תספורת' + NIS(PRICE.cut), cuts], ['🌀 פאות' + NIS(PRICE.payot), payot]);
+      if (k === 8) L.push(['🎩 כובע או כיפה', hats], ['🕯️ נרות שבת לבית חב״ד' + NIS(PRICE.candles), () => gift('candles', 'נרות שבת', '🕯️')]);
       if (k === 10) L.push(['👓 לבחור משקפיים', glasses]);
       L.push(room.woman ? ['🕯️ להציע נרות שבת', candles] : ['✡️ להציע תפילין', tef]);
-      if (!room.salon) L.push(['🪙 מטבע לצדקה', coin]);
+      if (!room.salon) L.push(['🪙 צדקה' + NIS(5), coin], mine() ? ['✖ לבטל את המשלוח', drop, { dim: true }] : ['📦 לעשות משלוח', offer]);
       menu(L);
       if (t) say(t);
     }
@@ -335,6 +343,7 @@
     }
     const back = ['↩ חזרה', () => { if (cur.k === 6) room.dressMe(look()); home('מה עוד אפשר בשבילך?'); }, { dim: true }];
     function buy([name, id, br]) {
+      if ((S().money || 0) < PRICE[id]) return buyFor(PRICE[id]);
       room.serve(id);
       const bread = br === 'ha', opts = [br], r = Math.random, all = Object.keys(BR).filter((b) => b !== br);
       while (opts.length < 3) opts.push(all.splice((r() * all.length) | 0, 1)[0]);
@@ -344,6 +353,7 @@
       const ask = () => menu(opts.map((b) => [BR[b], () => {
         if (b !== br) { tried = true; opts.splice(opts.indexOf(b), 1); say('לא בדיוק… נסה שוב.'); return ask(); }
         room.serve(null);
+        buyFor(PRICE[id]);
         boost = 120;
         if (!tried) joy(1);
         if (A.success && !tried) A.success();
@@ -357,12 +367,13 @@
     function gift(id, name, ic) {
       const b = S().bag || (S().bag = {});
       if (b[id]) return say('כבר יש לך ' + name + ' בתיק. קח אותו לבית חב״ד!');
+      if (!buyFor(PRICE[id])) return;
       b[id] = 1;
       api.save();
       say('בשמחה! ארזתי יפה.');
       toast(ic + ' ' + name + ' בתיק — קחו אותו לבית חב״ד', 'gold');
     }
-    function coin() { if (once('coin' + Math.floor(S().greeted || 0))) joy(1); if (A.bell) A.bell(); say('תזכו למצוות! כל מטבע נחשב.'); }
+    function coin() { if (!buyFor(5)) return; joy(1); if (A.bell) A.bell(); say('תזכו למצוות! כל מטבע נחשב.'); }
     function candles() { if (once('mitz')) { joy(3); api.addCommunity(1); say('נרות שבת? תודה! אדליק ביום שישי, לפני השקיעה.'); } else say('הנרות כבר מחכים אצלי ליום שישי.'); }
     function tef() {
       if ((S().shopDone || {})[key() + '_mitz']) return say('כבר הנחנו יחד. עשית לי את היום!');
@@ -380,6 +391,7 @@
     function cuts() {
       const now = look().hairFit;
       menu(CUTS.map(([n, v, hc]) => [n, () => {
+        if (!buyFor(PRICE.cut)) return;
         menu([]);
         say('ישיבה זקופה… ובזקן לא נוגעים!');
         room.cutHair(() => { look().hairFit = v; look().hairCut = hc; dirty = true; room.dressMe(bare()); api.save(); if (once('cut')) joy(2); if (A.success) A.success(); capAsk(); });
@@ -392,15 +404,88 @@
       menu([['🎩 לצאת עם המגבעת', () => { change({ hat: 'chabad' }, 'תתחדש!'); home(); }], ['לצאת עם כיפה', () => { change({ hat: null, kippah: look().kippah === undefined ? 0x15161a : look().kippah, kippahPlain: look().kippahPlain !== false }, 'תתחדש! ככה גם רואים את התספורת.'); home(); }]]);
       say('תתחדש! מה שמים על הראש?');
     }
-    function payot() { menu(PAYOT.map(([n, v]) => [n, () => { change({ payot: v }, v ? 'מסולסלות כמו שצריך!' : 'מסודר מאחורי האוזן.'); payot2(); }, { on: v === (look().payot || 0) }]).concat([back])); say('איזה פאות?'); }
+    function payot() { menu(PAYOT.map(([n, v]) => [n, () => { if (v && v !== look().payot && !buyFor(PRICE.payot)) return; change({ payot: v }, v ? 'מסולסלות כמו שצריך!' : 'מסודר מאחורי האוזן.'); payot2(); }, { on: v === (look().payot || 0) }]).concat([back])); say('איזה פאות?'); }
     const payot2 = () => home();
     function hats() {
       const l = look(), is = (h) => (h.hat ? (l.hat === undefined ? 'chabad' : l.hat) === h.hat : l.hat === null && l.kippah === h.kippah);
-      menu(HATS.map(([n, v]) => [n, () => { change(v, 'יושב עליך בול. תתחדש!'); hats2(); }, { on: is(v) }]).concat([back]));
+      menu(HATS.map(([n, v, c]) => [n + (owned(n, c) ? '' : NIS(c)), () => { if (!own(n, c)) return; change(v, 'יושב עליך בול. תתחדש!'); hats2(); }, { on: is(v) }]).concat([back]));
       say('מה מתחשק למדוד?');
     }
     const hats2 = () => { const t = q('.si-say span').textContent; hats(); say(t); };
-    function glasses() { menu(GLASS.map(([n, v]) => [n, () => { change({ glasses: v }, v === 'sun' ? 'וואו, שליח של הוליווד!' : v ? 'עכשיו רואים אותך חכם יותר.' : 'גם בלי נראה מצוין.'); const t = q('.si-say span').textContent; glasses(); say(t); }, { on: v === (look().glasses || null) }]).concat([back])); say('איזה זוג נמדוד?'); }
+    function glasses() { menu(GLASS.map(([n, v, c]) => [n + (owned(n, c) ? '' : NIS(c)), () => { if (!own(n, c)) return; change({ glasses: v }, v === 'sun' ? 'וואו, שליח של הוליווד!' : v ? 'עכשיו רואים אותך חכם יותר.' : 'גם בלי נראה מצוין.'); const t = q('.si-say span').textContent; glasses(); say(t); }, { on: v === (look().glasses || null) }]).concat([back])); say('איזה זוג נמדוד?'); }
+
+    // ---------- משלוחים: לוקחים חבילה מחנות לכתובת בעיר ----------
+    const WHAT = ['פיצה', 'פלאפל', 'קניות', 'קפה ומאפה', 'ספר', 'זר פרחים', '', 'בורקס', '', 'ירקות', '', 'שווארמה'];
+    let deal = null, beam = null, nagT = 0;
+    function address() {
+      const he = /[א-ת]/, R = (W.roadList || []).filter((r) => r.pts.some((p) => Math.abs(p[0] - cur.x) + Math.abs(p[1] - cur.z) < 1000));
+      if (!R.length) return null;
+      for (let i = 0; i < 900; i++) {
+        const r = R[(Math.random() * R.length) | 0];
+        if (!r || r.cls === 'path' || r.t === 'service' || /motorway|trunk|_link/.test(r.t || '') || !r.name || !he.test(r.name) || r.pts.length < 2) continue;
+        const j = 1 + ((Math.random() * (r.pts.length - 1)) | 0), a = r.pts[j - 1], b = r.pts[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 6) continue;
+        const u = 0.2 + Math.random() * 0.6, o = r.w / 2 + 1.7, x = a[0] + (b[0] - a[0]) * u - ((b[1] - a[1]) / L) * o, z = a[1] + (b[1] - a[1]) * u + ((b[0] - a[0]) / L) * o, d = Math.hypot(x - cur.x, z - cur.z);
+        if (d < 220 || d > (i < 500 ? 750 : 1400) || (W.out && W.out(x, z) > -40) || W.collide(x, z, 0.6).hit || (W.inBuilding && W.inBuilding(x, z))) continue;
+        const rt = W.route && W.route(cur.x, cur.z, x, z, false);
+        if (!rt) continue;
+        let len = 0;
+        for (let q2 = 1; q2 < rt.length; q2++) len += Math.hypot(rt[q2][0] - rt[q2 - 1][0], rt[q2][1] - rt[q2 - 1][1]);
+        if (len > d * 3 + 200) continue;
+        return { x, z, len, name: r.name + ' ' + (1 + ((Math.random() * 60) | 0)) };
+      }
+      return null;
+    }
+    function offer() {
+      const a = address();
+      if (!a) return say('אין כרגע משלוחים. נסה עוד מעט.');
+      deal = { x: a.x, z: a.z, name: a.name, what: WHAT[cur.k], pay: 5 * Math.round((18 + a.len / 28) / 5), tip: 10, left: Math.round(a.len / 6 + 45), city: api.city };
+      menu([['✓ לוקח!', take], ['לא עכשיו', () => home('בסדר, אני פה.'), { dim: true }]]);
+      say(deal.what + ' ל' + deal.name + ', ' + Math.round(a.len / 10) * 10 + ' מטר. משלמים ' + deal.pay + ' ₪, ועוד ' + deal.tip + ' ₪ טיפ אם מגיעים מהר.');
+    }
+    function take() {
+      S().job = deal;
+      api.mark(deal.x, deal.z);
+      api.save();
+      home('תודה! סימנתי לך במפה. סע בזהירות.');
+      toast('📦 ' + deal.what + ' ל' + deal.name + ' — עקבו אחרי הקו', 'gold');
+    }
+    function drop() {
+      const j = S().job;
+      if (j) api.unmark(j.x, j.z);
+      S().job = null;
+      api.save();
+      home('לא נורא, שליח אחר ייקח.');
+    }
+    // העמודה הזוהרת ביעד
+    function showBeam(j) {
+      if (!beam) {
+        beam = new T.Mesh(new T.CylinderGeometry(1.1, 1.1, 9, 28, 1, true), new T.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.28, side: T.DoubleSide, depthWrite: false }));
+        api.scene.add(beam);
+      }
+      beam.visible = !!j;
+      if (j) beam.position.set(j.x, 4.5, j.z);
+    }
+    const mine = () => { const j = S().job; return j && j.city === api.city ? j : null; };
+    function jobTick(dt, p) {
+      const j = mine();
+      if (beam || j) showBeam(j);
+      if (!j) return;
+      j.left = Math.max(0, j.left - dt);
+      const d = Math.hypot(p.x - j.x, p.z - j.z);
+      if (d < 8 && !(p.bus) && Math.abs(p.v || 0) < 11) {
+        S().job = null;
+        api.unmark(j.x, j.z);
+        showBeam(null);
+        const tip = j.left > 0;
+        api.earn(j.pay + (tip ? j.tip : 0), '📦 המשלוח הגיע' + (tip ? ' מהר, עם טיפ!' : ''));
+        api.addJoy(1);
+        return;
+      }
+      // הניווט נסגר (עברו ליד במהירות, או ניווט אחר הסתיים): מסמנים שוב
+      if (!api.gps && (nagT -= dt) < 0) { nagT = 6; api.mark(j.x, j.z); }
+      j.d = d;
+    }
 
     const HI = { 0: 'שלום וברכה! הפיצה יצאה עכשיו מהתנור.', 1: 'אהלן שליח! פלאפל חם, מה בא לך?', 2: 'ברוך הבא! מה לשים בשקית?', 3: 'בוקר טוב! לשבת או לקחת?', 4: 'שלום! יש כאן ספר לכל אחד.', 5: 'ברוך הבא! מריח טוב, נכון?', 6: 'שב, שב! התור ריק ובזקן לא נוגעים.', 7: 'חם מהתנור! מה לארוז?', 8: 'שלום עליכם! במה אפשר לעזור?', 9: 'הכול הגיע הבוקר מהשדה. תטעם!', 10: 'ברוך הבא! בוא נראה מה מתאים לפנים.', 11: 'אהלן אחי! לאפה כמו שאתה אוהב?' };
     function open(d) {
@@ -436,6 +521,12 @@
       get active() { return !!cur; }, get room() { return room; }, get door() { return cur; }, doors: D, act, close, open,
       get list() { return list.map((l) => l[0]); },
       get boost() { return boost > 0; },
+      jobHTML() {
+        const j = mine();
+        if (!j) return '';
+        const t = Math.ceil(j.left);
+        return '<div class="tr-title">📦 משלוח · ' + j.pay + ' ₪</div><div class="tr-obj">' + j.what + ' ל<b>' + j.name + '</b>' + (j.d ? ' · ' + (j.d > 950 ? (j.d / 1000).toFixed(1) + ' ק״מ' : Math.round(j.d / 10) * 10 + ' מ׳') : '') + '</div><div class="tr-obj">' + (t > 0 ? 'טיפ ' + j.tip + ' ₪ עוד ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') : 'בלי טיפ, אבל עדיין מחכים') + '</div>';
+      },
       key(c) { if (c === 'Escape') return close(); const m = /^(Digit|Numpad)([1-9])$/.exec(c); if (m) act(+m[2] - 1); },
       view() {
         if (!cur || !room) return null;
@@ -453,6 +544,7 @@
       // ברחוב: מתנה שנקנתה נמסרת ליד בית חב״ד
       idle(dt, p) {
         if (boost > 0) boost -= dt;
+        jobTick(dt, p);
         const b = S().bag, c = W.places.chabadDoor;
         if (b && c && Math.hypot(p.x - c.x, p.z - c.z) < 5) for (const [id, t] of [['flowers', '💐 הזר לשבת עומד על השולחן בבית חב״ד'], ['book', '📚 הספר החדש נכנס לספרייה של בית חב״ד'], ['candles', '🕯️ נרות השבת הגיעו לבית חב״ד']]) if (b[id]) { delete b[id]; api.addJoy(5); api.addCommunity(1); toast(t + ' · +5 שמחה', 'gold'); api.save(); break; }
       },

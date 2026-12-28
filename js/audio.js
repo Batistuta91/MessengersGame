@@ -363,6 +363,7 @@
   }
   A.click = () => seq([880], 0.06, 'square', 0.04);
   A.chime = () => seq([784, 988, 1175], 0.08, 'triangle', 0.12);
+  A.coin = () => seq([988, 1319], 0.07, 'square', 0.05);
   A.success = () => seq([523, 659, 784, 1047, 1319], 0.09, 'triangle', 0.14, 0.35);
   A.wrap = () => seq([196, 294], 0.05, 'triangle', 0.18);
   A.bump = () => seq([90, 70], 0.06, 'sawtooth', 0.12);

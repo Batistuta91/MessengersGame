@@ -529,3 +529,9 @@ body.touch:not(.in-bus) #bus-bar ~ * #toasts { top: 190px; }
 body.in-shop #touch, body.in-shop #hud { visibility: hidden; }
 body.in-shop #toasts { visibility: visible; bottom: auto; top: 74px; }
 @media (max-height: 520px) { .si-b { padding: 6px 11px; font-size: 14px; } .si-say { font-size: 14.5px; padding: 5px 12px; } }
+
+.si-money { background: rgba(19, 33, 63, 0.94); color: var(--yellow); border: 2px solid var(--yellow); border-radius: 4px; padding: 5px 14px; font-size: 16px; font-weight: 800; }
+.st-money { white-space: nowrap; }
+#stats { flex-wrap: wrap; row-gap: 1px; }
+#stats span { white-space: nowrap; }
+#stats .st-money { flex-basis: 100%; font-size: 1.15em; }
