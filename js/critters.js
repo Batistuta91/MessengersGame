@@ -159,7 +159,7 @@
               }
             }
           }
-          mtx(mb, b.x, b.y + (rx > 0.1 ? 0.012 : 0), b.z, rx, b.h, 0, b.s);
+          mtx(mb, b.x, b.y + (rx > 0.1 ? 0.012 : 0), b.z, rx, b.h, 0, o.box && Math.abs(b.x - o.x) + Math.abs(b.z - o.z) < o.box ? 1e-4 : b.s); // לא עפות דרך הרכב שיושבים בו
           bodyM.setMatrixAt(b.k, mb);
           if (fly) {
             const w = Math.sin(t * 34 + b.ph) * 0.95 + 0.15;

@@ -432,7 +432,7 @@
   // ================= גשם =================
   S.makeRain = function (scene, touch) {
     const N = touch ? 500 : 2600, M = touch ? 90 : 420, r = G.rng(515);
-    const base = new T.PlaneGeometry(1, 1), u = { time: { value: 0 }, amt: { value: 0 }, cen: { value: new T.Vector3() }, col: { value: new T.Color() } };
+    const base = new T.PlaneGeometry(1, 1), u = { time: { value: 0 }, amt: { value: 0 }, dry: { value: 0 }, cen: { value: new T.Vector3() }, col: { value: new T.Color() } };
     const mk = (n, vs, fs, ro) => {
       const g = new T.InstancedBufferGeometry(), a = new Float32Array(n * 4);
       for (let i = 0; i < a.length; i++) a[i] = r();
@@ -448,13 +448,13 @@
       scene.add(m);
       return m;
     };
-    const HEAD = 'attribute vec4 iR; uniform float time, amt; uniform vec3 cen; varying vec2 vUv; varying float vA;\n';
+    const HEAD = 'attribute vec4 iR; uniform float time, amt, dry; uniform vec3 cen; varying vec2 vUv; varying float vA;\n';
     // קופסה של 36 מטר סביב המצלמה: הטיפות קבועות בעולם ונכנסות מהצד השני
     const drops = mk(N, HEAD + `void main() { vUv = uv; float sp = 15.0 + 6.0 * iR.w; vec3 fall = vec3(-1.6, -sp, -1.1);
         vec3 b = vec3(36.0, 18.0, 36.0), p = iR.xyz * b + fall * time; p = mod(p - cen + b * 0.5, b) + cen - b * 0.5;
         vec3 dir = normalize(fall), v = isOrthographic ? vec3(0.577) : normalize(cameraPosition - p); float d = distance(cameraPosition, p);
         p += normalize(cross(dir, v)) * position.x * (0.009 + 0.0016 * d) - dir * position.y * (0.45 + 0.35 * iR.w);
-        vA = amt * smoothstep(0.8, 2.6, d) * (1.0 - smoothstep(12.0, 18.0, d)) * step(iR.w, amt + 0.05) * step(0.02, p.y);
+        vA = amt * smoothstep(0.8, 2.6, d) * smoothstep(dry, dry + 0.5, d) * (1.0 - smoothstep(12.0, 18.0, d)) * step(iR.w, amt + 0.05) * step(0.02, p.y);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
       'uniform vec3 col; varying vec2 vUv; varying float vA; void main() { float x = 1.0 - abs(vUv.x - 0.5) * 2.0; gl_FragColor = vec4(col, vA * x * smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.4, 1.0, vUv.y)) * 0.62); }', 70);
     // נתזים: כתר קטן בכל פגיעה, במקום חדש בכל מחזור
@@ -463,15 +463,17 @@
         vec2 b = vec2(26.0), q = vec2(h(s), h(s + 4.1)) * b; q = mod(q - cen.xz + b * 0.5, b) + cen.xz - b * 0.5;
         vec3 p = vec3(q.x, 0.05, q.y); vec4 mv = viewMatrix * vec4(p, 1.0); float d = length(mv.xyz);
         mv.xy += vec2(position.x * (0.05 + 0.10 * k), (position.y + 0.5) * 0.11 * sin(k * 3.14));
-        vA = amt * (1.0 - k) * smoothstep(1.0, 2.0, d) * (1.0 - smoothstep(9.0, 13.0, d)); gl_Position = projectionMatrix * mv; }`,
+        vA = amt * (1.0 - k) * smoothstep(1.0 + dry, 2.0 + dry, d) * (1.0 - smoothstep(9.0, 13.0, d)); gl_Position = projectionMatrix * mv; }`,
       'uniform vec3 col; varying vec2 vUv; varying float vA; void main() { vec2 q = vec2(abs(vUv.x - 0.5) * 2.0, vUv.y); float a = (1.0 - smoothstep(0.0, 0.28, abs(q.x - 0.25 - 0.6 * q.y))) * (1.0 - q.y) + 0.5 * (1.0 - smoothstep(0.0, 0.35, q.y)); gl_FragColor = vec4(col, a * vA * 0.75); }', 69);
     return {
-      update(dt, cam, rain, night, k) {
+      // dry: בתוך רכב — כמה מטרים סביב העיניים בלי טיפות
+      update(dt, cam, rain, night, k, dry) {
         const on = rain > 0.01;
         drops.visible = spl.visible = on;
         if (!on) return;
         u.time.value = (u.time.value + dt) % 3600;
         u.amt.value = rain;
+        u.dry.value = dry || 0;
         u.cen.value.copy(cam);
         u.col.value.setRGB(0.86, 0.9, 0.96).lerp(rc.setRGB(0.5, 0.5, 0.56), night);
         drops.geometry.instanceCount = Math.round(N * k);

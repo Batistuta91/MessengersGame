@@ -1324,7 +1324,7 @@
     S.settings.cam = { third: 'first', first: 'iso' }[S.settings.cam] || 'third';
     tp.yaw = drv ? drv.h : player.rot;
     if (S.settings.cam === 'iso' && document.pointerLockElement) document.exitPointerLock();
-    toast(S.settings.cam === 'iso' ? 'מצלמה: מבט על (איזומטרי)' : S.settings.cam === 'first' ? 'מצלמה: גוף ראשון — מעל הכידון 🛵' : 'מצלמה: גוף שלישי — העכבר מסובב את המבט');
+    toast(S.settings.cam === 'iso' ? 'מצלמה: מבט על (איזומטרי)' : S.settings.cam === 'first' ? (drv && drv.P.hide ? 'מצלמה: מתוך הרכב 🚗' + (isTouch ? ' — גררו כדי להסתכל לצדדים' : ' — העכבר מביט לצדדים') : 'מצלמה: גוף ראשון — מעל הכידון 🛵') : 'מצלמה: גוף שלישי — העכבר מסובב את המבט');
     save();
   }
   function look(dx, dy) {
@@ -1774,6 +1774,10 @@
     if (!S.flags.tankTip) {
       S.flags.tankTip = true;
       toast(isTouch ? 'ג׳ויסטיק לנהיגה · גז ובלם מימין (הבלם הוא גם רוורס) · צופר וניגון בכפתורים' : 'W גז · S בלם ורוורס · A/D היגוי · רווח בלם (וגם רוורס) · H צופר · R רדיו', 'gold');
+    }
+    if (v.P.hide && !S.flags.cabTip && S.settings.cam === 'third') {
+      S.flags.cabTip = true;
+      setTimeout(() => toast('🎥 אפשר לנהוג גם מתוך הרכב — ' + (isTouch ? 'לחצו ״מצלמה״ למעלה' : 'לחצו V'), 'gold'), 5000);
     }
     if (v.type !== 'tank' && !S.flags['tip_' + v.type]) {
       S.flags['tip_' + v.type] = true;
@@ -4164,7 +4168,7 @@
     // מפות הצל: לפני המצלמה, לא סביב השחקן
     const persp = camera === camP;
     sunRig.update({ x: persp ? camP.position.x : camTarget.x, z: persp ? camP.position.z : camTarget.z, fx: _fw.x / (Math.hypot(_fw.x, _fw.z) || 1), fz: _fw.z / (Math.hypot(_fw.x, _fw.z) || 1), iso: !persp, csm: Q.csm });
-    rainRig.update(dt, persp ? camP.position : camTarget, (M && M.rain) || 0, night, Q.rain);
+    rainRig.update(dt, persp ? camP.position : camTarget, (M && M.rain) || 0, night, Q.rain, persp && isFirst() && drv ? (drv.bus ? 5.5 : drv.m.cabin ? drv.m.cabin.dry : 0) : 0);
     if (persp) {
       skyU.time.value = clock;
       skyU.cover.value = e.cv;
@@ -4202,6 +4206,18 @@
   }
   let headAmp = 0, airWas = false, landT = 0, bobRoll = 0;
   // גוף ראשון: העיניים של הרוכב (או של ההולך); ברכב סגור — מצלמה בחזית
+  // תא הנהג (js/cabin.js) נבנה בפעם הראשונה שמביטים מתוך הרכב
+  const eyeV = new T.Vector3();
+  function cabinOf(v) {
+    if (v.m.cabin === undefined) {
+      const c = (v.m.cabin = G.makeCabin ? G.makeCabin(v.type) : null);
+      if (c) {
+        v.m.body.add(c.group);
+        v.m.mirrors = c.mirrors;
+      }
+    }
+    return v.m.cabin;
+  }
   function followFirst(dt) {
     let x, y, z;
     if (drv) {
@@ -4215,6 +4231,13 @@
       const f = P.hide ? P.len / 2 + 0.05 : real ? drv.m.ride.eye[1] + 0.32 * G.clamp(tp.pitch - 0.25, 0, 0.8) : -0.2, sl = P.hide ? 0 : -Math.sin(drv.lean) * y * 0.75;
       x = drv.x + fx * f + fz * sl;
       z = drv.z + fz * f - fx * sl;
+      if (P.hide && !drv.bus && cabinOf(drv)) {
+        // בתוך תא הנהג: העיניים זזות עם הרכב עצמו
+        const e = eyeV.copy(drv.m.cabin.eye);
+        drv.m.body.updateWorldMatrix(true, false);
+        e.applyMatrix4(drv.m.body.matrixWorld);
+        x = e.x; y = e.y; z = e.z;
+      }
       if (drv.bus) {
         // במושב ליד החלון
         const e = drv.eye;
@@ -4238,8 +4261,9 @@
     }
     // העיניים זזות עם הרכב: צוללות בבלימה ורועדות עם הכביש
     const fs = drv ? G.FEEL.get(drv) : null;
-    if (fs) y += fs.y * 0.85;
-    const pitch = G.clamp(tp.pitch - (drv ? 0.02 : 0.2) + (fs ? fs.p * 0.55 : 0), -0.9, 1.1);
+    const cab = !!(drv && drv.m.cabin);
+    if (fs && !cab) y += fs.y * 0.85;
+    const pitch = G.clamp(tp.pitch - (cab ? 0.24 : drv ? 0.02 : 0.2) + (fs ? fs.p * 0.55 : 0), -0.9, 1.1);
     camP.position.set(x, y, z);
     camP.lookAt(x + Math.sin(tp.yaw) * Math.cos(pitch), y - Math.sin(pitch), z + Math.cos(tp.yaw) * Math.cos(pitch));
     if (!drv) camP.rotateZ(bobRoll);
@@ -4251,11 +4275,13 @@
   let fpOn = false;
   function fpBody() {
     const on = isFirst() && isThird() && camMix < 0.5;
+    if (on && drv && drv.m.cabin) drv.m.cabin.update(animDt, drv);
     if (!on && !fpOn) return;
     fpOn = on;
     const real = RC && RC.group.visible, ride = !!(drv && !drv.P.hide);
     if (RC) RC.firstPerson(!on ? null : ride ? 'head' : 'all');
     player.p.group.visible = !(drv && drv.P.hide) && (!on || !!real);
+    for (const v of vehicles) if (v.m.cabin) v.m.cabin.group.visible = on && v === drv;
     for (const v of vehicles) if (v.m.arms) v.m.arms.visible = on && v === drv && !real;
   }
   // מעבר רך בין מצלמות (גוף ראשון ושלישי, עלייה לרכב וירידה ממנו): מהמקום הקודם אל החדש תוך חצי שנייה
@@ -4551,6 +4577,7 @@
       crO.z = drv ? drv.z : player.z;
       crO.v = drv ? drv.v : 0;
       crO.ride = !!drv;
+      crO.box = drv && drv.P.hide && isFirst() ? drv.P.len * 0.75 + 0.8 : 0;
       crO.run = !drv && player.moving && player.spd > 3.5;
       crO.day = lastNight < 0.4 && rainNow < 0.3;
       CR.update(dt, clock, crO);
