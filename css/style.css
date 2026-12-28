@@ -536,3 +536,42 @@ body.in-shop #toasts { visibility: visible; bottom: auto; top: 74px; }
 #stats { flex-wrap: wrap; row-gap: 1px; }
 #stats span { white-space: nowrap; }
 #stats .st-money { flex-basis: 100%; font-size: 1.15em; }
+
+/* ---------- כדורגל באצטדיון ---------- */
+#fb { position: fixed; inset: 0; z-index: 12; pointer-events: none; color: #fff; user-select: none; -webkit-user-select: none; }
+#fb.hidden { display: none; }
+body.in-ball #hud, body.in-ball #tbtns, body.in-ball #street-sign, body.in-ball #bus-bar, body.in-ball #keys-hint { display: none !important; }
+body.in-ball #toasts { bottom: auto; top: 96px; }
+body.in-ball #touch { z-index: 13; }
+.fb-top { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; }
+.fb-board { direction: ltr; display: flex; align-items: stretch; background: rgba(11, 19, 40, 0.92); border-radius: 4px; overflow: hidden; font-size: 16px; font-weight: 800; box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.35); }
+.fb-board > * { padding: 6px 12px; font-style: normal; white-space: nowrap; }
+.fb-t.a { background: var(--t0); }
+.fb-t.b { background: var(--t1); }
+.fb-s { font-size: 19px; padding: 4px 14px; }
+.fb-c { color: var(--yellow); background: #000; }
+.fb-pause { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); pointer-events: auto; padding: 6px 12px; }
+.fb-say { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); background: rgba(19, 33, 63, 0.92); border: 2px solid var(--yellow); border-radius: 4px; padding: 5px 16px; font-size: 17px; font-weight: 800; opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
+.fb-say.on { opacity: 1; }
+.fb-map { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: 174px; height: 112px; border-radius: 4px; opacity: 0.88; }
+.fb-who { position: absolute; bottom: 130px; left: 50%; transform: translateX(-50%); text-align: center; font-weight: 800; font-size: 15px; text-shadow: 1px 1px 2px #000; }
+.fb-pw, .fb-st { direction: ltr; width: 130px; height: 7px; background: rgba(0, 0, 0, 0.5); border-radius: 4px; margin-top: 3px; overflow: hidden; }
+.fb-pw i { display: block; height: 100%; background: linear-gradient(90deg, #3ecf72, #ffd23f 60%, #ff3b3b); background-size: 130px 100%; }
+.fb-st { height: 3px; }
+.fb-st i { display: block; height: 100%; background: #6cc4ff; }
+.fb-btns { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 210px; height: 180px; display: none; }
+body.touch .fb-btns { display: block; }
+.fb-b { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.6); color: #fff; font: inherit; font-weight: 900; font-size: 14px; background: rgba(19, 33, 63, 0.6); }
+.fb-b.shot { right: 0; bottom: 52px; width: 88px; height: 88px; background: rgba(210, 42, 46, 0.72); font-size: 17px; }
+.fb-b.pass { right: 88px; bottom: 0; width: 80px; height: 80px; background: rgba(31, 154, 85, 0.72); font-size: 16px; }
+.fb-b.run { right: 108px; bottom: 96px; width: 68px; height: 68px; }
+.fb-b.down { filter: brightness(1.5); transform: scale(0.94); }
+.fb-menu { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(11, 19, 40, 0.55); pointer-events: auto; overflow: auto; padding: 10px; z-index: 5; }
+.fb-menu.on { display: flex; }
+.fb-menu .card { width: min(560px, 100%); text-align: center; margin: auto; }
+.fb-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.fb-row small { font-weight: 500; opacity: 0.85; }
+.fb-p { margin: 8px 0 6px; font-size: 15px; }
+.fb-p.dim { color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+.fb-big { direction: ltr; font-size: 44px; font-weight: 900; margin: 2px 0; }
+@media (max-height: 420px) { .fb-map { width: 140px; height: 90px; } .fb-who { bottom: 104px; } .fb-menu .card { padding: 10px 16px; } .fb-menu h2 { margin-bottom: 4px; font-size: 20px; } .fb-p { margin: 4px 0; } .fb-menu .btns { margin-top: 8px; } .fb-row .si-b { padding: 5px 12px; } }

@@ -444,6 +444,7 @@
       game = null;
     }
     function surveyPlay(o) {
+      if (W.noPlay) { if (game) endGame(); return; } // משחק כדורגל של ממש על המגרש
       const ok = o.hour > 7.5 && o.hour < 20.5 && o.rain < 0.2;
       if (game && (Math.hypot(game.x - o.x, game.z - o.z) > 105 || (!ok && hidden(game.x, game.z, o)))) endGame();
       if (game || !ok) return;

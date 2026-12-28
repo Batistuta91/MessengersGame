@@ -597,6 +597,7 @@
   let EV = null; // אירועים דינמיים ברחוב (js/events.js)
   let BUS = null; // נסיעה באוטובוס (js/busride.js)
   let SHOP = null; // בתוך החנויות (js/shopin.js)
+  let FB = null; // כדורגל באצטדיון (js/football.js)
   function loadSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
@@ -1238,7 +1239,7 @@
     if (c === 'Enter' && !e.repeat) e.preventDefault();
     if (c === 'Enter' && e.repeat) return e.preventDefault();
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c) && mode !== 'title') e.preventDefault();
-    if (mode === 'matzah') return; // למאפייה מקשים משלה
+    if (mode === 'matzah' || mode === 'ball') return; // למאפייה ולכדורגל מקשים משלהם
     if (mode === 'shop') { if (!e.repeat) SHOP.key(c); return; }
     // חלון השיתוף פתוח (מעל כל מסך): Esc / Enter סוגרים אותו, ושאר המקשים לא נוגעים במשחק
     if (shareOpen) {
@@ -1945,6 +1946,10 @@
         best = q.d;
         cur = { kind: 'quest', label: q.label, run: q.run, x: q.x, z: q.z };
       }
+    }
+    if (FB && !cur && !drv) {
+      const q = FB.interactable();
+      if (q) { best = 3; cur = { kind: 'quest', label: q.label, run: q.run, x: q.x, z: q.z }; }
     }
     const door = W.places.chabadDoor, dd = dist(player, door);
     // מאפיית המצות ליד המטבח
@@ -2656,6 +2661,18 @@
     if (drv && S.radio === A.KOL) A.kol(true);
   }
   $('p-resume').addEventListener('click', resumeGame);
+  // כדורגל: ישר למגרש מכל מקום בפתח תקווה, וחזרה לאותו מקום בסוף
+  function playBall() {
+    if (!FB || drv || (M.activeQuest() && M.noVehicles && M.noVehicles())) return toast('⚽ קודם יורדים מהרכב, ואז אפשר לשחק');
+    FB.open();
+  }
+  $('p-ball').addEventListener('click', () => {
+    resumeGame();
+    if (FB) return playBall();
+    if (!S.flags.ptUnlocked) return toast('⚽ האצטדיון בפתח תקווה — מגיעים לשם בפרק 2');
+    try { sessionStorage.setItem('ball', '1'); } catch (e) {}
+    travel('pt');
+  });
   // גיבוי ושחזור של השמירה (קובץ) — גם כדי להעביר התקדמות בין מחשב לטלפון
   $('p-backup').addEventListener('click', () => {
     save();
@@ -2905,6 +2922,10 @@
     }
     show(ui.title, false);
     show(ui.hud, true);
+    // קישור ישיר למגרש (‎?play=ball), או מי שהגיע מעיר אחרת בשביל המשחק
+    try {
+      if (FB && !drv && (/[?&]play=ball/.test(location.search) || sessionStorage.getItem('ball'))) { sessionStorage.removeItem('ball'); setTimeout(() => mode === 'play' && FB.open(), 300); }
+    } catch (e) {}
     show(ui.touch, isTouch);
     document.body.classList.add('playing');
     camTarget.set(player.x, 0, player.z);
@@ -2997,6 +3018,12 @@
     onClose: () => { mode = 'play'; },
     tefillin: startTefillin,
     closed: () => !!(M && M.noVehicles && M.noVehicles()),
+  }) : null;
+  FB = G.makeFootball ? G.makeFootball({
+    scene, W, A, CROWD, player, isTouch, joy, addJoy, earn, save, get S() { return S; },
+    shot: (s) => { camShot = s; },
+    onOpen: () => { mode = 'ball'; player.moving = false; if (S.settings.cam === 'iso') { S.settings.cam = 'third'; } },
+    onClose: () => { mode = 'play'; tpInit = false; W.stream(player.x, player.z, true); save(); },
   }) : null;
   // דפי תניא נסתרים בעיר
   const CL = G.makeCollectibles ? G.makeCollectibles({ scene, W, A, player, get S() { return S; }, toast, addJoy, addCommunity, save }) : null;
@@ -4313,7 +4340,7 @@
     if (camShot) {
       camP.position.copy(camShot.pos);
       camP.lookAt(camShot.look);
-      setFov(FOV0);
+      setFov(camShot.fov || FOV0);
       camTarget.set(camShot.look.x, 0, camShot.look.z);
       return;
     }
@@ -4497,7 +4524,7 @@
     const raw = now - last;
     // ההגדרה יכולה להשתנות מהתפריט או מטעינת שמירה
     if ((S.settings.quality || 'auto') !== qMode) perf.setMode((qMode = S.settings.quality || 'auto'));
-    perf.frame(raw, mode === 'play' && !document.hidden);
+    perf.frame(raw, (mode === 'play' || mode === 'ball') && !document.hidden);
     const dt = Math.min(0.05, raw / 1000);
     last = now;
     tick(dt);
@@ -4509,6 +4536,7 @@
     clock += dt;
     renderer.buildSpent = renderer.geoSpent = 0;
     if (mode === 'play') updatePlay(dt, clock);
+    else if (mode === 'ball') FB.update(dt);
     if ((rescueT += dt) > 1) {
       rescueT = 0;
       if (rescue(false)) toast('יצאתם החוצה — הייתם בתוך מבנה');
@@ -4652,7 +4680,7 @@
   if (G.debug)
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
-      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get BUS() { return BUS; }, get SHOP() { return SHOP; }, get PPL() { return PPL; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
+      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get FB() { return FB; }, get MZ() { return MZ; }, get BUS() { return BUS; }, get SHOP() { return SHOP; }, get PPL() { return PPL; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
       player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, SKID, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 

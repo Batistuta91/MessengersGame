@@ -3600,7 +3600,9 @@
       for (const m of W.litSigns) m.emissiveIntensity = 0.3 + n * 0.7;
     };
     let streamF = 0, streamed = false;
-    const grass = ST ? ST.grass(scene, W.isGrass) : null;
+    // מגרש האצטדיון מכוסח: בלי עשב גבוה
+    const mown = W.cityId === 'pt' ? (W.play || []).filter((a) => a.k === 'pitch' && a.A > 8000) : [];
+    const grass = ST ? ST.grass(scene, (x, z) => W.isGrass(x, z) && !mown.some((a) => x > a.x1 && x < a.x2 && z > a.z1 && z < a.z2 && pip(x, z, a.p))) : null;
     // רמת איכות (js/perf.js): מרחק האופק והדשא התלת־ממדי
     W.setQuality = function (q) {
       W.R_FAR = Math.min(q.far, wideScreen ? 850 : 480);
