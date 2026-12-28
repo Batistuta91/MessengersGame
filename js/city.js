@@ -637,7 +637,16 @@
       return m.get(k);
     };
     for (const r of roads) {
-      if (r.cls === 'path') ribbon(zoneOf(zPath, r), r.pts, r.w, 0.022, 1, 2, 0, 'join');
+      if (r.cls === 'path') {
+        // שביל שעובר בתוך אולם פתוח (השוק): שם יש רצפה משלו
+        let run = [r.pts[0]];
+        const flush = () => { if (run.length > 1) ribbon(zoneOf(zPath, r), run, r.w, 0.022, 1, 2, 0, 'join'); };
+        for (let i = 1; i < r.pts.length; i++) {
+          const a = r.pts[i - 1], b = r.pts[i];
+          if (G.LANDMARKS && G.LANDMARKS.hall(W.cityId, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) { flush(); run = [b]; } else run.push(b);
+        }
+        flush();
+      }
       else {
         ribbon(zoneOf(r.cls === 'major' ? zMajor : zMinor, r), r.pts, r.w, r.cls === 'major' ? 0.04 : 0.034, 1, r.w, 0, 'join', zoneOf(zMinor, r));
         if (r.t !== 'service') {
@@ -1037,6 +1046,21 @@
     added2 = false;
     W.B = B;
     if (LM) LM.mark(B, W.cityId, pip);
+    // בניין שנכנסים אליו (השוק): השער נפתח בקו המתאר, ומי שבפנים לא נחשב תקוע
+    if (LM) for (const b of B) {
+      const L = b.land && LM.gates(b);
+      if (!L) continue;
+      b.open = true;
+      for (const g of L) near(g.x - 1, g.z - 1, g.x + 1, g.z + 1, (o) => {
+        if (o.t !== 2 || o.gate) return;
+        const l = Math.hypot(o.bx - o.ax, o.bz - o.az), ux = (o.bx - o.ax) / l, uz = (o.bz - o.az) / l, t = (g.x - o.ax) * ux + (g.z - o.az) * uz;
+        if (Math.abs((g.x - o.ax) * uz - (g.z - o.az) * ux) > 1.2 || t < 0 || t > l) return;
+        const { ax, az, bx, bz } = o;
+        o.gate = true;
+        o.bx = ax + ux * Math.max(0.01, t - g.w / 2); o.bz = az + uz * Math.max(0.01, t - g.w / 2);
+        addSeg(ax + ux * (t + g.w / 2), az + uz * (t + g.w / 2), bx, bz);
+      });
+    }
 
     // ================= אריחים: בונים רק את מה שקרוב לשחקן =================
     // עיר גדולה (פתח תקווה: ~14 אלף בניינים) לא נכנסת לזיכרון של טלפון בבת אחת.
@@ -1275,10 +1299,13 @@
     W.inBuilding = function (x, z) {
       let r = null;
       near(x - 0.2, z - 0.2, x + 0.2, z + 0.2, (o) => {
-        if (!r && o.t === 3 && pip(x, z, o.b.p)) r = o.b;
+        if (!r && o.t === 3 && !o.b.open && pip(x, z, o.b.p)) r = o.b;
       });
       return r;
     };
+    // מתחת לגג השוק: בלי גשם ובלי עלים ברוח
+    const openB = B.filter((b) => b.open);
+    if (openB.length) W.indoor = (x, z) => openB.some((b) => x > b.minx && x < b.maxx && z > b.minz && z < b.maxz && pip(x, z, b.p));
     for (const b of B) {
       b.edges = edgesOf(b);
       const isHouse = HOUSE_K.has(b.kind) || (b.kind === 'yes' && b.area > 70 && b.area < 260 && b.levels <= 2);
@@ -1656,7 +1683,7 @@
         const mb = findB(/שוק פתח תקווה/) || buildingNear(-658, -652);
         const MK = frontOf(mb);
         const mG = grp(MK);
-        sign('שוק פתח תקווה', 5.2, 0.9, 0, 3.4, 0.06, { w: 144, h: 26, size: 16, bg: '#b5451b', fg: '#ffffff', border: '#ffd23f', lit: true }, mG);
+        if (!mb.open) sign('שוק פתח תקווה', 5.2, 0.9, 0, 3.4, 0.06, { w: 144, h: 26, size: 16, bg: '#b5451b', fg: '#ffffff', border: '#ffd23f', lit: true }, mG);
         const AW = [0xd62828, 0x2e9d5f, 0xf39c12, 0x1b6fd8];
         const GOODS = [[0xe74c3c, 0xf1c40f], [0x27ae60, 0x8bc34a], [0xff9800, 0xffeb3b], [0x9c27b0, 0xe91e63]];
         SP.stalls = [];

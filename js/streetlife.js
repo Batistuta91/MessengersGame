@@ -658,6 +658,59 @@
       }
     }
 
+    // ================= השוק המקורה: מוכרים מאחורי הדלפקים וקונים במעבר =================
+    const MK = W.indoor && G.LANDMARKS ? G.LANDMARKS.market : null, MF = MK && MK.f, mk = [];
+    let mkOn = false;
+    if (MK) for (let i = 0; i < (isTouch ? 11 : 24); i++) mk.push(CROWD.extra({ solid: false }));
+    const mkAt = (p, x, z) => { p.x = MF.x + MF.ux * x + MF.nx * z; p.z = MF.z + MF.uz * x + MF.nz * z; };
+    function updateMarket(dt, o) {
+      if (!MK) return;
+      const lx = (o.x - MF.x) * MF.ux + (o.z - MF.z) * MF.uz, lz = (o.x - MF.x) * MF.nx + (o.z - MF.z) * MF.nz, on = Math.abs(lx) < 30 && lz > -28 && lz < MK.L + 28 && o.hour > 6.5 && o.hour < 21;
+      const nv = isTouch ? 5 : 11, S0 = 10, PIT = 5.6, NS = Math.floor((MK.L - 19) / PIT);
+      if (!on) { if (mkOn) for (const p of mk) p.on = false; mkOn = false; return; }
+      mk.forEach((p, i) => {
+        if (i < nv) {
+          // מוכר: הדוכנים הקרובים אליי, לסירוגין בשני הצדדים
+          const s = i & 1 ? 1 : -1, base = G.clamp(Math.round((lz - S0) / PIT - nv / 4), 0, NS - Math.ceil(nv / 2)), k = base + (((i >> 1) - (base % Math.ceil(nv / 2)) + Math.ceil(nv / 2) * 2) % Math.ceil(nv / 2)), id = k * 2 + (s > 0 ? 1 : 0);
+          if (!mkOn || p.slot !== id) {
+            const far = !mkOn || Math.abs(S0 + (k + 0.5) * PIT - lz) > 9 || Math.abs(lx) > 9;
+            if (!far && p.on) return;
+            CROWD.dress(p, ['man', 'dati', 'man', 'haredi', 'modest'][id % 5]);
+            Object.assign(p, { on: true, y: 0, roll: 0, v: 0, amp: 0, slot: id, seat: id * 1.7 });
+            p.d[3] &= ~(B.PACK | B.BAG | B.HANDBAG);
+            mkAt(p, s * 6.1, S0 + (k + 0.5) * PIT + Math.sin(id * 3.1) * 1.2);
+            p.hh = p.h = Math.atan2(-s * MF.ux, -s * MF.uz);
+          }
+          const d = Math.hypot(o.x - p.x, o.z - p.z), yaw = d < 7 ? G.clamp(G.wrapAngle(Math.atan2(o.x - p.x, o.z - p.z) - p.h), -1.2, 1.2) : Math.sin(o.t * 0.4 + p.seat) * 0.6;
+          head(p, yaw, dt, o, 0);
+        } else {
+          // קונה: הולך לאורך המעבר, ועוצר מול דוכנים
+          const pz = (p.x - MF.x) * MF.nx + (p.z - MF.z) * MF.nz;
+          if (!mkOn || Math.abs(pz - lz) > 48) {
+            CROWD.dress(p, ['modest', 'man', 'dati', 'woman', 'haredi', 'modest', 'man'][(R() * 7) | 0]);
+            const z = G.clamp(mkOn ? lz + (R() < 0.5 ? -1 : 1) * (30 + R() * 14) : lz + (R() - 0.5) * 70, 4, MK.L - 4), sd = i & 1 ? 1 : -1;
+            Object.assign(p, { on: true, y: 0, roll: 0, v: 0, amp: 0, sd, wait: R() * 4, tz: z });
+            p.d[3] &= ~B.PACK;
+            mkAt(p, sd * (1 + R() * 1.6), z);
+            p.gx = p.x; p.gz = p.z;
+          }
+          if (p.wait > 0) {
+            p.wait -= dt;
+            p.v = 0; gait(p, dt);
+            p.h = G.lerpAngle(p.h, Math.atan2(p.sd * MF.ux, p.sd * MF.uz), 1 - Math.exp(-4 * dt));
+            head(p, Math.sin(o.t * 0.7 + i) * 0.5, dt, o, -0.2);
+            if (p.wait <= 0) { const z = G.clamp(p.tz + (R() < 0.5 ? -1 : 1) * (4 + R() * 14), 4, MK.L - 4), x = p.sd * (1.2 + R() * 1.7); p.tz = z; p.gx = MF.x + MF.ux * x + MF.nx * z; p.gz = MF.z + MF.uz * x + MF.nz * z; }
+          } else {
+            // לא דורכים על השחקן
+            if (Math.hypot(o.x - p.x, o.z - p.z) < 0.9) { p.v = 0; gait(p, dt); p.wait = 0.8; return; }
+            if (go(p, p.gx, p.gz, 1.1, dt) < 0.25) p.wait = 2 + R() * 6;
+            head(p, 0, dt, o, 0);
+          }
+        }
+      });
+      mkOn = true;
+    }
+
     // ================= לולאה =================
     const dir = new T.Vector3();
     return {
@@ -684,13 +737,14 @@
           surveyPlay(o);
           surveyBalconies(o);
         }
-        updateLeaves(dt, o);
+        if (!(W.indoor && W.indoor(o.x, o.z))) updateLeaves(dt, o);
         updateRiders(dt, o);
         updateProps(dt, o);
         updateCafe(dt, o);
         updateStops(dt, o);
         updatePlay(dt, o);
         updateBalconies(dt, o);
+        updateMarket(dt, o);
         wheelM.castShadow = cycleM.castShadow;
         first = false;
         lastX = o.x;

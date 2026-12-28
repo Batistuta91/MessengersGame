@@ -4172,7 +4172,7 @@
     // מפות הצל: לפני המצלמה, לא סביב השחקן
     const persp = camera === camP;
     sunRig.update({ x: persp ? camP.position.x : camTarget.x, z: persp ? camP.position.z : camTarget.z, fx: _fw.x / (Math.hypot(_fw.x, _fw.z) || 1), fz: _fw.z / (Math.hypot(_fw.x, _fw.z) || 1), iso: !persp, csm: Q.csm });
-    rainRig.update(dt, persp ? camP.position : camTarget, (M && M.rain) || 0, night, Q.rain, persp && isFirst() && drv ? (drv.bus ? 5.5 : drv.m.cabin ? drv.m.cabin.dry : 0) : 0);
+    rainRig.update(dt, persp ? camP.position : camTarget, W.indoor && W.indoor(player.x, player.z) ? 0 : (M && M.rain) || 0, night, Q.rain, persp && isFirst() && drv ? (drv.bus ? 5.5 : drv.m.cabin ? drv.m.cabin.dry : 0) : 0);
     if (persp) {
       skyU.time.value = clock;
       skyU.cover.value = e.cv;

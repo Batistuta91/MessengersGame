@@ -18,7 +18,7 @@
   // בניינים שהמודל כאן מחליף: [עיר, x, z, מפתח]. js/city.js לא מצייר אותם (ההתנגשות וקו המתאר נשארים)
   const REPLACE = {
     hod: [[590.4, -347.7, 'poolA'], [565.8, -343.3, 'poolB'], [-221.1, -278.7, 'domeA'], [-234.8, -283.1, 'domeB'], [-509, 15, 'tank'], [1060, 2405, 'mall']],
-    pt: [[-402.2, -438.1, 'great'], [-389.8, -446, 'apse'], [-1995, -225, 'schG'], [-1990, -318, 'schS']],
+    pt: [[-402.2, -438.1, 'great'], [-389.8, -446, 'apse'], [-1995, -225, 'schG'], [-1990, -318, 'schS'], [-2308, -2091, 'stW'], [-2188, -2126, 'stE'], [-657, -600, 'market']],
     rh: [[-120.5, 1520.2, 'afek'], [-1110, -306, 'hall']],
   };
   const CIVIC = { hod: [525.5, -314.9], pt: [-58, -245], rh: [-193, 135] };
@@ -1143,9 +1143,247 @@
 
   // שמות למפה הגדולה ולכותרת המיקום. מה שכבר נקרא בשם ב־js/city.js לא חוזר כאן
   const SOLO = new Set(['tank', 'great', 'afek']);
+  // ================= פתח תקווה: אצטדיון המושבה =================
+  // קווי המתאר של שני היציעים והמגרש מהמפה. המראה לפי צילומים (ויקישיתוף): מעטפת פח אפורה שמתעקלת מהרחוב אל מעל היציע,
+  // סבכות פלדה לבנות מתחתיה, עמודי בטון עגולים, אבן בהירה ופח אפור בקצוות, מושבים תכולים וחומת בטון נמוכה מאחורי השערים
+  const SHELL = [[-2.6, 6.4], [-4.6, 9.2], [-5.2, 12.2], [-4.3, 15.4], [-1.9, 18.2], [2.4, 20.5], [8, 22], [15, 22.9], [24, 23.1], [32.5, 22.3]];
+  function stand(o, b, first, sgn) {
+    const p = b.p, a = [p[first * 2], p[first * 2 + 1]], q = [p[((first + 1) % 4) * 2], p[((first + 1) % 4) * 2 + 1]], L = Math.hypot(q[0] - a[0], q[1] - a[1]), ux = (q[0] - a[0]) / L, uz = (q[1] - a[1]) / L, f = FR(a[0], a[1], -uz, ux);
+    const few = 'ontouchstart' in window || navigator.maxTouchPoints > 0, w = o.w, d = o.d, Zf = (x) => -x;
+    const ALU = mul(rgb('#d3dade'), 1.12), ALU2 = mul(rgb('#c2cad0'), 1.1), TR = rgb('#eef0ee'), GR = rgb('#7d858b'), LT = rgb('#a9b0b4'), ST = rgb('#d8cdb6'), CN = rgb('#a9a69f'), SEAT = [rgb('#5b93cf'), rgb('#6aa0d8'), rgb('#4f86c4')], NAVY = rgb('#27408a'), GL = rgb('#33404a'), EB = 11.5, D = 31.5;
+    const P = (x, dd, y) => [f.x + f.ux * x - f.nx * dd, y, f.z + f.uz * x - f.nz * dd];
+    o.pave(f, L / 2, L / 2, -5, 7);
+    // מעטפת הפח: פסים לאורך כל הבניין, בגוונים מתחלפים כמו תפרי פח
+    o.step(() => {
+      const st = few ? 3.2 : 1.6, n = Math.round((L - 3) / st);
+      for (let i = 0; i < n; i++) {
+        const x0 = 1.5 + ((L - 3) * i) / n, x1 = 1.5 + ((L - 3) * (i + 1)) / n, c = i & 1 ? ALU : ALU2;
+        for (let k = 0; k < SHELL.length - 1; k++) { const [d0, y0] = SHELL[k], [d1, y1] = SHELL[k + 1]; qd(d, f, [[x0, y0, Zf(d0)], [x1, y0, Zf(d0)], [x1, y1, Zf(d1)], [x0, y1, Zf(d1)]], c); }
+      }
+      for (let k = 0; k < SHELL.length - 1; k++) { const [d0, y0] = SHELL[k], [d1, y1] = SHELL[k + 1]; qd(d, f, [[L - 1.5, y0 - 0.02, Zf(d0)], [1.5, y0 - 0.02, Zf(d0)], [1.5, y1 - 0.02, Zf(d1)], [L - 1.5, y1 - 0.02, Zf(d1)]], mul(rgb('#a3abb0'), 1.7)); }
+      bx(d, f, L / 2, 22.2, Zf(32.6), L - 3, 0.5, 0.35, TR, 63);
+      bx(d, f, L / 2, 6.35, Zf(-2.6), L - 3, 0.3, 0.3, TR, 63);
+    });
+    // סבכות: חגורה פנימית במרחק 1.7 מ׳ מהמעטפת, זיגזג ביניהן, ורגליים אלכסוניות אל היציע
+    const IN = SHELL.map(([x, y], i) => { const A = SHELL[Math.max(0, i - 1)], B = SHELL[Math.min(SHELL.length - 1, i + 1)], l = Math.hypot(B[0] - A[0], B[1] - A[1]), k = i === 0 || i === SHELL.length - 1 ? 0.35 : 1.8; return [x + ((B[1] - A[1]) / l) * k, y - ((B[0] - A[0]) / l) * k]; });
+    const nT = Math.round((L - 4) / (few ? 11 : 8.4));
+    for (let t = 0; t <= nT; t += 6) o.step(() => {
+      for (let j = t; j < Math.min(nT + 1, t + 6); j++) {
+        const x = 2 + ((L - 4) * j) / nT;
+        for (let k = 0; k < SHELL.length - 1; k++) {
+          rod(d, P(x, IN[k][0], IN[k][1]), P(x, IN[k + 1][0], IN[k + 1][1]), 0.13, TR, 5);
+          rod(d, P(x, SHELL[k][0], SHELL[k][1] - 0.12), P(x, IN[k + 1][0], IN[k + 1][1]), 0.08, TR, 4);
+          rod(d, P(x, SHELL[k + 1][0], SHELL[k + 1][1] - 0.12), P(x, IN[k + 1][0], IN[k + 1][1]), 0.07, TR, 4);
+          rod(d, P(x, SHELL[k][0], SHELL[k][1] - 0.12), P(x, SHELL[k + 1][0], SHELL[k + 1][1] - 0.12), 0.1, TR, 4);
+        }
+        for (const s of [-1.5, 1.5]) if (x + s > 1 && x + s < L - 1) rod(d, P(x, 10.5, 11), P(x + s, 21, 21.1), 0.17, TR, 5);
+        // עמוד עגול ושתי זרועות אל שפת המעטפת
+        if (x > EB && x < L - EB) {
+          solid(w, new T.CylinderGeometry(0.55, 0.55, 9.4, 12), f, x, 4.7, Zf(1), CN, CONC, { cyl: 0.55 });
+          for (const s of [-1.6, 1.6]) rod(d, P(x, 1, 7.4), P(x + s, -2.5, 6.4), 0.1, TR, 4);
+        }
+      }
+    });
+    // החזית לרחוב: דלתות זכוכית, מעקה כהה, וקומת זכוכית מוארת
+    o.step(() => {
+      const g = FR(f.x - f.nx * 5, f.z - f.nz * 5, f.nx, f.nz), x0 = EB, x1 = L - EB, m = L / 2, W = x1 - x0;
+      cells(w, g, x0, x1, 0, 0, 3.6, { k: PANEL, c: rgb('#8d7f6a'), cw: 4.4, r: rowsOf(R.LOBBY), fh: 3.6, lit: 0.95, seed: 21 });
+      bx(d, g, m, 3.85, 1.2, W, 0.5, 2.6, rgb('#c9a878'), 63);
+      bx(d, g, m, 4.75, 2.4, W, 1.3, 0.12, rgb('#3f464c'), 63);
+      cells(w, g, x0, x1, 0.1, 4.1, 7.6, { k: PANEL, c: rgb('#5d6c78'), cw: 2.9, r: rowsOf(R.CURTAIN), fh: 3.5, lit: 0.85, seed: 33 });
+      cells(w, g, x0, x1, 0.05, 7.6, 11, { k: METAL, c: GR, cw: 4, seed: 8 });
+      qd(d, f, [[x0, 9.3, Zf(5)], [x0, 9.3, Zf(-1.6)], [x1, 9.3, Zf(-1.6)], [x1, 9.3, Zf(5)]], rgb('#b98f5c'), true);
+      for (let x = x0 + 8; x < x1; x += 17) { o.glow.push([...P(x, -1, 0.1).slice(0, 1), 0.12, P(x, -1, 0)[2], 1.1, tint.warm]); o.bulbs.push([...P(x, 1.5, 9), 0.9, ...[]]); }
+      flat(w, [P(0, -7, 0), P(L, -7, 0), P(L, 5, 0), P(0, 5, 0)].map((v) => [v[0], v[2]]), 0.06, mul(rgb('#c6bba6'), 0.62), CONC);
+    });
+    // גושי הקצה: אבן בהירה למטה, פח אפור עם פסים בהירים למעלה, והשם
+    o.step(() => {
+      for (const s of [0, 1]) {
+        const cx = s ? L - EB / 2 : EB / 2, dep = 19;
+        solid(w, new T.BoxGeometry(EB, 6.2, dep), f, cx, 3.1, -dep / 2, ST, ASHLAR, { seed: 5 });
+        solid(w, new T.BoxGeometry(EB - 0.3, 10.8, dep - 0.3), f, cx, 11.6, -dep / 2, GR, METAL, { seed: 9 });
+        for (const y of [9.2, 13]) bx(d, f, cx, y, -dep / 2, EB - 0.14, 0.75, dep - 0.14, LT, 47);
+        bx(d, f, cx, 1.6, 0.05, 3.4, 3, 0.12, GL, 15); bx(d, f, cx, 3.3, 0.4, 4, 0.18, 1.1, rgb('#4b5358'), 63);
+        const e = FR(f.x + f.ux * (s ? L : 0), f.z + f.uz * (s ? L : 0), s ? f.ux : -f.ux, s ? f.uz : -f.uz), mid = s ? dep / 2 : -dep / 2;
+        o.sign('אצטדיון המושבה', 11, 2.3, e, mid, 15, 0.1, { bg: '#7d858b', fg: '#1f57c8', border: '#7d858b', lit: true });
+      }
+    });
+    // המושבים: שורות שעולות מהמגרש, מדרגות כל 12 מ׳, ושורה לבנה באמצע כמו במקור
+    const ROWS = few ? 13 : 22, DEPTH = 17, d0 = 30.6, rd = DEPTH / ROWS, ry = 8.6 / ROWS, blk = few ? 4 : 2;
+    for (let r0 = 0; r0 < ROWS; r0 += 4) o.step(() => {
+      for (let r = r0; r < Math.min(ROWS, r0 + 4); r++) {
+        const y = 1.25 + r * ry, z = Zf(d0 - r * rd), rn = G.rng(70 + r);
+        qd(d, f, [[L - 1, y, z], [1, y, z], [1, y, z + rd], [L - 1, y, z + rd]].map((v) => v), rgb('#98958e'), true);
+        qd(d, f, [[L - 1, y, z + rd], [1, y, z + rd], [1, y + ry, z + rd], [L - 1, y + ry, z + rd]], rgb('#8b8881'), true);
+        for (let x = 2.4; x < L - 3; x += 12) {
+          const x1 = Math.min(L - 2, x + 10.6), n = Math.max(1, Math.round((x1 - x) / blk));
+          for (let k = 0; k < n; k++) {
+            const a0 = x + ((x1 - x) * k) / n + 0.06, a1 = x + ((x1 - x) * (k + 1)) / n - 0.06, mid = Math.abs((a0 + a1) / 2 - L / 2) < 8, c = mid && r > ROWS * 0.7 ? rgb('#e9ecef') : SEAT[(rn() * 3) | 0], zb = z + rd * 0.78;
+            qd(d, f, [[a1, y + 0.4, zb - 0.02], [a0, y + 0.4, zb - 0.02], [a0, y + 0.86, zb + 0.08], [a1, y + 0.86, zb + 0.08]], c, true);
+            qd(d, f, [[a1, y + 0.4, zb - 0.42], [a0, y + 0.4, zb - 0.42], [a0, y + 0.4, zb], [a1, y + 0.4, zb]], c, true);
+          }
+          // המעבר: מדרגה צהובה
+          qd(d, f, [[x1 + 1.2, y + 0.02, z], [x1 + 0.2, y + 0.02, z], [x1 + 0.2, y + 0.02, z + 0.16], [x1 + 1.2, y + 0.02, z + 0.16]], rgb('#e6c437'), true);
+        }
+      }
+    });
+    o.step(() => {
+      // קיר קדמי למגרש, פתח השחקנים, תא הכבוד והקיר מאחורי היציע
+      bx(d, f, L / 2, 0.65, Zf(31.2), L - 1, 1.3, 0.3, CN, 63);
+      bx(d, f, L / 2, 0.9, Zf(31.4), 6, 1.7, 0.2, rgb('#2c3035'), 63);
+      const back = Zf(d0 - DEPTH) + 0.2;
+      bx(d, f, L / 2, 10.9, back, L - 2 * EB, 2.2, 0.4, rgb('#8f969b'), 63);
+      bx(d, f, L / 2, 13.6, back + 1.2, 46, 3, 3, NAVY, 63);
+      bx(d, f, L / 2, 13.5, back - 0.36, 42, 1.3, 0.1, rgb('#20262c'), 63);
+      bx(d, f, L / 2, 15.3, back + 4.5, L - 2 * EB, 8.4, 0.3, rgb('#8b9499'), 63);
+      for (let x = 6; x < L - 4; x += few ? 13 : 6.5) { const q2 = P(x, 31, 21.5); o.bulbs.push([q2[0], q2[1], q2[2], 1.5]); }
+      for (let x = 14; x < L - 8; x += 21) for (const e of [44, 62]) { const q2 = P(x, e, 0.14); o.glow.push([q2[0], q2[1], q2[2], 3.1, [0.3, 0.42, 0.34]]); }
+    });
+    return f;
+  }
+  site('pt', 'stadium', -2247, -2108, 108, (o) => {
+    const a = at.stW, b = at.stE;
+    if (!a || !b || a.p.length !== 8 || b.p.length !== 8) return;
+    stand(o, a, 0); stand(o, b, 2);
+    // חומות הבטון מאחורי השערים, עם חריצים, ופתח באמצע שנכנסים בו למגרש
+    const V = (q, i) => [q.p[i * 2], q.p[i * 2 + 1]];
+    for (const [A, B] of [[V(a, 3), V(b, 0)], [V(b, 1), V(a, 2)]]) {
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, f = FR(A[0], A[1], -uz, ux), G0 = L / 2 - 5, G1 = L / 2 + 5, C1 = rgb('#b9b6ae');
+      for (const [x0, x1] of [[0, G0], [G1, L]]) {
+        o.box(f, (x0 + x1) / 2, (x1 - x0) / 2, -0.25, 0.25);
+        o.step(() => {
+          solid(o.w, new T.BoxGeometry(x1 - x0, 5.4, 0.5), f, (x0 + x1) / 2, 2.7, 0, C1, CONC, { seed: 4 });
+          for (let x = x0 + 2; x < x1 - 1; x += 2.6) bx(o.d, f, x, 3.9, 0, 0.35, 0.9, 0.54, rgb('#3c4044'), 33);
+        });
+      }
+      o.step(() => {
+        for (const x of [G0, G1]) bx(o.d, f, x, 3, 0, 0.7, 6, 0.9, rgb('#8d8a83'), 47);
+        for (const s of [1, -1]) o.sign('אצטדיון המושבה', 9.4, 1.1, s > 0 ? f : FR(f.x, f.z, -f.nx, -f.nz), s > 0 ? L / 2 : -L / 2, 5.4, 0.2, { bg: '#27408a', fg: '#ffffff', border: '#27408a', lit: true });
+      });
+    }
+  });
+
+  // ================= שוק פתח תקווה: אולם שנכנסים אליו =================
+  // קו המתאר מהמפה. הפנים לפי צילומים (ויקישיתוף, PikiWiki): תקרת פח קשתית על קשתות פלדה מחוררות, פתחי אור לבנים ביניהן,
+  // מעבר צבוע ירוק, צינורות אוויר לאורך האולם, ודוכני פירות וירקות משני הצדדים. החזיתות מבחוץ — גרסה סבירה
+  const MKT = { A: [-653.9, -648.2], B: [-661.2, -510.5], R: 7.6, H: 5.3 };
+  MKT.L = Math.hypot(MKT.B[0] - MKT.A[0], MKT.B[1] - MKT.A[1]);
+  MKT.f = FR(MKT.A[0], MKT.A[1], (MKT.B[0] - MKT.A[0]) / MKT.L, (MKT.B[1] - MKT.A[1]) / MKT.L);
+  const clip = (P, a, k) => { const out = []; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], u = (p[0] - a) * k, v = (q[0] - a) * k; if (u >= 0) out.push(p); if ((u > 0 && v < 0) || (u < 0 && v > 0)) { const t = u / (u - v); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } } return out; };
+  const GATES = { market: [{ x: MKT.A[0], z: MKT.A[1], w: 8 }, { x: MKT.B[0], z: MKT.B[1], w: 9 }] };
+  site('pt', 'market', -657, -580, 78, (o) => {
+    const b = at.market;
+    if (!b) return;
+    const { f, L, R: W0, H } = MKT, w = o.w, d = o.d, few = 'ontouchstart' in window || navigator.maxTouchPoints > 0, loc = ([x, z]) => [(x - f.x) * f.ux + (z - f.z) * f.uz, (x - f.x) * f.nx + (z - f.z) * f.nz], wld = ([x, z]) => [f.x + f.ux * x + f.nx * z, f.z + f.uz * x + f.nz * z];
+    const PL = ptsOf(b), LP = PL.map(loc), Z0 = 7, Z1 = L - 4.5, RISE = 3.2, CR = rgb('#d9cdb4'), WHT = rgb('#e8eaea'), MET = rgb('#aeb5b9'), SKY = mul(rgb('#ffffff'), 2.6), DK = rgb('#30363b');
+    const arc = (k, n, r) => { const s = -1 + (2 * k) / n; return [s * W0, H - 0.1 + (RISE + (r || 0)) * Math.sqrt(Math.max(0, 1 - s * s * 0.86)) - RISE * 0.374 + 0.1]; };
+    // בפנים אין שמש: הצבעים מוארים יותר, כדי שהאולם יהיה בהיר כמו בצילומים
+    const lit = (k, fn) => o.step(() => { const a = d.c.n, e = w.c.n; fn(); for (let i = a; i < d.c.n; i++) d.c.a[i] *= k; for (let i = e; i < w.c.n; i++) w.c.a[i] *= k; });
+    // קו החזית בכל קצה (החזיתות אלכסוניות): z מקומי לפי x
+    const edgeZ = (g) => { const [gx, gz] = loc([g.x, g.z]); let best = null; for (let i = 0; i < LP.length; i++) { const a = LP[i], q = LP[(i + 1) % LP.length], t = (gx - a[0]) / (q[0] - a[0] || 1e-9), zz = a[1] + (q[1] - a[1]) * t; if (t >= 0 && t <= 1 && (!best || Math.abs(zz - gz) < best.e)) best = { e: Math.abs(zz - gz), a, k: (q[1] - a[1]) / (q[0] - a[0]) }; } return (x) => best.a[1] + (x - best.a[0]) * best.k; };
+    const zA = edgeZ(GATES.market[0]), zB = edgeZ(GATES.market[1]), strip = (h, y, c) => flat(w, [[-h, Math.max(zA(-h), 0.4 - h)], [h, zA(h)], [h, zB(h)], [-h, zB(-h)]].map(wld), y, c, CONC);
+    // דלפקים משני צדי המעבר: חוסמים; בין דוכן לדוכן אין מעבר
+    const CX = 3.7, S0 = 10, S1 = L - 9, PIT = 5.6, NS = Math.floor((S1 - S0) / PIT);
+    for (const s of [-1, 1]) o.box(f, s * (CX + 2), 2, S0, S0 + NS * PIT);
+    // צירים של קירות האולם מעבר לדוכנים
+    for (const s of [-1, 1]) { const a = wld([s * W0, 1]), q = wld([s * W0, L - 2]); if (o.dry) o.C.addSeg(a[0], a[1], q[0], q[1]); }
+    // הקירות מבחוץ: טיח, פס עליון, תריסי גלילה; ושער פתוח בשני הקצוות
+    edgesOf(PL).forEach((e, i) => o.step(() => {
+      const g = e.f, G0 = GATES.market.find((q) => Math.abs((q.x - g.x) * g.nx + (q.z - g.z) * g.nz) < 1.2 && (q.x - g.x) * g.ux + (q.z - g.z) * g.uz > 0 && (q.x - g.x) * g.ux + (q.z - g.z) * g.uz < e.L), c = i & 1 ? CR : rgb('#cfc4ad');
+      const part = (x0, x1) => {
+        if (x1 - x0 < 0.2) return;
+        cells(w, g, x0, x1, 0, 0, H + 0.9, { k: PLASTER, c, cw: 4, seed: 40 + i });
+        cells(w, FR(g.x, g.z, -g.nx, -g.nz), -x1, -x0, 0.12, 0, H + 0.9, { k: PLASTER, c: mul(c, 0.8), cw: 4, seed: 40 + i });
+        for (let x = x0 + 2.6; x < x1 - 1.6; x += 4.4) { bx(d, g, x, 1.5, 0.04, 3, 3, 0.1, i % 3 ? rgb('#8f979c') : rgb('#5c7f9a'), 15); for (let y = 0.4; y < 3; y += 0.4) bx(d, g, x, y, 0.1, 3, 0.04, 0.03, rgb('#6f777c'), 9); }
+      };
+      bx(d, g, e.L / 2, H + 0.95, 0, e.L + 0.2, 0.22, 0.4, rgb('#8c9296'), 63);
+      if (!G0) { part(0, e.L); return; }
+      const x = (G0.x - g.x) * g.ux + (G0.z - g.z) * g.uz, h = G0.w / 2;
+      part(0, x - h); part(x + h, e.L);
+      // מעל השער: לוח אדום וגגון
+      solid(w, new T.BoxGeometry(G0.w, H + 0.9 - 3.9, 0.3), g, x, (H + 0.9 + 3.9) / 2, 0, rgb('#b5451b'), METAL, { seed: 2 });
+      for (const s of [-1, 1]) bx(d, g, x + s * h, 2.4, 0, 0.5, 4.8, 0.6, rgb('#7a3517'), 47);
+      o.sign('שוק פתח תקווה', G0.w - 1, 1.25, g, x, 4.9, 0.2, { bg: '#b5451b', fg: '#ffffff', border: '#ffd23f', lit: true });
+      o.sign('יוצאים? שבת שלום ולהתראות', G0.w - 2, 0.8, FR(g.x, g.z, -g.nx, -g.nz), -x, 4.8, 0.2, { bg: '#2e7d4f', fg: '#ffffff', border: '#2e7d4f', lit: true });
+    }));
+    // גג שטוח משני צדי האולם, ורצפה
+    o.step(() => {
+      for (const s of [-1, 1]) { const q = clip(LP, s * W0, s); if (q.length > 2) { flat(w, q.map(wld), H + 0.6, mul(rgb('#c6c4bd'), 0.62), CONC); } }
+      // התקרה הנמוכה בכניסות
+      qd(d, f, [[-W0, H + 0.6, zA(-W0) + 6], [-W0, H + 0.6, Z0], [W0, H + 0.6, Z0], [W0, H + 0.6, zA(W0)]], mul(MET, 1.4), true);
+      qd(d, f, [[-W0, H + 0.6, Z1], [-W0, H + 0.6, zB(-W0)], [W0, H + 0.6, zB(W0)], [W0, H + 0.6, Z1]], mul(MET, 1.4), true);
+    });
+    lit(1.75, () => { strip(W0 - 0.1, 0.1, mul(rgb('#a7a49c'), 0.8)); strip(2.35, 0.13, mul(rgb('#4fae74'), 0.85)); });
+    // קמרון: מפתחי פח ומפתחי אור לסירוגין, וקשתות מחוררות
+    const NB = Math.round((Z1 - Z0) / 5.6), AN = 12, bay = (Z1 - Z0) / NB;
+    for (let i0 = 0; i0 <= NB; i0 += 5) lit(1.8, () => {
+      for (let i = i0; i < Math.min(NB + 1, i0 + 5); i++) {
+        const z = Z0 + i * bay;
+        if (i < NB) for (let k = 0; k < AN; k++) {
+          const [xa, ya] = arc(k, AN), [xb, yb] = arc(k + 1, AN), light = i % 3 === 1 && k > 1 && k < AN - 2;
+          if (light || few) qd(d, f, [[xa, ya, z + bay], [xb, yb, z + bay], [xb, yb, z], [xa, ya, z]], light ? SKY : MET, true);
+          else for (let m = 0; m < 4; m++) qd(d, f, [[xa, ya, z + (bay * (m + 1)) / 4], [xb, yb, z + (bay * (m + 1)) / 4], [xb, yb, z + (bay * m) / 4], [xa, ya, z + (bay * m) / 4]], m & 1 ? MET : mul(MET, 0.86), true);
+        }
+        // קשת פלדה: פס עמוק עם חורים עגולים
+        for (let k = 0; k < AN; k++) {
+          const [xa, ya] = arc(k, AN), [xb, yb] = arc(k + 1, AN);
+          qd(d, f, [[xa, ya - 0.62, z], [xb, yb - 0.62, z], [xb, yb, z], [xa, ya, z]], rgb('#c3c9cb'), true);
+          qd(d, f, [[xa, ya - 0.62, z - 0.16], [xb, yb - 0.62, z - 0.16], [xb, yb - 0.62, z + 0.16], [xa, ya - 0.62, z + 0.16]], rgb('#dfe3e4'), true);
+          if (few && k & 1) continue;
+          const cx = (xa + xb) / 2, cy = (ya + yb) / 2 - 0.31;
+          for (const s of [-1, 1]) for (let h = 0; h < 2; h++) { const q = [0, 1, 2, 3].map((j) => { const t = ((h * 3 + j) / 6) * TAU; return [cx + Math.cos(t) * 0.19 * s, cy + Math.sin(t) * 0.19, z + s * 0.02]; }); qd(d, f, q, i % 3 === 1 ? SKY : rgb('#5b6266'), false); }
+        }
+        for (const s of [-1, 1]) bx(d, f, s * (W0 - 0.1), H / 2 + 0.2, z, 0.35, H + 0.4, 0.35, rgb('#b9bfc2'), 15);
+      }
+      // מילוי מעל הקיר בשני קצות הקמרון
+      if (!i0) for (const z of [Z0, Z1]) for (let k = 0; k < AN; k++) { const [xa, ya] = arc(k, AN), [xb, yb] = arc(k + 1, AN); if (Math.max(ya, yb) > H + 0.6) qd(d, f, [[xa, H + 0.55, z], [xb, H + 0.55, z], [xb, Math.max(yb, H + 0.55), z], [xa, Math.max(ya, H + 0.55), z]], mul(rgb('#dfe8ea'), 1.1), true); }
+    });
+    // קירות האולם מאחורי הדוכנים, קורות, צינורות אוויר ותאורה
+    lit(1.7, () => {
+      for (const s of [-1, 1]) {
+        const g = FR(f.x + f.ux * s * W0, f.z + f.uz * s * W0, -s * f.ux, -s * f.uz), sg = s > 0 ? 1 : -1, xx = (z) => (g.ux * f.nx + g.uz * f.nz) * z, a = xx(2), q = xx(L - 3);
+        cells(w, g, Math.min(a, q), Math.max(a, q), 0, 0, H + 0.6, { k: PLASTER, c: rgb('#c9c3b4'), cw: 4, seed: 71 });
+        bx(d, f, s * 6.1, H - 0.1, L / 2, 0.3, 0.5, L - 9, rgb('#c3c9cb'), 63);
+        solid(w, new T.CylinderGeometry(0.42, 0.42, L - 22, few ? 8 : 12, 1, true).rotateX(Math.PI / 2), f, s * 5.1, H - 0.35, L / 2, rgb('#7d858a'), METAL, { seed: 6 });
+        // תאורת ניאון מעל הדלפקים
+        bx(d, f, s * 4.4, 3.55, L / 2, 0.16, 0.08, L - 22, mul(rgb('#ffffff'), 1.5), 63);
+        bx(d, f, s * 5.6, 3.7, L / 2, 3.2, 0.1, L - 20, rgb('#6f787d'), 63);
+      }
+      rod(d, [...wld([2.2, 9])].reduce((a, v, i) => (i ? [a[0], H + 0.9, v] : [v]), []), [...wld([2.2, L - 9])].reduce((a, v, i) => (i ? [a[0], H + 0.9, v] : [v]), []), 0.07, rgb('#b7322c'), 6);
+      for (let z = 12; z < L - 8; z += 11) { const q = wld([0, z]); o.bulbs.push([q[0], H + 1.2, q[1], 1.1]); o.glow.push([q[0], 0.12, q[1], 0.9, tint.white]); }
+    });
+    // הדוכנים
+    const FR1 = [['#d63a2f', '#f0b429', '#7cb342'], ['#f08a24', '#f6d13c', '#e2562a'], ['#5d9b3a', '#cfe08a', '#3f7d33'], ['#7a2f6b', '#b3273c', '#5c1f3f'], ['#e9d9a8', '#c98f4e', '#8a5a34'], ['#e8473f', '#59a14f', '#f4f0e0']].map((q) => q.map(rgb));
+    const NAMES1 = ['פירות העונה', 'ירקות טריים', 'תבלינים', 'מלך האבטיח', 'זיתים וחמוצים', 'פיצוחי השוק', 'דגים', 'הכול לשבת'];
+    const fruit = few ? new T.OctahedronGeometry(0.12, 0) : new T.IcosahedronGeometry(0.105, 0), CRT = ['#d9622b', '#2c5fb0', '#3b8f52', '#2b2f33'].map(rgb);
+    for (let i0 = 0; i0 < NS; i0 += 3) lit(1.75, () => {
+      for (let i = i0; i < Math.min(NS, i0 + 3); i++) for (const s of [-1, 1]) {
+        const z = S0 + (i + 0.5) * PIT, rn = G.rng(300 + i * 2 + (s > 0 ? 1 : 0)), pal = FR1[(rn() * 6) | 0], base = rgb(['#8f9a8c', '#c9a46a', '#7c8f9a', '#b8b1a2'][(rn() * 4) | 0]), LZ = PIT - 0.5;
+        bx(d, f, s * (CX + 0.75), 0.42, z, 1.4, 0.84, LZ, base, 47);
+        // משטח משופע אל הקונה, עם מחיצות ותוצרת בערימות
+        qd(d, f, [[s * CX, 0.86, z - LZ / 2], [s * CX, 0.86, z + LZ / 2], [s * (CX + 1.5), 1.32, z + LZ / 2], [s * (CX + 1.5), 1.32, z - LZ / 2]], rgb('#3f6b45'), true);
+        const nb = 4;
+        for (let k = 0; k < nb; k++) {
+          const zz = z - LZ / 2 + ((k + 0.5) * LZ) / nb, c = pal[(rn() * 3) | 0], cw = LZ / nb;
+          bx(d, f, s * (CX + 0.75), 1.12, zz + cw / 2, 1.5, 0.1, 0.05, rgb('#e6e2d6'), 47);
+          for (const [u, h, ww] of [[0.38, 1.02, 0.6], [1.05, 1.24, 0.66]]) bx(d, f, s * (CX + u), h, zz, ww, 0.18, cw * 0.84, mul(c, 0.8), 15);
+          for (let a = 0; a < 3; a++) for (let e = 0; e < (few ? 3 : 5); e++) plain(d, fruit, f, s * (CX + 0.2 + a * 0.5), 1.02 + a * 0.15 + rn() * 0.05, zz - cw * 0.34 + (e * cw * 0.68) / (few ? 2 : 4), mul(c, 0.85 + rn() * 0.35));
+          if (rn() < 0.55) bx(d, f, s * (CX + 0.1), 1.3, zz, 0.03, 0.24, 0.32, WHT, 63);
+        }
+        // ארגזים, שקיות תלויות ומדף אחורי
+        if (rn() < 0.6) for (let k = 0; k < 4; k++) bx(d, f, s * (CX - 0.05 + 0.3), 0.16 + k * 0.3, z + LZ / 2 + 0.25, 0.62, 0.27, 0.44, CRT[(rn() * 4) | 0], 47);
+        if (rn() < 0.7) bx(d, f, s * (CX + 0.9), 2.5, z - 1.4, 0.26, 0.5, 0.2, rgb('#e8412c'), 63);
+        for (const y of [1.1, 1.8, 2.5]) { bx(d, f, s * (W0 - 0.35), y, z, 0.6, 0.05, LZ, rgb('#a58d68'), 63); for (let k = 0; k < (few ? 4 : 8); k++) bx(d, f, s * (W0 - 0.35), y + 0.2, z - LZ / 2 + 0.4 + (k * (LZ - 0.6)) / (few ? 4 : 8), 0.35, 0.34, few ? 0.8 : 0.42, pal[(rn() * 3) | 0], 15); }
+        const g = FR(f.x + f.ux * s * (CX + 0.1), f.z + f.uz * s * (CX + 0.1), -s * f.ux, -s * f.uz), zl = (g.ux * f.nx + g.uz * f.nz) * z, col = rn() < 0.5 ? ['#f2c230', '#8f1f1a'] : ['#b3231d', '#ffe27a'];
+        bx(d, g, zl, 3.95, -0.05, LZ, 0.72, 0.08, rgb(col[0]), 63);
+        if ((i + (s > 0 ? 1 : 0)) % 3 === 0) o.sign(NAMES1[((i * 2 + (s > 0 ? 1 : 0)) * 5) % 8], LZ - 0.4, 0.62, g, zl, 3.95, 0.02, { bg: col[0], fg: col[1], border: col[0], lit: true });
+      }
+    });
+  });
+
   const NAMES = {
     hod: [['כיכר המזרקה', 'Fountain Roundabout', 153.9, -82.5, 14], ['בריכות המים · גבעת הכיבוש', 'Historic Water Pools', 582, -350, 16], ['עיריית הוד השרון', 'City Hall', 519, -316, 14], ['בתי הכיפה', 'The Dome Houses', -228, -281, 14], ['קניון שרונים', 'Sharonim Mall', 1050, 2364, 22]],
-    pt: [['גשר המיתרים', 'String Bridge', -2121, -728, 34], ['עיריית פתח תקווה', 'City Hall', -58, -238, 30], ['גן יד לבנים', 'Yad LaBanim Park', -1507.5, -162.7, 24]],
+    pt: [['גשר המיתרים', 'String Bridge', -2121, -728, 34], ['עיריית פתח תקווה', 'City Hall', -58, -238, 30], ['גן יד לבנים', 'Yad LaBanim Park', -1507.5, -162.7, 24], ['אצטדיון המושבה', 'HaMoshava Stadium', -2247, -2108, 100]],
     rh: [],
   };
 
@@ -1158,7 +1396,7 @@
     // התנגשויות נרשמות פעם אחת, לכל העיר, לפני שממקמים דמויות ורכבים — לכן הבנייה הראשונה "על יבש" כאן
     const geoD = (b) => { const g = new T.BufferGeometry(); for (const [n, q] of [['position', b.p], ['normal', b.n], ['color', b.c]]) g.setAttribute(n, new T.BufferAttribute(q.a.slice(0, q.n), 3)); g.computeBoundingSphere(); return g; };
     function make(s, dry) {
-      const o = { C, x: s.x, z: s.z, w: BL.WB(), d: DB(), wat: DB(), tiles: [], signs: [], bulbs: [], glow: [], jets: [], level: 0.4, q: [] };
+      const o = { C, x: s.x, z: s.z, w: BL.WB(), d: DB(), wat: DB(), tiles: [], signs: [], bulbs: [], glow: [], jets: [], level: 0.4, q: [], dry };
       o.step = (fn) => o.q.push(fn); // חלק כבד: בזמן משחק נבנה שלב אחד בכל קריאה, בלי קפיצה בתמונה
       o.circle = (x, z, r) => { if (dry) W.addCircle(x, z, r); };
       o.palm = dry && C.tree ? (x, z) => C.tree(x, z, 1.1, true) : null;
@@ -1177,6 +1415,7 @@
       if (s.key === 'bridge') for (let t = 0; t <= 1; t += 0.08) C.clearZone(HUB[0] + (SOUTH[0] - HUB[0]) * t, HUB[1] + (SOUTH[1] - HUB[1]) * t, 4, true);
       if (s.key === 'hall') for (let x = -1122; x <= -1097; x += 5) C.clearZone(x, -286.5, 4.5);
       if (s.key === 'afek') C.clearZone(-125, 1503, 6);
+      if (s.key === 'stadium') for (const k of [-46, -23, 0, 23, 46]) C.clearZone(-2247 + 0.287 * k, -2108 + 0.958 * k, 39, true); // בלי עצים על המגרש
       // רק מקומות עם מכשולים משלהם נבנים כבר עכשיו; בניין שלם מתנגש לפי קו המתאר שלו
       if (!SOLO.has(s.key)) s.o = make(s, true);
     }
@@ -1254,5 +1493,5 @@
     };
     return api;
   }
-  G.LANDMARKS = { mark, build, extra: (id) => EXTRA[id] || [], paths: (id) => PAVE[id] || [], marks: (id) => MARK[id] || [], skipRoad: (r) => r.n === 'גשר המיתרים' };
+  G.LANDMARKS = { gates: (b) => GATES[b.land] || null, market: MKT, hall: (id, x, z) => { const f = MKT.f, u = (x - f.x) * f.ux + (z - f.z) * f.uz, v = (x - f.x) * f.nx + (z - f.z) * f.nz; return id === 'pt' && Math.abs(u) < MKT.R && v > 0 && v < MKT.L; }, mark, build, extra: (id) => EXTRA[id] || [], paths: (id) => PAVE[id] || [], marks: (id) => MARK[id] || [], skipRoad: (r) => r.n === 'גשר המיתרים' };
 })();
