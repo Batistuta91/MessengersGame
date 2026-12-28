@@ -2127,7 +2127,13 @@
     return DLG[n.id]();
   }
 
-  let dlg = null, typeTimer = null;
+  let dlg = null, typeTimer = null, dlgAt = 0;
+  // הלחיצה על ״פעולה״ פותחת את השיחה מתחת לאצבע: אותה לחיצה עצמה לא נחשבת כבחירה בתשובה
+  let pressAt = 0;
+  addEventListener('pointerdown', () => { pressAt = performance.now(); }, true);
+  ui.dialog.addEventListener('click', (e) => {
+    if (e.detail && pressAt <= dlgAt) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
   function talkTo(n) {
     if (!n.phone) {
       n.rot = n.rotT = Math.atan2(player.x - n.x, player.z - n.z);
@@ -2135,6 +2141,7 @@
     }
     dlg = { npc: n, nodes: dialogFor(n), cur: null, typing: false };
     mode = 'dialog';
+    dlgAt = performance.now();
     show(ui.dialog, true);
     A.click();
     showNode('a');

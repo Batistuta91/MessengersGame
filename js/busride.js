@@ -229,11 +229,17 @@
       bar();
     }
     // אוטובוס שעומד עכשיו בתחנה שלידי
+    const goes = (s) => (s.ok === undefined ? (s.ok = reachable(s).length > 0 && options(s).length > 0) : s.ok);
     function atStop() {
       for (const c of TR.cars) {
-        if (!c.bus || !c.e || !c.at || c.v > 0.05 || !(c.dwell > 0)) continue;
+        if (!c.bus || !c.e || !c.at || c.v > 0.05 || !(c.dwell > 0) || !goes(c.at)) continue;
         const d = door(c, c.len / 2 - 1.3, 0.8);
         if (Math.hypot(player.x - d[0], player.z - d[1]) < 3.2 || Math.hypot(player.x - c.at.x, player.z - c.at.z) < 6) return c;
+      }
+      // אוטובוס שעומד בפקק או ברמזור: אם עומדים ממש ליד אחת הדלתות, הנהג פותח
+      for (const c of TR.cars) {
+        if (!c.bus || !c.e || !c.e.link || c.v > 0.05 || !(c.idle > 0.6) || c.x === 1e5 || Math.abs(c.x - player.x) + Math.abs(c.z - player.z) > 14) continue;
+        for (const z of [c.len / 2 - 1.3, 0.15, -4.4]) { const d = door(c, z, 0.8); if (Math.hypot(player.x - d[0], player.z - d[1]) < 1.9) return c; }
       }
       return null;
     }
@@ -264,7 +270,7 @@
     function board(c) {
       const no = api.noVehicles();
       if (no) return toast(no);
-      const s = c.at, opt = options(s);
+      const s = c.at || { e: c.e, t: c.t, x: player.x, z: player.z }, opt = options(s);
       if (!opt.length) return toast('🚌 מהתחנה הזו הקו לא ממשיך הלאה');
       const L = line(c), pick = (o) => ({ t: o.t, fx: () => start(c, s, o.s) });
       const nodes = {}, per = 4;
@@ -425,6 +431,9 @@
       wait.retry -= dt;
       if (skipping) return;
       const lost = !c || c.goal !== s, here = !lost && c.at === s && c.v < 0.05 && c.dwell > 0;
+      // עומד כאן אוטובוס (גם אם זה לא זה שהוזמן): אפשר לעלות
+      const any = here ? c : atStop();
+      if (any && !here) return bar('🚌 קו ' + line(any)[0] + ' כאן!', isTouch ? 'לחצו ״פעולה״ או ״לעלות״' : 'לחצו E או ״לעלות״', [['לעלות', () => board(any), 'E', true]]);
       // לא הגיע גם אחרי יותר מדקה: מחכים עוד רגע והוא כאן
       if (!here && !lost && wait.t > 70 && !skipping) { wait.t = 0; return hop(c, s, () => {}); }
       if (here) {
@@ -432,7 +441,7 @@
         c.keep = wait.here < 40;
         if (!c.keep) { toast('🚌 האוטובוס יצא'); return cancelWait(); }
         const L = line(c);
-        return bar('🚌 קו ' + L[0] + ' הגיע!', isTouch ? 'גשו לדלת ולחצו ״פעולה״' : 'גשו לדלת ולחצו E', [['לעלות', () => board(c), 'E', true]]);
+        return bar('🚌 קו ' + L[0] + ' הגיע!', isTouch ? 'לחצו ״פעולה״ או ״לעלות״' : 'לחצו E או ״לעלות״', [['לעלות', () => board(c), 'E', true]]);
       }
       // הלך לאיבוד בדרך או נתקע רחוק: שולחים אחר
       const L0 = lost ? null : B.ahead(c);
@@ -459,7 +468,7 @@
         if (c) { const d = door(c, c.len / 2 - 1.3, 0.8); return { label: 'לעלות לקו ' + line(c)[0], run: () => board(c), x: d[0], z: d[1], prio: true }; }
         const s = !wait && near();
         if (!s) return null;
-        if (!reachable(s).length) return { label: 'לבדוק בלוח התחנה 🚏', run: () => elsewhere(s), x: s.x, z: s.z };
+        if (!goes(s)) return { label: 'לבדוק בלוח התחנה 🚏', run: () => elsewhere(s), x: s.x, z: s.z };
         return { label: 'לחכות לאוטובוס 🚌', run: () => { const no = api.noVehicles(); if (no) toast(no); else waitFor(s); }, x: s.x, z: s.z };
       },
       board, start, waitFor,
