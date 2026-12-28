@@ -189,9 +189,10 @@
     }
 
     // ---------- הסדר ----------
-    let moved = [];
+    let moved = [], parked = [];
     function startSeder() {
       const st = q();
+      if (st.status !== 'active' || st.step !== 'seder') return;
       st.step = 'sedertime';
       seder.visible = true;
       moved = [];
@@ -222,8 +223,12 @@
         player.rot = fr.ang + Math.PI / 2;
         player.sit = true;
         // מצלמה קבועה מצד הרחוב, מעט מלמעלה — כל השולחן בתמונה
-        const [cx, cz] = F(-2.2, 10.5), [lx, lz] = F(0.3, 3.3);
-        api.shot && api.shot({ pos: new T.Vector3(cx, 4.6, cz), look: new T.Vector3(lx, 0.9, lz) });
+        const [cx, cz] = F(-1.8, 9.4), [lx, lz] = F(0.4, 3.3);
+        api.shot && api.shot({ pos: new T.Vector3(cx, 4.3, cz), look: new T.Vector3(lx, -0.5, lz) }); // השולחן מעל חלון השיחה
+        // הטנק חונה בדיוק מול הבית והסתיר את כל השולחן: רכבים בין המצלמה לשולחן מוסתרים עד סוף הסדר
+        const [mx, mz] = F(-0.5, 7);
+        parked = (api.vehicles || [van]).filter((v) => v.m && v.m.group && v.m.group.visible && Math.hypot(v.x - mx, v.z - mz) < 9);
+        for (const v of parked) v.m.group.visible = false;
       }
       A.cheer && A.cheer();
       api.say({
@@ -260,6 +265,8 @@
             n.rot = n.rotT = n.def.rot || 0;
           }
           moved = [];
+          for (const v of parked) v.m.group.visible = true;
+          parked = [];
         },
       }, 600);
     }
@@ -297,13 +304,15 @@
       activeQuest: () => (active() ? 'pesach' : null),
       callOffer: () => (canOffer() && q().status === 'locked' ? { id: 'pesach', nodes: OFFER() } : null),
       mosheDialog: () => {
+        // השולחן כבר ערוך: שיחה אחת עם המארח פותחת את הסדר
+        if (active() && q().step === 'seder') return { a: { s: 'npc', t: 'כולם קיבלו מצה — וכולם באו! השולחן ערוך, מחכים רק לך. בוא, מתיישבים.', end: () => setTimeout(startSeder, 60) } };
         if (active()) return { a: { s: 'npc', t: HINT() } };
         if (canOffer() && (q().status === 'locked' || q().status === 'idle')) return OFFER();
         return null;
       },
       // אחרי שהחלוקה הושלמה אין יותר צורך במאפייה
       bakeryOpen: () => (canOffer() || active()) && q().status !== 'complete' && !['seder', 'sedertime', 'done'].includes(q().step),
-      mosheIcon: () => (active() ? (q().step === 'sedertime' ? false : 'hint') : canOffer() && q().status !== 'complete' ? 'mission' : null),
+      mosheIcon: () => (active() ? (q().step === 'sedertime' ? false : q().step === 'seder' ? 'mission' : 'hint') : canOffer() && q().status !== 'complete' ? 'mission' : null),
       npcDialog,
       iconFor: (n) => (active() && q().step === 'deliver' && q().recips.includes(n.id) && !q().delivered[n.id] ? 'alert' : null),
       interactables() {
@@ -340,9 +349,9 @@
       },
       update() {
         box.visible = active() && q().step === 'load';
-        if (!(active() && (q().step === 'sedertime'))) {
-          if (seder.visible && q().status !== 'complete') seder.visible = false;
-        }
+        // השולחן ערוך מהרגע שכולם קיבלו מצה — רואים אותו כבר כשמתקרבים לבית חב״ד
+        if (active()) seder.visible = q().step === 'seder' || q().step === 'sedertime';
+        else if (seder.visible && q().status !== 'complete') seder.visible = false;
       },
     };
   };

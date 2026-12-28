@@ -223,7 +223,9 @@
     };
 
     // ================= כבישים: סיווג ורוחב =================
-    const RW = { trunk: 14, primary: 12, secondary: 10.5, tertiary: 9, unclassified: 6.5, residential: 7, living_street: 5.5, service: 4.5, pedestrian: 4, footway: 2.2, path: 2, cycleway: 2.2, steps: 2.2, track: 3 };
+    const RW = { trunk: 14, primary: 12, secondary: 10.5, tertiary: 9, unclassified: 8, residential: 8.4, living_street: 6.6, service: 4.5, pedestrian: 4, footway: 2.2, path: 2, cycleway: 2.2, steps: 2.2, track: 3 };
+    // הרוחב שלפיו מחליטים איפה עצים וחניה (כמו לפני ההרחבה — כדי שהמקומות בעיר לא יזוזו)
+    const RW0 = { tertiary: 9, unclassified: 6.5, residential: 7, living_street: 5.5 };
     const MAJOR = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
     const PATHS = new Set(['footway', 'path', 'cycleway', 'steps', 'pedestrian', 'track', 'bridleway', 'corridor']);
     const roads = [];
@@ -251,7 +253,7 @@
       const pts = [];
       for (let i = 0; i < r.p.length; i += 2) pts.push([r.p[i], r.p[i + 1]]);
       if (pts.length < 2) continue;
-      const rd = { pts, cls, w, t, name: r.n, ne: r.ne, oneway: r.o === 1, split, nw };
+      const rd = { pts, cls, w, w0: (!split && RW0[t]) || w, t, name: r.n, ne: r.ne, oneway: r.o === 1, split, nw };
       roads.push(rd);
       for (let i = 0; i < pts.length - 1; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
@@ -2362,7 +2364,7 @@
       nTrees++;
     };
     // ברחוב צר חונים חצי על המדרכה, כדי שיישארו שני נתיבים פנויים. ההזזה עצמה ב־js/traffic.js, אחרי שהעיר מוכנה
-    W.parkOff = (w) => (w > 8.5 ? w / 2 - 0.35 : Math.max(w / 2 - 1.1, 3.15));
+    W.parkOff = (w) => (w > 8.5 ? w / 2 - 0.35 : Math.max(w / 2 - 0.7, 3.15));
     // רחובות עורקיים (9 מטר): חניה במפרץ, חצי על המדרכה, והנתיב נשאר פנוי גם לאוטובוס
     W.parkWide = (w) => w > 8.5 && w < 9.5;
     const treeOK = (x, z, r) => isFree(x, z, r);
@@ -2389,7 +2391,7 @@
               }
             }
           }
-          if ((rd.cls === 'major' || (rd.cls === 'minor' && rd.w >= 5)) && d >= nextL) {
+          if ((rd.cls === 'major' || (rd.cls === 'minor' && rd.w0 >= 5)) && d >= nextL) {
             nextL = d + (rd.cls === 'major' ? 24 : 32) + rnd() * 6;
             const lx = x + nx * (rd.w / 2 + 0.9), lz = z + nz * (rd.w / 2 + 0.9);
             if (!rd.split && treeOK(lx, lz, 0.6)) {
@@ -2401,7 +2403,7 @@
           }
           if (rd.cls === 'minor' && d >= nextC) {
             nextC = d + 7 + rnd() * 16;
-            if (rnd() < 0.45 && rd.w >= 6) {
+            if (rnd() < 0.45 && rd.w0 >= 6) {
               const side = rnd() < 0.5 ? 1 : -1, off = rd.w / 2 - 1.1;
               const cx = x + nx * side * off, cz = z + nz * side * off;
               let ok = true;
@@ -2905,11 +2907,11 @@
       const nearStop = (x, z) => (SG.get(kk(x, z)) || []).some((p) => Math.hypot(p.x - x, p.z - z) < 16);
       for (const rd of roads) {
         const wide = rd.cls === 'major' && W.parkWide(rd.w);
-        if ((rd.cls !== 'minor' && !wide) || rd.t === 'service' || rd.w < 6.4 || rd.split) continue;
-        const gap = wide ? 9 : 5.2, occ = (0.42 + r() * 0.4) * (few ? 0.62 : 1), off = rd.w / 2 - 1.1, sh = W.parkOff(rd.w) - off;
+        if ((rd.cls !== 'minor' && !wide) || rd.t === 'service' || rd.w0 < 6.4 || rd.split) continue;
+        const gap = wide ? 9 : 5.2, occ = (0.32 + r() * 0.36) * (few ? 0.62 : 1), off = rd.w / 2 - 1.1, sh = W.parkOff(rd.w) - off;
         for (const side of [1, -1]) {
           // ברחוב דו־סטרי כל צד חונה בכיוון הנסיעה שלו
-          const flip = rd.oneway ? 0 : side > 0 ? 0 : Math.PI, one = r() < 0.18;
+          const flip = rd.oneway ? 0 : side > 0 ? 0 : Math.PI, one = r() < (wide ? 0.6 : 0.36);
           if (one || (rd.isl && side < 0)) continue; // צד אחד בלי חניה
           let acc = 0, next = 9;
           for (let i = 0; i < rd.pts.length - 1; i++) {

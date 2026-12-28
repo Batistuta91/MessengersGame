@@ -2957,7 +2957,7 @@
   const PPL = CROWD && G.makePeople && G.loadNPCChar ? G.makePeople({ scene, CROWD, isTouch, ver: ASSET_V, ready: () => !!RC && (!rcWant || rcWantD > 22), busy: (v) => (v === undefined ? rcBusy : (rcBusy = v)) }) : null;
   const LIFE = CROWD && G.makeStreetLife ? G.makeStreetLife({ scene, W, player, vehicles, npcs, isTouch, CROWD, TR: () => TR }) : null, lifeO = {};
   // משימת פסח (רק בפתח תקווה, אחרי הסיבוב עם ברסלב) — מתחברת למנהל המשימות של העיר
-  const PS = G.makePesach ? G.makePesach({ scene, W, A, player, van, npcById, isTouch, get S() { return S; }, toast, addJoy, addCommunity, save, results: queueResults, say: (n) => talkTo(n), shot: (s) => { camShot = s; } }) : null;
+  const PS = G.makePesach ? G.makePesach({ scene, W, A, player, van, vehicles, npcById, isTouch, get S() { return S; }, toast, addJoy, addCommunity, save, results: queueResults, say: (n) => talkTo(n), shot: (s) => { camShot = s; } }) : null;
   if (PS) M = G.combineMissions(M, PS);
   EV = G.makeEvents ? G.makeEvents({ scene, W, A, player, van, addNPC, toast, addJoy, addCommunity, save, isTouch, addVehicle, removeVehicle, enterVehicle, exitVehicle, get drv() { return drv; }, get S() { return S; }, radioLabel: (t) => showRadioLabel(t), isTouch, say: (n) => talkTo(n), trafficObstacles: () => { const o = []; if (TR) TR.obstacles(o); return o; } }) : null;
   // מאפיית המצות (משחק מיומנות ליד המטבח של בית חב״ד)
@@ -4324,22 +4324,24 @@
       if (tp.lookT <= 0) tp.vanOff = G.lerp(tp.vanOff, 0, 1 - Math.exp(-2 * dt));
       const back = drv.v < -1 ? Math.PI : 0;
       // camLook: המצלמה פונה לנקודה מעניינת (למשל מעגל הריקודים)
-      const yawT = drv.camLook && tp.lookT <= 0 ? Math.atan2(drv.camLook.x - drv.x, drv.camLook.z - drv.z) : drv.h - (drv.slip || 0) * 0.7 + back + tp.vanOff;
+      const yawT = drv.camLook && tp.lookT <= 0 ? Math.atan2(drv.camLook.x - drv.x, drv.camLook.z - drv.z) + (drv.camLook.off || 0) : drv.h - (drv.slip || 0) * 0.7 + back + tp.vanOff;
       tp.yaw = G.lerpAngle(tp.yaw, yawT, 1 - Math.exp(-(tp.lookT > 0 ? 12 : drv.camLook ? 2 : 3.5) * dt));
       // המצלמה ״על קפיץ״: נשארת מעט מאחור בהאצה ומתקרבת בבלימה, ויורדת אל הכביש במהירות
       camPull = G.lerp(camPull, G.clamp(G.FEEL.get(drv).a * 0.055, -0.9, 0.75), 1 - Math.exp(-3.2 * dt));
-      dist = drv.P.cam + Math.abs(drv.v) * 0.05 + camPull * (drv.P.cam / 7) + (drv.camLook ? 5 : 0);
-      height = drv.P.camH * (1 - 0.1 * G.clamp(Math.abs(drv.v) / 22, 0, 1)) + (drv.camLook ? 5.5 : 0);
+      dist = drv.P.cam + Math.abs(drv.v) * 0.05 + camPull * (drv.P.cam / 7) + (drv.camLook ? 2.5 : 0);
+      height = drv.P.camH * (1 - 0.1 * G.clamp(Math.abs(drv.v) / 22, 0, 1));
       // מסתכלים מעט אל תוך הפנייה
       const side = (drv.turn || 0) * G.clamp(Math.abs(drv.v) / 16, 0, 1) * 0.55;
       tpTarget.set(drv.x + Math.cos(drv.h) * side, height, drv.z - Math.sin(drv.h) * side);
+      // מעגל הריקודים במרכז התמונה, ממבט מעל גג הניידת
+      if (drv.camLook) tpTarget.set(G.lerp(drv.x, drv.camLook.x, 0.8), 1.1, G.lerp(drv.z, drv.camLook.z, 0.8));
     } else {
       dist = tp.dist;
       height = 1.6;
       // הכתף: הדמות מעט שמאלה מהמרכז, כמו במשחקי גוף שלישי
       tpTarget.set(player.x - Math.cos(tp.yaw) * 0.35, height, player.z + Math.sin(tp.yaw) * 0.35);
     }
-    const pitch = drv ? Math.max(0.12, tp.pitch * 0.8) : tp.pitch;
+    const pitch = drv ? Math.max(drv.camLook ? 0.5 : 0.12, tp.pitch * 0.8) : tp.pitch;
     tpDir.set(-Math.sin(tp.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(tp.yaw) * Math.cos(pitch));
     // התנגשות מצלמה במבנים
     tpRay.set(tpTarget, tpDir);
@@ -4351,7 +4353,7 @@
     tpWant.copy(tpTarget).addScaledVector(tpDir, d);
     if (tpWant.y < 0.4) tpWant.y = 0.4;
     camP.position.copy(tpWant);
-    camP.lookAt(tpTarget.x, tpTarget.y + (drv ? 0.4 : 0.1), tpTarget.z);
+    camP.lookAt(tpTarget.x, tpTarget.y + (drv ? (drv.camLook ? -0.7 : 0.4) : 0.1), tpTarget.z);
     rideFeel(dt);
     camTarget.set(drv ? drv.x : player.x, 0, drv ? drv.z : player.z);
   }

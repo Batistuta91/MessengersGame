@@ -49,7 +49,7 @@
     scene.add(truckBoxes);
 
     let ev = null, nextT = 45, doneCount = 0, onQuestDone = null;
-    const freeAt = (x, z) => !W.collide(x, z, 0.7).hit;
+    const freeAt = (x, z) => !W.collide(x, z, 0.7).hit && !(W.inBuilding && W.inBuilding(x, z));
     function pickSpot(minD, maxD) {
       const list = W.pathsNear ? W.pathsNear(player.x, player.z) : W.paths;
       if (!list.length) return null;
@@ -121,7 +121,7 @@
     function startBoxes() {
       const boxAt = (s, i) => [s.x - s.ux * (1 + i * 0.9) + s.nx * 0.8, s.z - s.uz * (1 + i * 0.9) + s.nz * 0.8];
       // רק חנות שכל שלושת הארגזים (וחיים) עומדים בה על מדרכה פנויה — לא בתוך קיר של הבניין הסמוך
-      const free = (x, z) => !W.collide || !W.collide(x, z, 0.45).hit;
+      const free = (x, z) => !W.collide || (!W.collide(x, z, 0.45).hit && !(W.inBuilding && W.inBuilding(x, z)));
       const shops = (W.shops || []).filter((s) => {
         const d = Math.hypot(s.x - player.x, s.z - player.z);
         return d > 35 && d < 180 && [0, 1, 2].every((i) => free(...boxAt(s, i))) && free(s.x + s.ux * 1.6, s.z + s.uz * 1.6);
@@ -201,6 +201,17 @@
       dancers = DANCE_LOOKS.map(mk);
       crowds = [0, 1, 2].map(() => CROWD_LOOKS.map(mk));
     }
+    // רחבת הריקודים כולה תחת כיפת השמיים: אף נקודה במעגל לא בתוך בניין, ואין קיר בינה לבין הניידת.
+    // (W.collide בודק קירות בלבד — באמצע בניין גדול הוא ״פנוי״)
+    function openAir(cx, cz, vx, vz, R) {
+      if (!W.inBuilding) return true;
+      if (W.inBuilding(cx, cz) || W.crossesWall(vx, vz, cx, cz)) return false;
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2, x = cx + Math.cos(a) * R, z = cz + Math.sin(a) * R;
+        if (W.inBuilding(x, z) || W.crossesWall(cx, cz, x, z)) return false;
+      }
+      return true;
+    }
     // clear: כמה מקום פנוי צריך סביב מעגל הריקודים (בלי קירות קרובים — שיראו את הרוקדים)
     function roadSpot(from, minD, maxD, avoid, clear) {
       clear = clear || 1.2;
@@ -218,7 +229,15 @@
         if (avoid && avoid.some((o) => Math.hypot(o.x - x, o.z - z) < 90)) continue;
         const ux = (bx - ax) / L, uz = (bz - az) / L, sd = rnd() < 0.5 ? 1 : -1, nx = -uz * sd, nz = ux * sd;
         let off = 0;
-        for (const o of [3.4, 4.6, 2.8, 5.8]) if (!W.collide(x + nx * (r.w / 2 + o), z + nz * (r.w / 2 + o), clear).hit) { off = o; break; }
+        // הקהל עומד במעגל של 3.9 מטר סביב הרוקדים; הניידת עצמה לא נעצרת על רכב חונה
+        const R = clear > 1.2 ? 4.4 : 2;
+        for (const o of [4.6, 5.8, 3.4, 7, 2.8]) {
+          const qx = x + nx * (r.w / 2 + o), qz = z + nz * (r.w / 2 + o);
+          // לא על כביש אחר (המסלול הנגדי בשדרה, רחוב צדדי): שם נוסעים רכבים
+          const q = W.nearestRoad(qx, qz, 24, (g) => g.cls !== 'path' && g.rd !== r);
+          if (q && q.d < q.seg.w / 2 + (clear > 1.2 ? 3.6 : 2)) continue;
+          if (!W.collide(qx, qz, clear).hit && openAir(qx, qz, x, z, R)) { off = o; break; }
+        }
         if (!off) continue;
         const cx = x + nx * (r.w / 2 + off), cz = z + nz * (r.w / 2 + off);
         return { x: x + nx * 1.7, z: z + nz * 1.7, h: Math.atan2(ux, uz), cx, cz, nx, nz, ux, uz, name: r.name };
@@ -228,7 +247,9 @@
     function placeCrowd(i, st) {
       crowds[i].forEach((p, k) => {
         const a = (k / crowds[i].length) * Math.PI * 2 + 0.4;
-        const x = st.cx + Math.cos(a) * 3.3 + st.nx * 0.6, z = st.cz + Math.sin(a) * 3.3 + st.nz * 0.6;
+        let x = st.cx + Math.cos(a) * 3.3 + st.nx * 0.6, z = st.cz + Math.sin(a) * 3.3 + st.nz * 0.6;
+        const q = W.collide(x, z, 0.4);
+        if (q.hit && !W.crossesWall(st.cx, st.cz, q.x, q.z)) { x = q.x; z = q.z; }
         p.group.position.set(x, 0, z);
         p.group.rotation.y = Math.atan2(st.cx - x, st.cz - z);
         p.group.visible = true;
@@ -244,7 +265,7 @@
       for (let i = 0; i < 3; i++) {
         // מעדיפים מקום פתוח (מדרכה רחבה, כיכר, פארק); אם אין — מקלים בהדרגה
         const av = stops.concat([at]);
-        const s = roadSpot(from, 90, 260, av, 3.8) || roadSpot(from, 90, 300, av, 2.6) || roadSpot(from, 90, 260, av);
+        const s = roadSpot(from, 90, 260, av, 3.8) || roadSpot(from, 90, 420, av, 3.8) || roadSpot(from, 90, 420, av, 2.6) || roadSpot(from, 60, 700, av, 2.2);
         if (!s) return false;
         stops.push(s);
         from = s;
@@ -396,7 +417,13 @@
       ev.waitTold = false;
       ev.bv.v = 0;
       ev.bv.canExit = true;
-      ev.bv.camLook = { x: st.cx, z: st.cz };
+      // מצלמה באלכסון, כדי שהניידת הגבוהה לא תסתיר את המעגל; בוחרים צד בלי קיר בדרך
+      const a0 = Math.atan2(st.cx - st.x, st.cz - st.z);
+      const at = (o, d) => [st.cx - Math.sin(a0 + o) * d, st.cz - Math.cos(a0 + o) * d];
+      const open = [0.95, -0.95, 0.6, -0.6].filter((o) => [-0.15, 0, 0.15].every((e) => !W.crossesWall(st.cx, st.cz, ...at(o + e, 11))));
+      const trees = (o) => [4.5, 6.5, 8.5].filter((d) => W.collide(...at(o, d), 1.9).hit).length; // צמרת מול העדשה
+      const off = open.sort((a, b) => trees(a) - trees(b))[0] || 0;
+      ev.bv.camLook = { x: st.cx, z: st.cz, off };
       crowds[ev.i].forEach((p) => (p.talked = false));
       A.cheer && A.cheer();
       api.toast(['🎉 החבר׳ה יורדים לרקוד!', '🎉 עוד תחנה — עוד ריקוד!', '🎉 תחנה אחרונה — שמחה גדולה!'][ev.i], 'gold');

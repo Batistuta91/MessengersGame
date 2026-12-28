@@ -138,7 +138,10 @@
       if (signals.some((s) => Math.hypot(s.n.x - n.x, s.n.z - n.z) < 30)) continue;
       const axes = new Set(inc.map(axisOf));
       if (axes.size < 2) continue;
-      const sig = { n, offset: rnd() * 16, heads: [], grp: new T.Group() };
+      const offset = rnd() * 16;
+      // רחוב צדדי שנכנס לכביש ראשי: רמזור רק אחד ל־120 מטר, אחרת עומדים באדום בכל בלוק
+      if (new Set(inc.filter((e) => e.speed > 9).map(axisOf)).size < 2 && signals.some((s) => Math.hypot(s.n.x - n.x, s.n.z - n.z) < 120)) continue;
+      const sig = { n, offset, heads: [], grp: new T.Group(), need: [0, 0], came: [0, 0] };
       scene.add(sig.grp);
       n.signal = sig;
       signals.push(sig);
@@ -203,6 +206,17 @@
       return local < 9 ? 'g' : local < 10.5 ? 'y' : 'r';
     };
     let sigVisT = 0;
+    // רמזור חכם: מי שמגיע לציר הירוק (came) ומי שמחכה באדום (need). אין אף אחד בירוק ויש מי שמחכה — עוברים לצהוב
+    function smart(s, dt) {
+      for (const ax of [0, 1]) {
+        s.need[ax] = Math.max(0, s.need[ax] - dt);
+        s.came[ax] = Math.max(0, s.came[ax] - dt);
+      }
+      for (const ax of [0, 1]) {
+        const t = (sigClock + s.offset + (ax ? PERIOD / 2 : 0)) % PERIOD;
+        if (t > 3 && t < 9 && !s.came[ax] && s.need[1 - ax]) s.offset += 9 - t;
+      }
+    }
     function updateSignals(dt) {
       sigClock += dt;
       // רמזורים רחוקים מוסתרים (בעיר גדולה יש מאות)
@@ -211,9 +225,13 @@
         for (const s of signals) {
           const on = (s.grp.visible = Math.hypot(s.n.x - player.x, s.n.z - player.z) < 260);
           // רמזור רחוק יוצא מהסצנה לגמרי: מאות רמזורים הם אלפי עצמים שהמנוע עובר עליהם בכל תמונה
+          // גם השחקן נחשב מי שמגיע לצומת
+          const dx = s.n.x - player.x, dz = s.n.z - player.z;
+          if (on && Math.hypot(dx, dz) < 34) { const ax = Math.abs(dz) >= Math.abs(dx) ? 0 : 1, g = stateOf(s, ax) === 'g'; (g ? s.came : s.need)[ax] = 1.2; }
           if (on !== !!s.grp.parent) on ? scene.add(s.grp) : scene.remove(s.grp);
         }
       }
+      for (const s of signals) if (s.need[0] || s.need[1]) smart(s, dt);
       for (const s of signals)
         if (s.grp.visible)
         for (const ax of [0, 1]) {
@@ -255,7 +273,7 @@
     const touchDev = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     // רוכבי אופניים וקורקינטים: נוסעים ברשת הכבישים כמו רכב קטן, צמוד לימין. הציור ב־js/streetlife.js
     const NBIKE = !G.makeStreetLife ? 0 : touchDev ? 4 : 8;
-    const NCAR = touchDev ? 36 : 44, NBUS = touchDev ? 3 : 4;
+    const NCAR = touchDev ? 25 : 30, NBUS = touchDev ? 3 : 4;
     const COLS = [0xf1f2f2, 0xe9eaea, 0xb9bdc1, 0x8d9297, 0xf4f4f1, 0x5b6066, 0xeceded, 0x24272b, 0xc9ccd0, 0x27405f, 0x9c2f2b, 0xf5f5f5, 0x6f93ae, 0x95a5a6];
     const col = new T.Color();
     const cars = [];
@@ -557,7 +575,7 @@
         if (!o || Math.abs(bend(e, o)) < 0.2) continue;
         const e2 = n.inc[1], o2 = onward(e2);
         if (!o2) continue;
-        const B = BODY[e.speed > 9 ? 2 : e.w > 7.5 ? 1 : 0] || BODY[0], go = (a, b) => { const p = pred(a), q = onward(b), E = [a, b]; let s0 = -a.len; if (p && a.len < 14) { E.unshift(p); s0 -= p.len; } if (q && b.len < 14) E.push(q); return poses(E, s0, -13, 13, B); };
+        const B = BODY[e.speed > 9 ? 2 : e.w > 8.45 ? 1 : 0] || BODY[0], go = (a, b) => { const p = pred(a), q = onward(b), E = [a, b]; let s0 = -a.len; if (p && a.len < 14) { E.unshift(p); s0 -= p.len; } if (q && b.len < 14) E.push(q); return poses(E, s0, -13, 13, B); };
         const A = go(e, o), C = go(e2, o2);
         if (A.some((p) => C.some((q) => hits(p, q, 0, 0.06)))) member.add(n);
       }
@@ -717,7 +735,7 @@
       if (!M.length) M = all.filter((m) => !m.out.trap);
       if (!M.length) M = all;
       // אוטובוס: בלי פניות חדות, ומעדיף רחובות ראשיים; משאית לא נכנסת לרחוב צר, ורוכב לא לכיכר
-      const w = cls === 0 ? [] : M.filter((m) => (cls === 3 ? !m.ring : cls === 1 ? m.out.edges[0].w > 7.5 : m.sharp < 1.75 && m.out.edges[0].speed > 9));
+      const w = cls === 0 ? [] : M.filter((m) => (cls === 3 ? !m.ring : cls === 1 ? m.out.edges[0].w > 8.45 : m.sharp < 1.75 && m.out.edges[0].speed > 9));
       return (U[cls] = w.length ? w : M);
     }
     // לאן ממשיכים מהצומת הבא: מעדיפים ישר, לפעמים פונים
@@ -880,7 +898,7 @@
       for (let k = 0; k < 40; k++) {
         const e = line.length && k < 15 ? line[(rnd() * line.length) | 0] : near[(rnd() * near.length) | 0];
         const d = Math.hypot(e.from.x - px, e.from.z - pz);
-        if (d > (far ? 70 : 15) && d < (c.bike ? 125 : 230) && (!c.bus || e.speed > 9) && (!c.bike || e.w < 12) && (c.cls !== 1 || e.w > 7.5) && e.len > 4) {
+        if (d > (far ? 70 : 15) && d < (c.bike ? 125 : 230) && (!c.bus || e.speed > 9) && (!c.bike || e.w < 12) && (c.cls !== 1 || e.w > 8.45) && e.len > 4) {
           c.e = e;
           c.t = rnd() * (line.length && k < 15 ? Math.max(1, e.stops[0].t - 12) : e.len);
           c.v = e.speed * 0.6;
@@ -1114,7 +1132,7 @@
     }
 
     // ---------- עדכון ----------
-    let nearby = 0, blinkT = 0, frame = 0;
+    let nearby = 0, blinkT = 0, frame = 0, mineIdle = 0; // כמה זמן השחקן עומד עם הרכב
     const LOOK = [0.7, 1.6, 2.8, 4.2, 6, 8], rects = [], busy = [], ghostCar = { x: 0, z: 0, dx: 0, dz: 1, len: 0, hw: 0, rx: 0, rz: 0 };
     // איפה הרכב יעמוד אחרי צעד קדימה — בלי להזיז אותו
     // מפנה מקום מאחור: אם צמודים אליי — קודם הם זזים קצת אחורה
@@ -1186,6 +1204,7 @@
       };
       mine = (ctx.driving && ctx.vehicles.find((v) => Math.abs(v.x - px) + Math.abs(v.z - pz) < 0.05)) || null;
       if (!ctx.driving) put(px, pz, 0.5, null);
+      mineIdle = mine && Math.abs(mine.v) < 0.6 ? mineIdle + dt : 0;
       for (const v of ctx.vehicles) {
         if (Math.abs(v.x - px) + Math.abs(v.z - pz) > 400) continue;
         const fx = Math.sin(v.h), fz = Math.cos(v.h);
@@ -1351,6 +1370,7 @@
           // העדפה לתחבורה ציבורית: הרמזור מתקדם מהר יותר אל הירוק של האוטובוס שהשחקן נוסע בו או מחכה לו
           if (c.goal && K.sig && toStop > -1.2 && stateOf(K.sig, axisOf(lk.last)) === 'r') K.sig.offset += dt * 2.5;
           // רמזור: עוצרים לפני קו העצירה כשאדום או צהוב
+          if (K.sig && toStop > -1.2 && toStop < 34) { const ax = axisOf(lk.last), g = stateOf(K.sig, ax) === 'g'; (g ? K.sig.came : K.sig.need)[ax] = g ? 1.2 : 0.5; }
           if (K.sig && toStop > -1.2 && stateOf(K.sig, axisOf(lk.last)) !== 'g') {
             red = true;
             // קיבל זכות מעבר והאור התחלף לפני שנכנס: מחזיר אותה
@@ -1440,13 +1460,24 @@
           const o = c.blk || (ahead < 4 ? who : null) || (T_who(c));
           if (o && o.model && !o.rider && (o.idle > 6 || c.idle > 16)) { spawn(o, px, pz, true); c.idle = 4; }
         }
-        if (c.idle > (unseen ? 20 : far > 70 ? 45 : 90) && !c.goal) {
+        // חוסם את השחקן ונעול מולו: מפנה לו את הדרך
+        if (mineIdle > 5 && (c.idle > 5 || c.sT > 7) && !red && !c.rider && !c.goal && !c.dwell && far < (c.bus ? 14 : 11)) {
+          const fx = Math.sin(mine.h), fz = Math.cos(mine.h), al = rx0 * fx + rz0 * fz, la = Math.abs(rx0 * fz - rz0 * fx);
+          if (al > 0 && la < 4.5) { c.idle = c.sT = 0; spawn(c, px, pz, true); continue; }
+        }
+        // לא התקדם שלושה מטרים כבר חצי דקה (גם אם הוא זוחל קדימה ואחורה): אותו דבר
+        if (c.dwell || c.keep || !c.sx || Math.abs(c.x - c.sx) + Math.abs(c.z - c.sz) > 3) { c.sx = c.x; c.sz = c.z; c.sT = 0; }
+        else c.sT += dt;
+        if ((c.idle > (unseen ? 14 : far > 70 ? 30 : 70) || c.sT > (unseen ? 22 : far > 45 ? 32 : 60)) && !c.goal && !c.rider) {
           c.idle = 0;
+          c.sT = 0;
           spawn(c, px, pz, true);
           continue;
         }
         // מכשול עומד (רכב חונה, השחקן): סוטים ימינה מיד אם אפשר, או עוקפים משמאל כשהנתיב הנגדי פנוי
-        if (still && ahead < (c.stV ? 15 : 8) && c.ghost <= 0 && !red && (c.stV || c.stuck > 2.5 || ahead > 3)) {
+        if (still && ahead < (c.stV ? 15 : 8) && c.ghost <= 0 && !red &&
+          // השחקן רק מחכה ברמזור או בתור: עומדים מאחוריו, לא עוקפים ונתקעים לידו
+          !(mine && mineIdle < 7 && !c.bike && Math.hypot(mine.x - c.x, mine.z - c.z) < 24) && (c.stV || c.stuck > 2.5 || ahead > 3)) {
           const free = dodge < 0 || c.stuck > 12 || !cars.some((o) => {
             const rx = o.x - c.x, rz = o.z - c.z, al = rx * c.dx + rz * c.dz, la = rx * c.dz - rz * c.dx;
             return o !== c && al > -4 && al < 34 && la > 0.8 && la < 5.5 && !(o.v < 0.2 && o.dx * c.dx + o.dz * c.dz > 0.5);
