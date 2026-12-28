@@ -542,7 +542,7 @@
     peek = -frameNo;
     renderer.domElement.style.visibility = '';
   };
-  const isFirst = () => S.settings.cam === 'first' && (mode !== 'title' || peek > 0) && !camShot;
+  const isFirst = () => (drv && drv.bus ? drv.inside && S.settings.cam !== 'iso' : S.settings.cam === 'first') && (mode !== 'title' || peek > 0) && !camShot;
   const isThird = () => S.settings.cam !== 'iso' && (mode !== 'title' || peek > 0);
   let lastPixMode = null;
   function resize() {
@@ -595,6 +595,7 @@
   let M = null; // מנהל המשימות הנוספות (js/missions.js)
   let TR = null; // תנועת רכבים (js/traffic.js)
   let EV = null; // אירועים דינמיים ברחוב (js/events.js)
+  let BUS = null; // נסיעה באוטובוס (js/busride.js)
   function loadSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
@@ -681,7 +682,8 @@
     S.van = { x: van.x, z: van.z, h: van.h };
     S.rides = {};
     for (const v of vehicles) if (v !== van) S.rides[v.id] = { x: v.x, z: v.z, h: v.h };
-    S.ride = drv ? drv.id : null;
+    S.ride = drv && !drv.bus ? drv.id : null;
+    if (drv && drv.bus && BUS && BUS.savePos()) Object.assign(S.player, BUS.savePos());
     S.inVan = drv === van;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(S));
@@ -1286,6 +1288,7 @@
 
   // ---------- מבט בעכבר (גוף שלישי) ----------
   function toggleCam() {
+    if (drv && drv.bus && S.settings.cam !== 'iso') return BUS.view();
     S.settings.cam = { third: 'first', first: 'iso' }[S.settings.cam] || 'third';
     tp.yaw = drv ? drv.h : player.rot;
     if (S.settings.cam === 'iso' && document.pointerLockElement) document.exitPointerLock();
@@ -1785,6 +1788,7 @@
   const exitVan = exitVehicle;
 
   function horn() {
+    if (drv && drv.bus) return toast('הצופר אצל הנהג 🙂');
     if (!drv) {
       toast('צופר יש רק כשנוהגים');
       return;
@@ -1812,6 +1816,7 @@
   }
   // R: קול חב״ד ← כבוי (בכל כלי רכב); ניגונים מסונתזים רק אם אין שירים
   function radio() {
+    if (drv && drv.bus) return toast('באוטובוס הנהג בוחר את המוזיקה 🎵');
     if (!drv) {
       toast('הרדיו עובד כשנוסעים — עלו על כלי רכב');
       return;
@@ -1834,6 +1839,7 @@
   }
   // N: השיר הבא בקול חב״ד
   function nextSong() {
+    if (drv && drv.bus) return BUS.skip();
     if (drv && S.radio === A.KOL) A.nextSong();
   }
 
@@ -1866,6 +1872,16 @@
           cur = { kind: 'quest', label: q.label, run: q.run, x: q.x, z: q.z };
         }
       }
+    if (BUS) {
+      const q = BUS.interactable();
+      if (q) {
+        const d = Math.hypot(player.x - q.x, player.z - q.z) * 0.5 + (q.prio ? 0 : 1);
+        if (d < best) {
+          best = d;
+          cur = { kind: 'quest', label: q.label, run: q.run, x: q.x, z: q.z };
+        }
+      }
+    }
     for (const n of npcs) {
       if (n.hidden) continue;
       const d = dist(player, n);
@@ -1911,6 +1927,7 @@
   }
   const GREETS = ['בוקר טוב!', 'שבוע טוב, רבי!', 'איזה יום יפה היום', 'אה, השליח החדש! ברוך הבא לשכונה', 'תמסור ד״ש למשה!', 'ראיתי את הטנק שלך — אחלה ניגונים', 'שיהיה לך יום מוצלח!', 'שבת שלום מראש!'];
   function interact() {
+    if (drv && drv.bus) return BUS.act();
     if (drv && drv.auto && !drv.canExit) {
       toast(drv.autoMsg || 'נוסעים! יורדים בעצירה הבאה');
       return;
@@ -2888,6 +2905,31 @@
   if (PS) M = G.combineMissions(M, PS);
   EV = G.makeEvents ? G.makeEvents({ scene, W, A, player, van, addNPC, toast, addJoy, addCommunity, save, isTouch, addVehicle, removeVehicle, enterVehicle, exitVehicle, get drv() { return drv; }, get S() { return S; }, radioLabel: (t) => showRadioLabel(t), isTouch, say: (n) => talkTo(n), trafficObstacles: () => { const o = []; if (TR) TR.obstacles(o); return o; } }) : null;
   // מאפיית המצות (משחק מיומנות ליד המטבח של בית חב״ד)
+  BUS = TR && G.makeBusRide ? G.makeBusRide({
+    scene, W, A, TR, CROWD, player, isTouch, toast, addJoy, save, S,
+    target: gpsTarget,
+    talk: talkTo,
+    getDrv: () => drv,
+    setDrv(v, look) {
+      drv = v;
+      S.inVan = false;
+      S.ride = null;
+      player.p.group.visible = !v;
+      tp.vanOff = look || 0;
+      tp.yaw = v ? v.h : player.rot;
+      tp.pitch = v ? 0.06 : 0.35;
+    },
+    stand: (x, z) => !collideCircle(x, z, 0.45, npcCircles(vanCircles([]))).hit && !(W.inBuilding && W.inBuilding(x, z)),
+    noVehicles: () => M && M.noVehicles && M.noVehicles(),
+    mark(x, z) { gps.dest = 'point'; gps.point = { x, z }; gps.t = 0; refreshGpsBtns(); },
+    timed() {
+      const a = M.activeQuest(), q = a && S.quests && S.quests[a];
+      return S.mission.status === 'active' || !!(q && q.timeLeft !== undefined);
+    },
+    clock: (sec) => { S.time = (S.time + (sec * M.timeRate()) / 60) % 24; },
+    view: () => ({ x: Math.sin(tp.yaw), z: Math.cos(tp.yaw) }),
+    first: () => isFirst() && isThird(),
+  }) : null;
   const MZ = G.makeMatzah ? G.makeMatzah({ scene, W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, onClose: () => { mode = 'play'; }, isOpen: () => !!PS && PS.bakeryOpen(), onResult: (n, quit) => PS && PS.onBake(n, quit) }) : null;
   // דפי תניא נסתרים בעיר
   const CL = G.makeCollectibles ? G.makeCollectibles({ scene, W, A, player, get S() { return S; }, toast, addJoy, addCommunity, save }) : null;
@@ -3021,6 +3063,19 @@
       dot(n.x, n.z, k === 'ok' ? 3.5 : 5, col, '#13213f');
     }
     mmx.restore();
+    // תחנות אוטובוס קרובות
+    if (BUS) for (const s of BUS.stops) {
+      const dx = (s.x - px) * mmScale, dz = (s.z - pz) * mmScale;
+      if (dx * dx + dz * dz > (R - 9) * (R - 9)) continue;
+      const x = C + dx * Math.cos(th) - dz * Math.sin(th), y = C + dx * Math.sin(th) + dz * Math.cos(th);
+      mmx.fillStyle = s === BUS.dest ? '#ffd23f' : '#12a05c';
+      mmx.strokeStyle = '#ffffff';
+      mmx.lineWidth = 1.5;
+      mmx.beginPath();
+      mmx.rect(x - 4.5, y - 4.5, 9, 9);
+      mmx.fill();
+      mmx.stroke();
+    }
     // סמלים שנשארים על שפת המפה גם כשהם רחוקים: בית חב״ד, הטנק והיעד
     const rim = (x, z, draw) => {
       const dx = (x - px) * mmScale, dz = (z - pz) * mmScale;
@@ -3183,13 +3238,14 @@
     const hh = Math.floor(S.time), mi = Math.floor((S.time - hh) * 60);
     setHTML(ui.clock, String(hh).padStart(2, '0') + ':' + String(mi).padStart(2, '0') + '<small>' + periodName(S.time) + '</small>');
     setText($('badge-ic'), drv ? drv.P.icon : '🚶');
-    document.body.classList.toggle('in-van', !!drv);
+    document.body.classList.toggle('in-van', !!drv && !drv.bus);
+    document.body.classList.toggle('in-bus', !!(drv && drv.bus));
     document.body.classList.toggle('dialog-open', mode !== 'play');
     const third = isThird();
     setText(
       ui.keys,
       drv
-        ? 'W גז  ·  S / רווח בלם ורוורס  ·  A/D היגוי  ·  H צופר  ·  R רדיו  ·  N שיר הבא  ·  E יציאה'
+        ? drv.bus ? 'עכבר מבט מהחלון' : 'W גז  ·  S / רווח בלם ורוורס  ·  A/D היגוי  ·  H צופר  ·  R רדיו  ·  N שיר הבא  ·  E יציאה'
         : 'WASD תנועה  ·  ' + (third ? 'עכבר מבט  ·  ' : '') + 'Shift ריצה  ·  רווח קפיצה  ·  E פעולה  ·  B/T ניווט  ·  V מצלמה  ·  Esc השהיה'
     );
     updateStreetSign();
@@ -3498,6 +3554,19 @@
       bmx.strokeText(pl.he, sx, sz - 26);
       bmx.fillStyle = '#ffffff';
       bmx.fillText(pl.he, sx, sz - 26);
+    }
+    // תחנות אוטובוס: ריבוע ירוק, ובתקריב גם סמל
+    if (BUS) for (const s of BUS.stops) {
+      const [sx, sz] = w2s(s.x, s.z), k = G.clamp(bmv.s * 9, 3.5, 9);
+      if (sx < -9 || sz < -9 || sx > Wd + 9 || sz > Hd + 9) continue;
+      bmx.fillStyle = s === BUS.dest ? '#ffd23f' : '#12a05c';
+      bmx.strokeStyle = '#ffffff';
+      bmx.lineWidth = 1.5;
+      bmx.beginPath();
+      bmx.rect(sx - k, sz - k, k * 2, k * 2);
+      bmx.fill();
+      bmx.stroke();
+      if (k > 7) { bmx.font = '11px Arial, "Segoe UI Emoji", sans-serif'; bmx.textAlign = 'center'; bmx.textBaseline = 'middle'; bmx.fillText('🚌', sx, sz + 1); }
     }
     // סמנים: יעד המשימה, בית חב״ד, הטנק, נקודת ציון, ואתם
     const tgt = nearestPending();
@@ -3844,7 +3913,7 @@
     exitTipT -= dt;
     // נכנסים לטבעת מבחוץ (לא כשמגיעים לעיר בדיוק עליה)
     if (nd > 28) exitArmed = true;
-    if (!near || !exitArmed || nd > 7.5 || mode !== 'play') return;
+    if (!near || !exitArmed || nd > 7.5 || mode !== 'play' || (drv && drv.bus)) return;
     // באמצע משימה (גם סודית) לא עוברים עיר בטעות — רק אם בחרו בנסיעה במפה/בתפריט
     const aq = M.activeQuest();
     const midQuest = !!aq && !(gps.dest === 'exit' && gps.exit === near && gps.exitQuest === aq);
@@ -3918,7 +3987,7 @@
   function updateBounds() {
     if (!W.city) return;
     const p = drv || player;
-    const on = W.out(p.x, p.z) > -22;
+    const on = W.out(p.x, p.z) > -22 && !(drv && drv.bus);
     if (on !== boundsOn) {
       boundsOn = on;
       show($('bounds-warn'), on);
@@ -3940,8 +4009,10 @@
       S.time = t0 + (SUNSET - t0) * G.clamp(S.mission.elapsed / 300, 0, 1);
     }
     M.update(dt);
-    if (drv) updateVehicle(drv, dt);
+    if (drv && drv.bus) BUS.ride(dt);
+    else if (drv) updateVehicle(drv, dt);
     else updatePlayer(dt);
+    if (BUS && !drv) BUS.idle(dt);
     for (const v of vehicles) v.hornCd -= dt;
     updateGps(dt);
     if (EV) EV.update(dt, S.mission.status === 'active' || !!M.activeQuest() || mode !== 'play');
@@ -4071,7 +4142,7 @@
     let x, y, z;
     if (drv) {
       tp.lookT -= dt;
-      if (tp.lookT <= 0) tp.vanOff = G.lerp(tp.vanOff, 0, 1 - Math.exp(-3 * dt));
+      if (tp.lookT <= 0 && !drv.bus) tp.vanOff = G.lerp(tp.vanOff, 0, 1 - Math.exp(-3 * dt));
       tp.yaw = drv.h + G.clamp(tp.vanOff, -2, 2);
       const fx = Math.sin(drv.h), fz = Math.cos(drv.h), P = drv.P;
       const real = !P.hide && RC && RC.group.visible && drv.m.ride;
@@ -4080,6 +4151,14 @@
       const f = P.hide ? P.len / 2 + 0.05 : real ? drv.m.ride.eye[1] + 0.32 * G.clamp(tp.pitch - 0.25, 0, 0.8) : -0.2, sl = P.hide ? 0 : -Math.sin(drv.lean) * y * 0.75;
       x = drv.x + fx * f + fz * sl;
       z = drv.z + fz * f - fx * sl;
+      if (drv.bus) {
+        // במושב ליד החלון
+        const e = drv.eye;
+        x = drv.x + fz * e[0] + fx * e[2];
+        z = drv.z - fx * e[0] + fz * e[2];
+        y = e[1];
+        tp.vanOff = G.clamp(tp.vanOff, -2.2, 2.2);
+      }
     } else {
       // נדנוד טבעי: שתי ירידות בכל מחזור צעדים והעברת משקל מצד לצד, לפי הצעד האמיתי; שקיעה קלה בנחיתה מקפיצה
       const g = (RC && RC.group.visible ? RC.gait() : player.phase / (Math.PI * 2)) * Math.PI * 2, run = G.clamp((player.spd - 3) / 6, 0, 1);
@@ -4344,6 +4423,7 @@
     updateWalkers(mode === 'play' || mode === 'title' ? dt : 0);
     updateCrowd(mode === 'play' || mode === 'title' ? dt : 0);
     if (TR && (mode === 'play' || mode === 'title')) TR.update(dt, { px: drv ? drv.x : player.x, pz: drv ? drv.z : player.z, driving: !!drv, vx: camera === camP ? _fw.x : undefined, vz: _fw.z, vehicles: CROWD ? CROWD.withCrossing(vehicles) : vehicles });
+    if (BUS && mode === 'play') BUS.after(dt);
     M.visuals(dt, clock);
 
     // שחקן וטנק
@@ -4475,7 +4555,7 @@
   if (G.debug)
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
-      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get PPL() { return PPL; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
+      get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get MZ() { return MZ; }, get BUS() { return BUS; }, get PPL() { return PPL; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
       player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, SKID, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 

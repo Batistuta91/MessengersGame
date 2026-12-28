@@ -486,3 +486,24 @@ body.in-bakery #touch, body.in-bakery #hud, body.in-bakery #toasts { visibility:
 
 /* כותרת משנה באנגלית במסך הפתיחה */
 .title h1 .en-sub { display: block; direction: ltr; font-style: italic; font-size: 0.22em; letter-spacing: 0.08em; color: #ffd23f; text-shadow: 2px 2px 0 rgba(0,0,0,.6); margin-top: 6px; }
+
+/* ---------- אוטובוס ---------- */
+#bus-bar {
+  position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 5; width: max-content; max-width: min(620px, 94vw); box-sizing: border-box;
+  background: rgba(19, 33, 63, 0.94); border: 3px solid var(--yellow); border-radius: 4px; box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+  padding: 8px 12px; text-align: center; pointer-events: auto;
+}
+#bus-bar.hidden { display: none; }
+.bb-t b { display: block; font-size: 17px; color: var(--yellow); }
+.bb-t small { display: block; font-size: 13px; margin: 2px 0 7px; }
+.bb-b { display: flex; gap: 7px; justify-content: center; flex-wrap: wrap; }
+.bb {
+  background: var(--navy2); color: var(--cream); border: 2px solid #4b6496; border-radius: 4px; padding: 7px 12px; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer;
+}
+.bb.hot { background: var(--yellow); color: var(--navy); border-color: #fff3b0; }
+.bb kbd { font: inherit; font-size: 11px; opacity: 0.7; margin-inline-start: 6px; }
+body.in-bus #keys-hint, body.in-bus #touch, body.dialog-open #bus-bar { display: none; }
+body.touch:not(.in-bus) #bus-bar { bottom: auto; top: 100px; max-width: min(340px, 60vw); padding: 6px 9px; }
+body.touch:not(.in-bus) #bus-bar ~ * #toasts { top: 190px; }
+#bus-fade { position: fixed; inset: 0; background: #0b1328; opacity: 0; pointer-events: none; transition: opacity 0.4s; z-index: 6; }
+#bus-fade.on { opacity: 1; }

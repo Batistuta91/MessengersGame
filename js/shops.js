@@ -900,7 +900,7 @@
         if (rd.cls === 'major' && rd.t !== 'trunk' && !/_link/.test(rd.t))
           for (; nB < acc + L; nB += 45) {
             // הצד שבו נוסעים לאורך הכביש (נהיגה מימין)
-            const s = nB - acc, sd = rs() < 0.5 ? 1 : -1, w = rd.w / 2, [x, z] = at(s, sd * (w + 2.95));
+            const s = nB - acc, sd = rs() < 0.5 || rd.oneway ? 1 : -1, w = rd.w / 2, [x, z] = at(s, sd * (w + 2.95)); // בחד־סטרי: רק בצד ימין, לא על אי התנועה
             if (s < 4 || s > L - 4 || stops.some((p) => Math.hypot(p[0] - x, p[1] - z) < (p[2] === sd ? 330 : 60))) continue;
             let ok = okK(x, z, 9);
             for (const q of [-2.2, -1.1, 0, 1.1, 2.2]) for (const o of [2.35, 3.5]) if (ok && !isFree(...at(s + q, sd * (w + o)), 0.35)) ok = false;

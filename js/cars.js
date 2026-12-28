@@ -1161,6 +1161,7 @@
     },
     // אוטובוס עם מספר קו: אותה גאומטריה, רק השלטים מצביעים על שורה אחרת באטלס
     routes: SLOT.length,
+    line: (n) => routes()[n % SLOT.length], // [מספר, יעד]
     busGeo(n) {
       const src = this.geo('r_bus'), [dx, dy] = SLOT[n % SLOT.length], g = new T.BufferGeometry();
       for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);

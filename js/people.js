@@ -93,7 +93,7 @@
     function assign(cam, fx, fz) {
       cand.length = 0;
       const add = (p) => {
-        if (!can(p)) return;
+        if (p.flat || !can(p)) return;
         const dx = p.x - cam.x, dz = p.z - cam.z, d = Math.hypot(dx, dz);
         if (d > R_OUT) return;
         const back = d > 5 && dx * fx + dz * fz < -1;

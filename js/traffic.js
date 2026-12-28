@@ -273,6 +273,7 @@
       let nBus = 0;
       for (const c of cars) {
         // לכל אוטובוס מספר קו משלו
+        if (c.bus) c.route = nBus % (G.VEH.routes || 1);
         const key = c.model === 'r_bus' && G.VEH.busGeo ? 'r_bus:' + (nBus++ % G.VEH.routes) : c.model;
         (byModel[key] || (byModel[key] = [])).push(c);
       }
@@ -722,6 +723,12 @@
     // לאן ממשיכים מהצומת הבא: מעדיפים ישר, לפעמים פונים
     function choose(c, l) {
       if (!l.end) return null;
+      if (c.goal) {
+        // אוטובוס עם יעד (js/busride.js): לפי המסלול, ואם סטה ממנו — מחשבים מחדש
+        let m = c.plan && c.plan.get(l);
+        if (!m) { const r = planTo(l, 0, c.goal); c.plan = r && r.plan; m = r && r.plan.get(l); }
+        if (m) return m;
+      }
       let M = usable(l, c.cls);
       if (c.bus) {
         const st = M.filter((m) => m.out.edges.some((e) => e.stops));
@@ -733,6 +740,118 @@
       if (!M.length) return null;
       if (rnd() < 0.55) return M.reduce((a, m) => (m.tot < a.tot ? m : a));
       return M[(rnd() * M.length) | 0];
+    }
+    // ---------- מסלול של אוטובוס לתחנה מסוימת ----------
+    const stopPos = (s) => s.e.ls + s.t;
+    // כל המקטעים שאפשר להגיע אליהם באוטובוס מהמקטע l (ממיקום pos), עד מרחק max: מקטע ← {d: מרחק לתחילתו, m: הפנייה אליו}
+    function reach(l, pos, max, goal) {
+      const D = new Map([[l, { d: -pos, c: 0, m: null }]]), done = new Set(), Q = [l];
+      while (Q.length) {
+        let k = 0;
+        for (let i = 1; i < Q.length; i++) if (D.get(Q[i]).c < D.get(Q[k]).c) k = i;
+        const q = Q.splice(k, 1)[0], n = D.get(q);
+        done.add(q);
+        if (goal && q === goal && n.m) break;
+        if (!q.end) continue;
+        for (const m of usable(q, 2)) {
+          const o = m.out, len = q.len + m.len, d = n.d + len;
+          if (o.trap || m.back || d > max || done.has(o)) continue;
+          // מקטע קצר מהאוטובוס ופנייה חדה עולים יותר
+          const c = n.c + (n.m ? len : Math.max(0, len - pos)) + m.sharp * 25 + (o.end && o.len < 26 ? 60 : 0), was = D.get(o);
+          if (was && was.c <= c) continue;
+          if (!was) Q.push(o);
+          D.set(o, { d, c, m });
+        }
+      }
+      return D;
+    }
+    function planTo(l, pos, s, max) {
+      const g = s.e.link, sp = stopPos(s);
+      if (!g) return null;
+      if (g === l && sp > pos) return { plan: new Map(), links: [l], dist: sp - pos };
+      const D = reach(l, pos, max || 9000, g), n = D.get(g);
+      if (!n || !n.m) return null;
+      const plan = new Map(), links = [g];
+      for (let q = g; ; ) { const m = D.get(q).m; if (!m || plan.has(m.link)) break; plan.set(m.link, m); links.unshift(m.link); q = m.link; if (q === l) break; }
+      return { plan, links, dist: n.d + sp };
+    }
+    const linkStops = (l) => l.stops || (l.stops = [].concat(...l.edges.map((e) => e.stops || [])).sort((a, b) => stopPos(a) - stopPos(b)));
+    // התחנות שבדרך אל היעד, לפי הסדר: [תחנה, מרחק]
+    function ahead(c) {
+      const out = [];
+      if (!c.goal || !c.e) return out;
+      let l = c.e.link, d = -c.pos, m = null;
+      if (!l) { m = c.m; if (!m) return out; l = m.out; d = Math.max(0, m.len - (c.holds[0] ? c.holds[0].s : 0)); }
+      for (let i = 0; i < 80 && l; i++) {
+        for (const s of linkStops(l)) if (d + stopPos(s) > -1 && c.did !== s) { out.push([s, Math.max(0, d + stopPos(s))]); if (s === c.goal) return out; }
+        m = i === 0 && c.m && c.m.link === l ? c.m : c.plan && c.plan.get(l);
+        if (!m) break;
+        d += l.len + m.len;
+        l = m.out;
+      }
+      return out;
+    }
+    // שולח אוטובוס לתחנה. מחזיר מרחק נסיעה, או 0 אם אין דרך
+    function send(c, s) {
+      const l = c.e.link || (c.m && c.m.out), pos = c.e.link ? c.pos : 0;
+      if (!l) return 0;
+      const h = c.holds.find((q) => q.m.link === l);
+      const r = h ? planTo(h.m.out, 0, s) : planTo(l, pos, s);
+      if (!r) return 0;
+      c.goal = s;
+      c.plan = r.plan;
+      if (c.did === s) c.did = null;
+      if (!h && c.e.link) { c.m = l.end ? r.plan.get(l) || choose(c, l) : null; c.nx = follow(c); }
+      return r.dist + (h ? l.len - pos + h.m.len : 0);
+    }
+    // מזמין אוטובוס לתחנה: מציב אחד במעלה הדרך, רחוק מהעין, ונותן לו לנסוע אליה
+    function call(s, ctx) {
+      const near = cars.filter((c) => c.bus && !c.goal);
+      if (!near.length) return null;
+      let best = null, bs = -1e9;
+      const seen = new Set();
+      for (const easy of [0, 1]) if (!best) for (const e of (seen.clear(), edgesNear(s.x, s.z))) {
+        const l = e.link;
+        if (!l || l.trap || seen.has(l)) continue;
+        seen.add(l);
+        if (l.edges[0].speed < (easy ? 8 : 9.5) || (l.end && l.len < (easy ? 26 : 40))) continue;
+        const r = planTo(l, 0, s, 420);
+        if (!r) continue;
+        const lo = easy ? 9 : 22, hi = l.end ? l.len - stopLine(l) - 9 : l.len - 12;
+        for (let p = lo; p <= hi; p += easy ? 5 : 12) {
+          const d = r.dist - p;
+          if (d < (easy ? 24 : 95) || d > (easy ? 420 : 330)) continue;
+          const q = l.edges.find((e) => p < e.ls + e.len) || l.last, t = p - q.ls, x = q.from.x + q.dx * t, z = q.from.z + q.dz * t, far = Math.hypot(x - ctx.px, z - ctx.pz);
+          if (far < (easy ? 22 : 70) || far > 235 || cars.some((o) => o.e && Math.hypot(o.x - x, o.z - z) < 16)) continue;
+          const seenNow = (x - ctx.px) * ctx.vx + (z - ctx.pz) * ctx.vz > far * 0.3;
+          const w = -Math.abs(d - 170) * 0.4 - (seenNow && far < 160 ? 90 : 0) - links4Count(r) * 14;
+          if (w > bs) { bs = w; best = { e: q, t }; }
+        }
+      }
+      if (!best) return null;
+      near.sort((a, b) => Math.hypot(b.x - ctx.px, b.z - ctx.pz) - Math.hypot(a.x - ctx.px, a.z - ctx.pz));
+      const c = near[0];
+      drop(c, best.e, best.t);
+      c.v = 7;
+      return send(c, s) ? c : ((c.goal = c.plan = null), null);
+    }
+    const links4Count = (r) => r.links.length;
+    // מי תופס את המקום שאליו האוטובוס מחכה להיכנס
+    const T_who = (c) => (c.no === 'space' || c.no === 'cross' || c.no === 'turn') && c.m ? cars.find((o) => o !== c && o.e && !o.rider && o.idle > (c.idle > 14 ? 1.5 : 6) && (o.e.link === c.m.out || (o.holds.length && o.holds[0].K === c.m.link.end))) : null;
+    // הצבת רכב על קטע מסוים
+    function drop(c, e, t) {
+      quit(c);
+      c.m = null;
+      c.no = '';
+      c.back = c.idle = c.stuck = c.brk = c.wait = c.v = 0;
+      c.pos = e.link ? e.ls + t : 0;
+      c.e = e;
+      c.t = t;
+      c.pe = c.at = c.did = c.blk = c.who = null;
+      c.scan = false;
+      c.ghost = c.off = 0;
+      place(c, true);
+      c.nx = follow(c);
     }
     // הקטע הבא במסלול של הרכב
     function follow(c) {
@@ -748,7 +867,8 @@
     function spawn(c, px, pz, far) {
       const near = edgesNear(px, pz);
       quit(c);
-      c.pe = c.nx = c.m = null;
+      c.pe = c.nx = c.m = c.goal = c.plan = null;
+      c.keep = c.rider = false;
       c.no = '';
       c.seen = 0;
       c.off = c.ghost = c.stuck = c.brk = c.idle = 0;
@@ -804,6 +924,9 @@
       // מי שלפניי באותו מקטע נכנס קודם
       // (רוכב עובר את הצומת לבדו: לא נכנסים איתו זה לצד זה)
       const side = c.bike && c.off < -1;
+      // אוטובוס של השחקן מחכה כאן להיכנס: לא תופסים לו את המקום ביציאה, ואחרי המתנה ארוכה נותנים לו לעבור ראשון
+      const pr = K.prio;
+      if (pr && pr.c !== c && pr.till > sigClock && !c.bike && m.link !== pr.link && (m.out === pr.out || pr.all)) return 'space';
       let first = null;
       if (side) for (const o of m.link.cars) if (!o.bike && !o.holds.some((h) => h.m.link === m.link) && (!first || o.pos > first.pos)) first = o;
       for (const o of m.link.cars) {
@@ -1200,7 +1323,7 @@
         c.ahead2 = ahead;
         if (who && who.bike && ahead < 4 && c.idle > 1.5) { c.kb = who; c.kbT = 2; }
         c.kbT = (c.kbT || 0) - dt;
-        const vmax = c.bike ? Math.min(c.vmax, e.speed) : e.speed;
+        const vmax = c.bike ? Math.min(c.vmax, e.speed) : c.goal ? Math.min(15, e.speed * 1.2) : e.speed;
         let target = vmax, base = c.bike ? e.edge : 0;
         // רכב עומד בנתיב: מחכים במרחק שמשאיר מקום לעקוף אותו
         if (sv < 40 && sv > 3 && c.ghost <= 0) target = Math.min(target, Math.sqrt(9 * Math.max(0, sv - (c.bus ? 10 : 7.5))));
@@ -1225,6 +1348,8 @@
           if (!c.m || c.m.link !== lk) { c.m = choose(c, lk); if (e === lk.last) c.nx = c.m ? c.m.seq[0] : null; }
           toStop = toEnd - over - stopLine(lk);
           let H = c.holds.find((h) => h.K === K && h.s < 0);
+          // העדפה לתחבורה ציבורית: הרמזור מתקדם מהר יותר אל הירוק של האוטובוס שהשחקן נוסע בו או מחכה לו
+          if (c.goal && K.sig && toStop > -1.2 && stateOf(K.sig, axisOf(lk.last)) === 'r') K.sig.offset += dt * 2.5;
           // רמזור: עוצרים לפני קו העצירה כשאדום או צהוב
           if (K.sig && toStop > -1.2 && stateOf(K.sig, axisOf(lk.last)) !== 'g') {
             red = true;
@@ -1243,7 +1368,7 @@
             c.no = c.shy > 0 ? 'shy' : ask(c, c.m, toEnd) || (c.gave > 14 || polite(c, c.m) ? '' : 'turn');
             if (c.no === 'turn') c.gave = (c.gave || 0) + 0.14;
             // מחכה כבר הרבה: פונה לרחוב אחר שהדרך אליו פנויה, כמו נהג שמתייאש מהפקק
-            if (c.no && c.idle > 7 && c.shy <= 0 && toStop < 3 && free && c.no !== 'line')
+            if (c.no && c.idle > (c.goal ? 40 : 7) && c.shy <= 0 && toStop < 3 && free && c.no !== 'line')
               for (const m of usable(lk, c.cls)) {
                 if (m === c.m || m.out.trap || m.back || (m.out.end && m.out.len < c.len + stopLine(m.out) + 4) || ask(c, m, toEnd)) continue;
                 c.m = m;
@@ -1265,12 +1390,12 @@
           if (c.did === s || g < -3 || g > 30) continue;
           base = -G.clamp(e.w / 2 - e.L - c.hw - 0.4, 0, 2.4);
           if (g > 0.25 && !(c.at === s)) { target = Math.min(target, Math.sqrt(4.5 * g) + 0.25); continue; }
-          if (c.at !== s) { c.at = s; c.stay = 7 + rnd() * 3; }
+          if (c.at !== s) { c.at = s; c.stay = c.rider ? 4.5 : 7 + rnd() * 3; }
           target = 0;
           yields = true;
           c.idle = 0;
           c.dwell = c.stay;
-          if (c.v < 0.05 && (c.stay -= dt) <= 0) { c.did = s; c.at = null; c.dwell = 0; }
+          if (c.v < 0.05 && !c.keep && (c.stay -= dt) <= 0) { c.did = s; c.at = null; c.dwell = 0; }
         }
         if (c.ghost > 0) target = Math.min(target, 4.5);
         const v0 = c.v;
@@ -1309,7 +1434,13 @@
         }
         const rx0 = c.x - px, rz0 = c.z - pz, far = Math.hypot(rx0, rz0), unseen = ctx.vx === undefined ? far > 90 : far > 150 || (far > 14 && rx0 * ctx.vx + rz0 * ctx.vz < 0);
         // פקק שלא נפתר, במקום שלא רואים: הרכב ממשיך ברחוב אחר
-        if (c.idle > (unseen ? 20 : far > 70 ? 45 : 90)) {
+        // האוטובוס של השחקן נעול מול רכב אחר: הרכב האחר מפנה את הדרך
+        if (c.goal && K && c.m && c.no && (c.idle > 2.5 || red)) { const q = K.prio || (K.prio = {}); q.c = c; q.link = lk; q.out = c.m.out; q.till = sigClock + 0.6; q.all = c.idle > 12 && !red; }
+        if (c.goal && c.idle > 9 && !red) {
+          const o = c.blk || (ahead < 4 ? who : null) || (T_who(c));
+          if (o && o.model && !o.rider && (o.idle > 6 || c.idle > 16)) { spawn(o, px, pz, true); c.idle = 4; }
+        }
+        if (c.idle > (unseen ? 20 : far > 70 ? 45 : 90) && !c.goal) {
           c.idle = 0;
           spawn(c, px, pz, true);
           continue;
@@ -1456,18 +1587,40 @@
         return out;
       },
       // לבדיקות: הצבת רכב על קטע מסוים
-      putCar(c, e, t) {
-        quit(c);
-        c.m = null;
-        c.no = '';
-        c.back = c.idle = 0;
-        c.pos = e.link ? e.ls + t : 0;
-        c.e = e;
-        c.t = t;
-        c.pe = null;
-        c.ghost = c.off = 0;
-        place(c, true);
-        c.nx = follow(c);
+      putCar: drop,
+      // לנסיעה באוטובוס (js/busride.js)
+      bus: {
+        stops: [].concat(...edges.map((e) => e.stops || [])),
+        call,
+        send,
+        ahead,
+        // לאן אפשר להגיע מכאן: [תחנה, מרחק]
+        from(s, max) {
+          const go = (l, pos) => {
+            const out = [];
+            if (l) for (const [q, n] of reach(l, pos, max)) for (const o of linkStops(q)) if (o !== s && (n.m || stopPos(o) > pos)) out.push([o, n.d + stopPos(o)]);
+            return out;
+          };
+          const out = go(s.e.link, stopPos(s));
+          if (out.length > 2) return out;
+          // תחנה אחרונה, הרחוב יוצא מהמפה: האוטובוס מסתובב וחוזר מהצד השני של הכביש
+          const e = edges.find((q) => q.from === s.e.to && q.to === s.e.from && q.link && q.link !== s.e.link), t = e ? e.len - s.t : 0, back = e ? go(e.link, e.ls + t) : out;
+          if (back.length <= out.length) return out;
+          s.rev = { e, t };
+          return back;
+        },
+        turn(c, s) {
+          for (const o of cars) if (o !== c && o.e && Math.hypot(o.x - s.x, o.z - s.z) < 30) { quit(o); o.x = o.z = 1e5; o.goal = null; o.retry = 1; }
+          drop(c, s.rev.e, s.rev.t);
+        },
+        // קפיצה קדימה: האוטובוס עומד כבר בתחנה, והדרך סביבו פנויה
+        jump(c, s) {
+          for (const o of cars) if (o !== c && o.e && Math.hypot(o.x - s.x, o.z - s.z) < 45) { quit(o); o.x = o.z = 1e5; o.goal = null; o.retry = 1; }
+          drop(c, s.e, Math.max(0.5, s.t - 2));
+          c.goal = s;
+          c.plan = new Map();
+        },
+        free(c) { c.goal = c.plan = null; c.keep = c.rider = false; },
       },
       update,
       signals: signals.map((s) => ({ x: s.n.x, z: s.n.z })),

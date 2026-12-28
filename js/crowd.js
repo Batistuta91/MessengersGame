@@ -1353,6 +1353,13 @@
         p.d[11] = p.d[15] = 0;
         return p;
       },
+      // ישיבה (באוטובוס): בלי תיקים על הגב, ואם צריך — טלפון ביד
+      sit(p, phone) {
+        p.d[15] = 1;
+        p.d[3] &= ~(B.PACK | B.BAG | B.HANDBAG | B.TZITZIT);
+        p.d[21] = phone ? 1 : 0;
+        if (phone) p.d[3] |= B.PHONE;
+      },
       seen: (x, z, h) => !!ctx.cam && seen(x, z, h),
       honk() { honk = 0.6; },
       get honking() { return honk > -0.8; },

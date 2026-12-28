@@ -416,6 +416,7 @@
   const RIDES = {
     tank: { lo: 'dieselLo', hi: 'dieselHi', rl: 1050, rh: 2500, idle: 780, max: 3500, up: 3150, g: [3, 5.2, 7.6, 10.5], vol: 0.3, bright: 0.8, wind: 0.5, road: 0.9 },
     breslev: { lo: 'dieselLo', hi: 'dieselHi', rl: 1050, rh: 2500, idle: 740, max: 3300, up: 2900, g: [2.8, 5.2], vol: 0.24, bright: 0.7, wind: 0.4, road: 0.8 },
+    bus: { lo: 'dieselLo', hi: 'dieselHi', rl: 1050, rh: 2500, idle: 650, max: 2700, up: 2200, g: [3, 5.4, 8.4, 12], vol: 0.2, bright: 0.5, wind: 0.2, road: 0.7 },
     car: { lo: 'petrolLo', hi: 'petrolHi', rl: 1300, rh: 3600, idle: 820, max: 5800, up: 5000, g: [2.5, 4.4, 6.6, 9.8], vol: 0.26, bright: 1, wind: 0.55, road: 0.85 },
     taxi: { lo: 'dieselLo', hi: 'petrolHi', rl: 1050, rh: 3600, idle: 800, max: 5000, up: 4300, g: [2.7, 4.8, 7, 9.6], vol: 0.24, bright: 0.85, wind: 0.5, road: 0.85 },
     scooter: { lo: 'scootLo', hi: 'scootHi', rl: 2600, rh: 6600, idle: 1700, max: 8200, cvt: true, vol: 0.2, bright: 1.1, wind: 1, road: 0.55 },
