@@ -1436,7 +1436,7 @@
         me.matrixWorldNeedsUpdate = true;
       }
       // השרוול נעלם רק כשהזרוע שמתחתיו מוכנה לציור
-      if (tefM && tefM.g.cutP && tef && tef.on && tef.box && !U.uSlvP.value.w && tefM.bare.every((q) => q._drawn && !q._wait)) U.uSlvP.value.copy(tefM.g.cutP);
+      if (tefM && tefM.g.cutP && tef && tef.on && tef.box && !U.uSlvP.value.w && tefM.bare.every((q) => q._drawn && !q._wait && !q._skip)) U.uSlvP.value.copy(tefM.g.cutP);
       if (tz) {
         // החוטים תלויים כלפי מטה גם כשהאגן נוטה, ומתנדנדים עם הצעד
         E5[0] = -D[0]; E5[1] = -D[1]; E5[2] = -D[2]; E5[3] = D[3];
@@ -1530,7 +1530,7 @@ ready() {
         const all = meshes.concat(hooks.map((h) => h[1]));
         // עד שהכול מוכן מציירים גם חלקים שמחוץ למסך (נעליים), אחרת הבדיקה לא תסתיים כשעומדים קרוב
         if (!asked) { asked = true; for (const o of all) { o._cull = o.frustumCulled; o.frustumCulled = false; } }
-        if (!all.every((o) => o._drawn && !o._wait)) return false;
+        if (!all.every((o) => o._drawn && !o._wait && !o._skip)) return false;
         for (const o of all) o.frustumCulled = o._cull;
         return (done = true);
       },

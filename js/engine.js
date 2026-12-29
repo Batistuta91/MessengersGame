@@ -55,6 +55,13 @@
       });
       if (r.warming) r.warming.push(bag[0]);
     };
+    // שיידר משותף לכמה חלקים נספר ב־_wait רק אצל הראשון. _skip: החלק הזה לא צויר בפעם האחרונה, כי השיידר שלו עוד לא מוכן
+    const P = r._pipelines, ready = P && P.isReady;
+    if (ready) P.isReady = function (ro) {
+      const ok = ready.call(this, ro) && !b.get(ro.pipeline).error;
+      if (!ro.material.isShadowPassMaterial) ro.object._skip = !ok;
+      return ok;
+    };
   }
   // לא שולחים לכרטיס המסך יותר משתי תמונות מראש. בלי זה, כשהכרטיס איטי מהמעבד, התור מתארך עד שליש שנייה:
   // ההיגוי מגיב באיחור, ופעם בשנייה־שתיים הדפדפן עוצר הכול כדי לרוקן אותו. js/game.js מדלג על פריים כש־gpuBusy.
