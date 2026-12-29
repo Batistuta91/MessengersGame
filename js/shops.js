@@ -899,7 +899,29 @@
           const sd = rs() < 0.5 ? 1 : -1, n = 1 + ((rs() * 3) | 0), kd = rs() < 0.5 ? 'kick' : 'bike';
           for (let j = 0; j < n; j++) { const [x, z] = at(nK - acc + j * 0.75, sd * (rd.w / 2 + 2.55)); if (nK - acc + j < L && isFree(x, z, 0.55) && okK(x, z)) { it(kd, x, z, ra + 0.25, j + ((rs() * 3) | 0)); W.addCircle(x, z, 0.36); } }
         }
-        if (rd.cls === 'major' && rd.t !== 'trunk' && !/_link/.test(rd.t))
+        // דרך רמתיים: התחנות האמיתיות מהמפה (js/landmarks.js); זזים קצת לאורך הכביש אם המקום תפוס
+        if (rd.split && G.LANDMARKS && G.LANDMARKS.ramStops) {
+          for (const [Z, e] of G.LANDMARKS.ramStops) {
+            if (e !== (uz > 0 ? -1 : 1)) continue;
+            const s0 = (Z - az) / uz, w = rd.w / 2;
+            if (s0 < 0 || s0 > L) continue;
+            let done = false;
+            for (let k = 0; k < 40 && !done; k++) {
+              const s = s0 + ((k & 1 ? 1 : -1) * ((k + 1) >> 1)), [x, z] = at(s, w + 2.95);
+              if (s < 9 || s > L - 11 || !okK(x, z, 5)) continue;
+              let ok = true;
+              for (const q of [-2.2, -1.1, 0, 1.1, 2.2]) for (const o of [2.35, 3.4]) if (ok && !isFree(...at(s + q, w + o), 0.25)) ok = false;
+              if (!ok) continue;
+              done = true;
+              stops.push([x, z, 1]);
+              const a = Math.atan2(uz, -ux), f = frameA(x, z, a), pp = at(s, w + 0.6), q = V(f, -2.75, 0, Math.hypot(pp[0] - x, pp[1] - z));
+              it('stop', x, z, a, stops.length, { px: q[0], pz: q[2], name: rd.name });
+              for (const o of [-1.7, -0.6, 0.5, 1.6]) { const c = V(f, o, 0, -0.42); W.addCircle(c[0], c[2], 0.42); }
+              { const c = V(f, 2.0, 0, 0.1); W.addCircle(c[0], c[2], 0.4); }
+              W.addCircle(q[0], q[2], 0.1);
+            }
+          }
+        } else if (rd.cls === 'major' && rd.t !== 'trunk' && !/_link/.test(rd.t))
           for (; nB < acc + L; nB += 45) {
             // הצד שבו נוסעים לאורך הכביש (נהיגה מימין)
             const s = nB - acc, sd = rs() < 0.5 || rd.oneway ? 1 : -1, w = rd.w / 2, [x, z] = at(s, sd * (w + 2.95)); // בחד־סטרי: רק בצד ימין, לא על אי התנועה

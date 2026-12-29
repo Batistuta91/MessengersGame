@@ -300,7 +300,20 @@
         };
         if (rd.cls === 'major') {
           if (rd.oneway) {
-            if (rd.w >= 6) dashed(0, 3, 6, 0.06, MW);
+            if (rd.lanes === 3) {
+              dashed(-rd.w / 6, 3, 6, 0.06, MW);
+              if (!rd.bus) dashed(rd.w / 6, 3, 6, 0.06, MW);
+              else {
+                // נת״צ: קו צהוב מקוטע ומעוינים צהובים בנתיב הימני
+                dashed(rd.w / 6, 2, 2, 0.08, MY);
+                for (let k = Math.floor((S0 + z0s) / 20); k * 20 + 1 < S0 + z1s; k++) {
+                  const s = k * 20 + 10 - S0, l = rd.w / 3;
+                  if (s < z0s + 1 || s > z1s - 1) continue;
+                  const at = (a, q) => [o.ax + ux * a + nx * q, o.az + uz * a + nz * q], A = at(s - 1.5, l), B = at(s, l + 0.55), C = at(s + 1.5, l), D = at(s, l - 0.55);
+                  if (mine((A[0] + C[0]) / 2, (A[1] + C[1]) / 2)) mq(A[0], A[1], B[0], B[1], C[0], C[1], D[0], D[1], MY);
+                }
+              }
+            } else if (rd.w >= 6) dashed(0, 3, 6, 0.06, MW);
           } else if (rd.w >= 11.5) {
             solid(0, L, 0.14, 0.06, MW);
             solid(0, L, -0.14, 0.06, MW);
@@ -316,7 +329,7 @@
         }
         // כניסה לצומת: קו עצירה ברמזור, משולשי ״תן זכות קדימה״ ומעבר חצייה ברחוב קטן שנכנס לראשי
         for (const [nd, J, dir] of [[f.nd, J0, -1], [b.nd, J1, 1]]) {
-          if (!J || (rd.oneway && dir < 0)) continue;
+          if (!J || rd.split || (rd.oneway && dir < 0)) continue; // בדרך רמתיים הסימון מ־js/landmarks.js
           // מרחק d מהצומת, היסט ימני l ביחס לכיוון הנסיעה אל הצומת
           const at = (d, l) => {
             const s = dir > 0 ? L - d : d;

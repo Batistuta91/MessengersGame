@@ -73,7 +73,7 @@
         const a = node(r.pts[I[k]][0], r.pts[I[k]][1]), b = node(r.pts[I[k + 1]][0], r.pts[I[k + 1]][1]);
         if (a === b) continue;
         const len = Math.hypot(b.x - a.x, b.z - a.z);
-        if (rg >= 0) a.out.push({ from: a, to: b, len, w: r.w, speed: rg ? 7 : speed, ring: !!rg });
+        if (rg >= 0) a.out.push({ from: a, to: b, len, w: r.w, speed: rg ? 7 : speed, ring: !!rg, sp: r.split ? r.lanes : 0 });
         if (rg ? rg < 0 : !r.oneway) b.out.push({ from: b, to: a, len, w: r.w, speed: rg ? 7 : speed, ring: !!rg });
       }
     }
@@ -138,6 +138,7 @@
       if (signals.some((s) => Math.hypot(s.n.x - n.x, s.n.z - n.z) < 30)) continue;
       const axes = new Set(inc.map(axisOf));
       if (axes.size < 2) continue;
+      if (W.cityId === 'hod' && inc.some((e) => e.sp) && ![-460, -90, 546, 720, 881, 1240, 1796, 1900, 2134, 2446].some((z) => Math.abs(n.z - z) < 14)) continue; // בדרך רמתיים: רק הרמזורים שבמפה
       const offset = rnd() * 16;
       // רחוב צדדי שנכנס לכביש ראשי: רמזור רק אחד ל־120 מטר, אחרת עומדים באדום בכל בלוק
       if (new Set(inc.filter((e) => e.speed > 9).map(axisOf)).size < 2 && signals.some((s) => Math.hypot(s.n.x - n.x, s.n.z - n.z) < 120)) continue;
@@ -176,7 +177,7 @@
       // מעברי חצייה על כל כביש שנכנס לצומת
       for (const e of inc) {
         const ux = (e.to.x - e.from.x) / e.len, uz = (e.to.z - e.from.z) / e.len;
-        if (e.len < 9) continue;
+        if (e.len < 9 || e.sp) continue;
         const cx = n.x - ux * 6, cz = n.z - uz * 6, hw = e.w / 2 + 0.3, hl = 1.3;
         const vx = -uz, vz = ux;
         const P = [[cx - ux * hl - vx * hw, cz - uz * hl - vz * hw], [cx + ux * hl - vx * hw, cz + uz * hl - vz * hw], [cx + ux * hl + vx * hw, cz + uz * hl + vz * hw], [cx - ux * hl + vx * hw, cz - uz * hl + vz * hw]];
@@ -378,7 +379,7 @@
 
     const m4 = new T.Matrix4(), q4 = new T.Quaternion(), p3 = new T.Vector3(), s3 = new T.Vector3(1, 1, 1), sc = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
     // ---------- מיקום והצבה ----------
-    const lane = (e) => G.clamp(e.w / 4, 1.1, 1.8);
+    const lane = (e) => (e.sp === 3 ? 0 : G.clamp(e.w / 4, 1.1, 1.8));
     const parks = (e) => W.parkOff && !e.ring && (e.speed < 10 || W.parkWide(e.w)); // רחוב שחונים בו
     for (const e of edges) {
       e.dx = (e.to.x - e.from.x) / e.len;
@@ -694,8 +695,10 @@
       for (const o of links4(K)) if (o !== l && !o.trap) for (const k of [0, 1, 2]) if (BODY[k] && (k < 2 || links4(K).some((q) => q.last.w > 8.5))) for (const m of usable(o, k)) {
         for (const p of pathPts(m)) if (Math.abs(p.x - e.to.x) < 34 && Math.abs(p.z - e.to.z) < 34) P.push(p);
       }
-      const over = B.len / 2 - B.ax, base = K.sig && K.sig.n === e.to ? 7.6 : Math.min(7, e.w / 2 + 2.2), max = Math.max(3, Math.min(19, l.len - 6));
+      const over = B.len / 2 - B.ax; let base = K.sig && K.sig.n === e.to ? 7.6 : Math.min(7, e.w / 2 + 2.2); const max = Math.max(3, Math.min(e.sp ? 27 : 19, l.len - 6));
       let d = 0;
+      // מעבר חציה אמיתי לפני הצומת (דרך רמתיים): עוצרים לפניו
+      if (e.sp && W.cityId === 'hod') for (const [x, z, ux, uz] of (G.LANDMARKS && G.LANDMARKS.ramZ) || []) { const a = (e.to.x - x) * ux + (e.to.z - z) * uz; if (ux * e.dx + uz * e.dz > 0.9 && a > -2 && a < 23 && Math.abs((e.to.x - x) * uz - (e.to.z - z) * ux) < 3) base = Math.max(base, Math.min(a + 3.6, max)); }
       for (const p of mineP) {
         const q = -p.s - over;
         if (q < Math.min(base, max) || q > max) continue;
@@ -1408,7 +1411,7 @@
         if (c.bus && e.stops) for (const s of e.stops) {
           const g = s.t + c.ax - c.t;
           if (c.did === s || g < -3 || g > 30) continue;
-          base = -G.clamp(e.w / 2 - e.L - c.hw - 0.4, 0, 2.4);
+          base = -G.clamp(e.w / 2 - e.L - c.hw - 0.4, 0, e.sp ? 3.6 : 2.4);
           if (g > 0.25 && !(c.at === s)) { target = Math.min(target, Math.sqrt(4.5 * g) + 0.25); continue; }
           if (c.at !== s) { c.at = s; c.stay = c.rider ? 4.5 : 7 + rnd() * 3; }
           target = 0;

@@ -241,6 +241,9 @@
       return n;
     }
     let ri = 0;
+    // דרך רמתיים: שני המסלולים זזים לחתך האמיתי שלהם (js/landmarks.js), וכל רחוב שמתחבר אליהם זז עם הצומת
+    const ramMv = new Map(), isRam = (r) => W.cityId === 'hod' && r.n === 'דרך רמתיים' && r.o === 1, ramDir = (r) => (r.p[r.p.length - 1] > r.p[1] ? -1 : 1);
+    if (G.LANDMARKS && G.LANDMARKS.ramMove) for (const r of D.roads) if (isRam(r)) for (let i = 0; i < r.p.length; i += 2) if (r.p[i + 1] < 2580) ramMv.set(r.p[i] + ',' + r.p[i + 1], G.LANDMARKS.ramMove(r.p[i], r.p[i + 1], ramDir(r)));
     for (const r of D.roads) {
       const nw = ri++ >= base[1];
       const t = r.t.replace('_link', '');
@@ -251,9 +254,17 @@
       const split = W.cityId === 'hod' && r.n === 'דרך רמתיים' && r.o === 1;
       const w = split ? 7 : RW[t] || (cls === 'major' ? 9 : cls === 'path' ? 2 : 6);
       const pts = [];
-      for (let i = 0; i < r.p.length; i += 2) pts.push([r.p[i], r.p[i + 1]]);
+      for (let i = 0; i < r.p.length; i += 2) pts.push(ramMv.get(r.p[i] + ',' + r.p[i + 1]) || [r.p[i], r.p[i + 1]]);
       if (pts.length < 2) continue;
-      const rd = { pts, cls, w, w0: (!split && RW0[t]) || w, t, name: r.n, ne: r.ne, oneway: r.o === 1, split, nw };
+      if (split && G.LANDMARKS && G.LANDMARKS.ramCut) {
+        const raw = pts.map((_, i) => [r.p[i * 2], r.p[i * 2 + 1]]);
+        for (const [q, w] of G.LANDMARKS.ramCut(raw, pts, ramDir(r))) addRoad(r, q, cls, w, t, split, nw);
+        continue;
+      }
+      addRoad(r, pts, cls, w, t, split, nw);
+    }
+    function addRoad(r, pts, cls, w, t, split, nw) {
+      const rd = { pts, cls, w, w0: split ? 7 : RW0[t] || w, lanes: split ? (w > 9 || (w > 8 && ramDir(r) > 0) ? 3 : 2) : 0, bus: split && w > 9, t, name: r.n, ne: r.ne, oneway: r.o === 1, split, nw };
       roads.push(rd);
       for (let i = 0; i < pts.length - 1; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
@@ -2882,7 +2893,7 @@
         for (const k in set) for (const p of Array.isArray(set[k]) ? set[k] : [set[k]]) if (p && p.x !== undefined) keep.push(p);
       for (const p of W.busStops || []) keep.push(p);
       for (const rd of roads) {
-        if (rd.cls !== 'major' || rd.w < 8.5 || rd.t === 'motorway') continue;
+        if (rd.cls !== 'major' || rd.w < 8.5 || rd.split || rd.t === 'motorway') continue;
         const palm = r() < 0.28, step = few ? 13 : 9.5, size = 0.92 + r() * 0.3;
         for (const side of rd.split || rd.isl ? [1] : [1, -1]) {
           let acc = 0, next = 5 + r() * 4;

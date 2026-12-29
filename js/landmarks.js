@@ -24,6 +24,13 @@
   const CIVIC = { hod: [525.5, -314.9], pt: [-58, -245], rh: [-193, 135] };
   // בניינים שחסרים בנתוני המפה של המשחק (קו מתאר עם חצר פנימית נפל בהמרה): נקרא מ־OpenStreetMap. fix — בלי צריכת אקראיות
   const EXTRA = {
+    // דרך רמתיים: שלושה מגדלים בקצה הצפוני ובניין חדש ליד בניין העירייה — מתצלום אוויר; מספר הקומות בערך
+    hod: [
+      { p: [405.4, -831.3, 419.2, -849.7, 452.8, -828.6, 439.8, -806.4], l: 12, h: null, k: 'apartments', n: null, a: null, fix: 1 },
+      { p: [408.9, -793.3, 439.3, -796.6, 452.8, -787.4, 451.7, -767.6, 431.2, -767.6, 410.0, -774.9], l: 15, h: null, k: 'apartments', n: null, a: null, fix: 1 },
+      { p: [426.3, -745.9, 446.1, -752.2, 461.5, -741.9, 461.0, -714.8, 448.8, -716.9, 427.4, -725.6], l: 17, h: null, k: 'apartments', n: null, a: null, fix: 1 },
+      { p: [450.2, -212.4, 477.9, -212.4, 477.9, -180.9, 450.2, -180.9], l: 9, h: null, k: 'apartments', n: null, a: null, fix: 1 },
+    ],
     pt: [{ p: [-2013.7, -361, -1996.3, -358.7, -1995.8, -362.1, -1977.2, -359.6, -1977.5, -356.5, -1951.5, -353.2, -1961, -274.6, -1986.5, -277.8, -1987.1, -273.6, -2007, -276.1, -2006.4, -279.7, -2026.3, -282.5, -2032.8, -289.3, -2028.3, -326.8, -2024.4, -353.4], l: 5, h: null, k: 'hospital', n: 'שניידר — בניין האבן', a: null, fix: 1 }],
   };
   const at = {};
@@ -757,52 +764,165 @@
   });
 
   // ================= הוד השרון: דרך רמתיים =================
-  // לפי צילומים מהרחוב (ויקישיתוף, Geagea, 2015): אי תנועה עם דשא, שורת תמרים, פריחה ורודה ואבן שפה שחור־לבן; פנסים ירוקים
-  // כפולי זרוע באי; גדר בטיחות ירוקה ליד צמתים; וגן הגיבורים — קיר אבן נמוך, ספסלים, ערוגה לאורך הכביש ופיקוסים גדולים.
+  // המבנה נקרא מתצלום אוויר ומ־OpenStreetMap: רוחב האי והמסלולים, מעברי החציה, מקום כל תמר ועצי השדרה.
+  // עד צומת הנשיאים — אי צר עם תמרים בין שני טורי פיקוסים; דרומה ממנו — שלושה נתיבים, נת״צ, אי מרוצף וערוגות, מדרכות רחבות ועצים צעירים.
+  // המראה (פנסים ירוקים, אבן שפה שחור־לבן, גן הגיבורים) לפי צילומים מהרחוב (ויקישיתוף, Geagea, 2015).
   // RW — המסלול דרומה (מערבי), RE — צפונה (מזרחי). הנקודות מהמפה.
   const RW = [[381, -863], [387, -756], [393, -646], [401, -477], [402, -464], [416, -281], [423, -179], [428, -90], [437, 68], [440, 117], [441, 222], [440, 294], [438, 441], [434, 546], [434.4, 653], [433.2, 689.8], [431.2, 753.2], [428.9, 870.7], [428.6, 897.5], [429.5, 950.1], [429.9, 1004.9], [419.1, 1217.9], [418.4, 1267.3], [417.9, 1347.4], [415, 1540.9], [424.8, 1613.4], [432.2, 1649.3], [444.2, 1689.6], [463.9, 1738.1], [496, 1796.6], [561.7, 1901.5], [695.6, 2111.5], [715.1, 2144.6], [726.7, 2163.6], [882.7, 2406.2], [923.5, 2471], [1046.7, 2652.6], [1097.2, 2727.1]];
   const RE = [[393, -863], [400, -742], [407, -606], [412, -521], [414, -477], [415, -463], [422, -336], [427, -258], [431, -177], [436, -116], [439, -61], [442, -21], [452, 112], [452, 186], [451, 296], [450, 377], [448, 503], [446, 546], [443, 719.4], [440.1, 875], [439.6, 976.7], [437.9, 1086.3], [432.8, 1243.7], [429.9, 1424.5], [429.4, 1475.9], [430.3, 1528.5], [434, 1563.7], [447.9, 1640.4], [452, 1657.8], [464.8, 1689.9], [483.4, 1735.7], [513.1, 1790.9], [563.3, 1877.4], [586.4, 1914], [667.2, 2038.9], [719, 2119.1], [785.2, 2221.6], [866.2, 2346.9], [887.6, 2377.7], [936.7, 2447.6], [984, 2522.4], [1015.9, 2571.2], [1089.8, 2681.6]];
-  const RH = 3.5, onL = (L, z) => { let i = 0; while (i < L.length - 2 && z > L[i + 1][1]) i++; const [a, b] = [L[i], L[i + 1]], t = (z - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; };
-  // אמצע האי וחצי הרוחב הפנוי שלו; f — מסגרת שציר ה־x שלה לאורך הרחוב
-  const ram = (z) => { const a = onL(RW, z), b = onL(RE, z); return { x: (a + b) / 2, h: (b - a) / 2 - RH, a, b }; };
-  const ramF = (x, z) => { const q = ram(z + 2).x - ram(z - 2).x, l = Math.hypot(q, 4); return FR(x, z, 4 / l, -q / l); };
-  const CROSS = [-505, -408, -300, -215, -20, 178, 222, 330, 480]; // מעברי חציה
+  const onL = (L, z) => { let i = 0; while (i < L.length - 2 && z > L[i + 1][1]) i++; const [a, b] = [L[i], L[i + 1]], t = (z - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; };
+  // חצי רוחב האי, ורוחב כל מסלול (e: ‎-1 מערב, 1 מזרח) — מהתצלום
+  const ISL = [[1.35, -863], [1.35, -480], [1.3, -90], [1.3, 620], [1.5, 720], [1.6, 860], [2.3, 960], [2.4, 1150], [3, 1225], [1.7, 1262], [1.9, 1400], [2.6, 1550], [2.3, 1780], [3.1, 1850], [2.6, 1905], [4, 1970], [4.2, 2100], [2.5, 2165], [1.9, 2300], [1.9, 2440]];
+  const rIsl = (z) => { const q = G.clamp(z, -863, 2440); return onL(ISL, q); };
+  const RCUT = { '-1': [-90, 689.8], 1: [-116, 186] }, rWd = (z, e) => (z < RCUT[e][0] ? 7.6 : z < RCUT[e][1] ? 8.4 : 9.8);
+  const RS0 = (z) => { const f = (q) => (onL(RW, q) + onL(RE, q)) / 2, q = (f(z + 3) - f(z - 3)) / 6, c = 1 / Math.hypot(1, q); return { x: f(z), z, c, dx: q * c, dz: c, hw: ((onL(RE, z) - onL(RW, z)) / 2) * c }; };
+  const rOff = (m, e) => { const t = G.clamp((m.z - 2470) / 110, 0, 1), o = rIsl(m.z) + rWd(m.z, e) / 2; return o + (Math.max(o, m.hw) - o) * t; };
+  // m — חתך הרחוב: c כמה z בכל מטר לאורך; h חצי האי; w/e — מרכז כל מסלול; wo/eo — אבן השפה החיצונית
+  const RS = (z) => { const m = RS0(z); m.w = rOff(m, -1); m.e = rOff(m, 1); m.wo = m.w + rWd(z, -1) / 2; m.eo = m.e + rWd(z, 1) / 2; m.h = Math.min(m.w - rWd(z, -1) / 2, m.e - rWd(z, 1) / 2); return m; };
+  const rp = (m, off, along) => [m.x + m.dz * off + m.dx * (along || 0), m.z - m.dx * off + m.dz * (along || 0)];
+  // js/city.js: מזיז את נקודות שני המסלולים לחתך האמיתי, וחותך אותם היכן שהרוחב משתנה
+  const ramMove = (x, z, e) => { const a = RS0(z), m = RS0(z + a.dx * e * a.hw); return rp(m, e * rOff(m, e)); };
+  const ramCut = (raw, pts, e) => { const out = []; let cur = [pts[0]], w = null; for (let i = 1; i < pts.length; i++) { const q = rWd((raw[i - 1][1] + raw[i][1]) / 2, e); if (w !== null && q !== w) { out.push([cur, w]); cur = [pts[i - 1]]; } w = q; cur.push(pts[i]); } out.push([cur, w]); return out; };
+  // מעברי חציה אמיתיים
+  const CROSS = [-478, -74, 487, 562, 711.7, 735, 866, 891.6, 1229, 1253, 1787, 1809, 1893.7, 1910.8, 2122.7, 2147, 2426.5];
+  const RAMZ = []; // [x, z, כיוון נסיעה dx, dz] — לקווי העצירה של התנועה
   MARK.hod = [];
-  for (const z of CROSS) { const m = ram(z); for (const c of [m.a, m.b]) for (let n = -RH + 0.5; n < RH - 0.2; n += 1) MARK.hod.push({ w: 0.5, pts: [[c + n, z - 1.8], [c + n, z + 1.8]] }); }
+  for (const z of CROSS) {
+    const m = RS(z);
+    for (const e of [-1, 1]) {
+      const o = e * (e < 0 ? m.w : m.e), hw = rWd(z, e) / 2, u = -e; // מערב נוסע דרומה (z גדל)
+      for (let n = -hw + 0.5; n < hw - 0.2; n += 1) MARK.hod.push({ w: 0.5, pts: [rp(m, o + n, -1.9), rp(m, o + n, 1.9)] });
+      MARK.hod.push({ w: 0.42, pts: [rp(m, o - hw + 0.35, -u * 3.1), rp(m, o + hw - 0.35, -u * 3.1)] });
+      const c = rp(m, o); RAMZ.push([c[0], c[1], m.dx * u, m.dz * u]);
+      // חצים בנתיבים לפני המעבר
+      const k = hw > 4.25 || (e > 0 && hw > 4) ? 3 : 2;
+      for (let i = 0; i < k; i++) { const l = o + (hw * 2 * (i + 0.5)) / k - hw, at = (d, s) => rp(m, l + (s || 0), -u * d); MARK.hod.push({ w: 0.16, pts: [at(12.4), at(9.4)] }, { w: 0.18, pts: [at(9.9, -0.45), at(8.9)] }, { w: 0.18, pts: [at(9.9, 0.45), at(8.9)] }); }
+    }
+  }
+  // תחנות האוטובוס האמיתיות: [z, צד]
+  const RSTOP = [[-557.6, 1], [-397.7, -1], [43.8, -1], [79.2, 1], [419.9, 1], [642.7, -1], [823.3, -1], [855, 1], [1179.5, 1], [1326, -1], [1840, 1], [1958, -1], [2081, 1], [2224, -1]];
   const GARDEN = [-404, -360];
-  const ramSite = (z0, z1) => site('hod', 'ram' + z0, ram((z0 + z1) / 2).x, (z0 + z1) / 2, 62, (o) => {
-    const C = o.C, W = C.W, dry = !!o.palm, r = G.rng(5100 + z0), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    const GREEN = rgb('#2c6a55'), TEAL = rgb('#4f9c96'), SOIL = rgb('#5b4130'), CAP = rgb('#c9c0ae'), ROCK = rgb('#b9a17f'), BLUE = rgb('#2f6fc4'), WHT = rgb('#f3f4f2');
-    // פתחים באי: כל כביש שחוצה אותו, ומעברי החציה
-    const gaps = CROSS.map((z) => [z, 2.6]);
+  const ramX = (z) => { const m = RS(z); return m.x + m.eo / m.c; };
+  // התמרים שבאי, אחד אחד (z), והפיקוסים הגדולים של שתי המדרכות [z, גודל]
+  const PALMS = [-639, -630, -611, -594, -424, -407, -393, -376, -364, -349, -336, -317, -301, -285, -270, -247, -237, -221, -191, -175, -131];
+  const FIC = { '-1': [[-630, 2], [-617, 2.1], [-605, 1.8], [-579, 1.9], [-549, 2], [-536, 1.7], [-385, 1.9], [-367, 1.9], [-349, 1.8], [-332, 1.7], [-299, 2.1], [-286, 1.8], [-228, 1.9], [-207, 2], [-196, 1.8], [-186, 1.8], [-168, 1.2], [-160, 1.2]], 1: [[-624, 2], [-612, 1.7], [-598, 1.2], [-578, 1.2], [-549, 1.2], [-517, 1.6], [-488, 1.2], [-455, 1.7], [-433, 1.9], [-346, 1.7], [-327, 1.6], [-307, 1.8], [-289, 1.6], [-271, 2.2], [-256, 1.8], [-238, 1.7], [-213, 2.1], [-198, 2]] };
+  // שורת התמרים של נווה נאמן, מזרחית לכביש
+  const EPALM = [[489, 1751], [501, 1765], [508, 1778], [518, 1795], [526, 1806], [639, 1934], [655, 1964], [666, 1977], [675, 1990], [690, 2013], [694, 2024], [703, 2034], [732, 2058], [753, 2116], [760, 2130], [772, 2150], [785, 2184], [789, 2193], [798, 2206], [810, 2235], [831, 2254], [841, 2271]];
+  const ramS = (z0, z1) => site('hod', 'ram' + z0, RS((z0 + z1) / 2).x, (z0 + z1) / 2, 75, (o) => {
+    const C = o.C, W = C.W, dry = !!o.palm, r = G.rng(6100 + z0), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const GREEN = rgb('#2c6a55'), SOIL = rgb('#5b4130'), GREY = rgb('#6f767b'), BRICK = rgb('#93614c'), SLAB = rgb('#b5aa95'), MULCH = rgb('#5a4433'), gaps = CROSS.map((z) => [z, 2.5]);
     for (const q of W.roadList) {
       if (q.split || q.cls === 'path') continue;
       for (let i = 1; i < q.pts.length; i++) {
         const [ax, az] = q.pts[i - 1], [bx, bz] = q.pts[i];
-        if (Math.max(az, bz) < z0 - 20 || Math.min(az, bz) > z1 + 20) continue;
-        const sa = ax - ram(az).x, sb = bx - ram(bz).x;
-        if (sa * sb > 0) continue;
-        const t = sa / (sa - sb || 1);
-        gaps.push([az + (bz - az) * t, q.w / 2 + 5.5]);
+        if (Math.max(az, bz) < z0 - 30 || Math.min(az, bz) > z1 + 30) continue;
+        const sa = ax - RS0(az).x, sb = bx - RS0(bz).x;
+        if (sa * sb <= 0 && sa !== sb) gaps.push([az + ((bz - az) * sa) / (sa - sb), q.w / 2 + 5.5]);
+        else for (const p of [q.pts[i - 1], q.pts[i]]) if (p[1] > z0 - 30 && p[1] < z1 + 30) { const m = RS(p[1]); if (Math.abs(p[0] - m.x) * m.c < m.h + 0.6) gaps.push([p[1], q.w / 2 + 2]); }
       }
     }
     const open = (z, k) => gaps.some((g) => Math.abs(z - g[0]) < g[1] + (k || 0));
-    const palms = [], posts = [];
-    for (let z = Math.ceil(z0 / 17) * 17; z < z1; z += 17) { const m = ram(z); if (m.h > 0.35 && !open(z, 1.5)) ((Math.round(z / 17) & 1) ? posts : palms).push([m.x, z, m.h]); }
-    // תמרים גם בין הפנסים, איפה שהאי רחב
-    for (const [x, z, h] of posts) if (h > 0.9 && !open(z + 5.6, 1.5)) palms.push([ram(z + 5.6).x, z + 5.6, h], ...(open(z - 5.6, 1.5) ? [] : [[ram(z - 5.6).x, z - 5.6, h]]));
+    const NORTH = (z) => z < -100, inR = (z) => z >= z0 && z < z1, palms = PALMS.filter(inR).filter((z) => !open(z, 1)).map(RS), posts = [];
+    // פנסים באי: בצפון בין התמרים, בדרום במרווח קבוע
+    for (let z = z0 + 14; z < z1; z += NORTH(z) ? 34 : 32) if (!open(z, 1.2) && !PALMS.some((p) => Math.abs(p - z) < 3.5)) posts.push(RS(z)); else if (!open(z + 5, 1.2) && inR(z + 5)) posts.push(RS(z + 5));
+    // רצועות האי: [z, אורך, סוג] 0 צמחייה נמוכה · 1 ריצוף אדום · 2 ערוגה · 3 משטח בטון
+    const cells = [];
+    for (let z = z0, k = Math.round(z0 / 16); z < z1 - 0.1; k++) { const L = Math.min(z1 - z, 16); if (z > 940) { cells.push([z, Math.min(L, 13.2), 2]); if (L > 13.2) cells.push([z + 13.2, L - 13.2, 3]); } else cells.push([z, L, NORTH(z) ? 0 : 1]); z += L; }
+    const runs = [];
+    for (const [z, L, k] of cells) { let a = null; for (let q = z; q <= z + L + 0.01; q += 0.4) { const ok = q <= z + L - 0.2 && !open(q, 0.3); if (ok && a === null) a = q; if (!ok && a !== null) { if (q - a > 0.8) runs.push([a, Math.min(q, z + L), k]); a = null; } } if (a !== null) runs.push([a, z + L, k]); }
+    if (dry) {
+      const bush = (p, k, sc, y) => { const t = C.tileAt(p[0], p[1]); (t.xb || (t.xb = [])).push([k, p[0], p[1], r() * 6.28, sc, y || 0]); };
+      // פעם אחת לכל הרחוב, לפני השתילה: שום עץ ישן לא נשאר על הכביש או על האי
+      if (z0 === -640) for (let z = -636; z < 2560; z += 3) { const m = RS(z); C.clearZone(m.x, m.z, m.h + 1, true); for (const e of [-1, 1]) { const p = rp(m, e * (e < 0 ? m.w : m.e)); C.clearZone(p[0], p[1], rWd(z, e) / 2 + 0.2, true); } }
+      const st = few ? 1.8 : 0.75;
+      for (const [a, b, k] of runs) {
+        if (k === 0) for (let z = a + 0.6; z < b - 0.4; z += st) { if (r() < 0.12) continue; const m = RS(z); bush(rp(m, (r() - 0.5) * 0.5), r() < 0.2 ? 1 : 0, 0.5 + r() * 0.16, 0.1); }
+        if (k === 2) for (let z = a + 0.8; z < b - 0.6; z += st * 1.5) { const m = RS(z), n = Math.max(1, Math.round((m.h * 2 - 0.9) / 1.3)); for (let i = 0; i < n; i++) if (r() < 0.8) bush(rp(m, (((i + 0.5) / n) * 2 - 1) * (m.h - 0.6), (r() - 0.5) * 0.8), r() < 0.22 ? 1 : r() < 0.18 ? 2 : 0, 0.52 + r() * 0.26, 0.08); }
+        for (let z = a + 1; z < b; z += 4) { const m = RS(z), p = rp(m, 0); C.hard([rp(m, -m.h, -2), rp(m, m.h, -2), rp(m, m.h, 2), rp(m, -m.h, 2)].flat()); void p; }
+      }
+      for (const m of palms) { C.tree(m.x, m.z, 1.4 + r() * 0.25, true); o.circle(m.x, m.z, 0.35); }
+      for (const m of posts) { W.lamps.push([m.x, m.z, Math.atan2(m.dz, -m.dx)]); o.circle(m.x, m.z, 0.16); }
+      // עצי השדרה
+      const atStop = (p) => (W.busStops || []).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 4.6);
+      for (const e of [-1, 1]) {
+        for (const [z, s] of FIC[e]) if (inR(z)) { const m = RS(z), p = rp(m, e * ((e < 0 ? m.wo : m.eo) + 1.15)); C.clearZone(p[0], p[1], 5.5, true); if (!C.free(p[0], p[1], 0.5) || atStop(p)) continue; C.tree(p[0], p[1], s, false); o.circle(p[0], p[1], 0.42); }
+      }
+      // דרומה: טור עצים צעירים על המדרכה הרחבה, צפוף במערב ודליל במזרח
+      for (let z = z0 + 4; z < z1; z += few ? 14 : 9.5) for (const e of [-1, 1]) {
+        if (z < (e < 0 ? 640 : 140) || z > 2440 || (e > 0 && Math.round(z / 9.5) % 3)) continue;
+        const m = RS(z), p = rp(m, e * ((e < 0 ? m.wo : m.eo) + 1.2));
+        if (!C.free(p[0], p[1], 0.7) || atStop(p) || W.nearestRoad(p[0], p[1], 20, (q) => !q.rd.split && q.rd.cls !== 'path' && true)?.d < 8) continue;
+        C.clearZone(p[0], p[1], 3, true); C.tree(p[0], p[1], 0.62 + r() * 0.16, false); o.circle(p[0], p[1], 0.18);
+      }
+      for (const [x, z] of EPALM) if (inR(z) && C.free(x, z, 0.8)) { C.clearZone(x, z, 3.5, true); C.tree(x, z, 1.3 + r() * 0.3, true); o.circle(x, z, 0.35); }
+      return;
+    }
+    const F = FR(0, 0, 0, 1);
+    o.step(() => {
+      // משטח האי
+      for (const [a, b, k] of runs) {
+        const st = k === 1 ? 2 : k === 3 ? 1.4 : 3.3, y = k === 0 || k === 2 ? 0.115 : 0.15;
+        for (let z = a, i = 0; z < b - 0.05; z += st, i++) {
+          const m = RS(z), n = RS(Math.min(b, z + st)), cut = 0.22;
+          const A = rp(m, -m.h + cut), B = rp(m, m.h - cut), D = rp(n, n.h - cut), E = rp(n, -n.h + cut);
+          // ריצוף משתלב אדמדם, משטחי בטון או אדמת ערוגה — עם מרקם אמיתי
+          flat(o.w, [A, B, D, E], y, k === 1 ? mul(BRICK, 0.94 + 0.08 * (i % 2)) : k === 3 ? SLAB : MULCH, k === 1 ? ASHLAR : k === 3 ? CONC : ROUGH);
+          if (k === 1 && i % 4 === 0) { const f = FR((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, m.dx, m.dz); bx(o.d, f, 0, y + 0.005, 0, m.h * 2 - cut * 2, 0.03, 0.22, SLAB, 63); }
+        }
+      }
+      for (const m of palms) plain(o.d, new T.CylinderGeometry(0.62, 0.68, 0.12, 14), FR(m.x, m.z, 0, 1), 0, 0.15, 0, SOIL);
+      // אגני עצים במדרכה
+      if (!few) for (const e of [-1, 1]) for (const [z, s] of FIC[e]) if (inR(z) && s > 1.3) { const m = RS(z), p = rp(m, e * ((e < 0 ? m.wo : m.eo) + 1.15)), f = FR(p[0], p[1], m.dz, -m.dx); bx(o.d, f, 0, 0.1, 0, 1.5, 0.05, 1.5, SOIL, 8); for (const q of [-0.78, 0.78]) { bx(o.d, f, q, 0.11, 0, 0.1, 0.08, 1.66, SLAB, 63); bx(o.d, f, 0, 0.11, q, 1.66, 0.08, 0.1, SLAB, 63); } }
+    });
+    o.step(() => {
+      const arm = new T.TubeGeometry(new T.CubicBezierCurve3(new T.Vector3(0, 0, 0), new T.Vector3(0.5, -0.35, 0), new T.Vector3(1.2, 0.35, 0), new T.Vector3(2.5, 0.25, 0)), 10, 0.055, 6), arm2 = arm.clone().rotateY(Math.PI);
+      for (const m of posts) {
+        const f = FR(m.x, m.z, m.dx, m.dz), north = NORTH(m.z), H = north ? 8.4 : 10, col = north ? GREEN : GREY, R0 = north ? 2.8 : 2.5;
+        plain(o.d, new T.CylinderGeometry(0.07, 0.11, H, 10), f, 0, H / 2, 0, col); plain(o.d, new T.CylinderGeometry(0.2, north ? 0.3 : 0.24, north ? 0.7 : 0.35, 10), f, 0, north ? 0.4 : 0.25, 0, col);
+        if (north) { plain(o.d, arm, f, 0, 8, 0, col); plain(o.d, arm2, f, 0, 8, 0, col); } else for (const s of [-1, 1]) rod(o.d, [m.x, H - 0.25, m.z], [rp(m, s * 2.2)[0], H + 0.1, rp(m, s * 2.2)[1]], 0.05, col, 6);
+        for (const s of [-1, 1]) { const p = rp(m, s * R0), g = rp(m, s * 3.4), y = north ? 8.27 : H + 0.12; bx(o.d, f, s * R0, y, 0, 0.85, 0.12, 0.3, col, 63); o.bulbs.push([p[0], y - 0.1, p[1], 0.8]); o.glow.push([g[0], 0.13, g[1], north ? 0.95 : 1.15, tint.warm]); }
+      }
+    });
+    o.step(() => {
+      // גדר בטיחות ירוקה בשפת המדרכה משני צדי מעבר חציה
+      const pole = new T.CylinderGeometry(0.045, 0.045, 1.05, 7);
+      for (const c of CROSS) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
+        const m = RS(c + s * (3.2 + (k + 0.5) * 2.05) * RS(c).c);
+        if (!inR(m.z)) continue;
+        if (open(m.z, 1)) break;
+        for (const e of [-1, 1]) {
+          const p = rp(m, e * ((e < 0 ? m.wo : m.eo) + 0.42)), f = FR(p[0], p[1], m.dz * e, -m.dx * e);
+          if (W.roadList.some((q) => !q.split && q.cls !== 'path' && q.pts.some((v, j) => { if (!j) return false; const u = q.pts[j - 1], ex = v[0] - u[0], ez = v[1] - u[1], t = G.clamp(((p[0] - u[0]) * ex + (p[1] - u[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1); return Math.hypot(p[0] - u[0] - ex * t, p[1] - u[1] - ez * t) < q.w / 2 + 2.5; }))) continue;
+          plain(o.d, pole, f, -0.98, 0.55, 0, GREEN); plain(o.d, pole, f, 0.98, 0.55, 0, GREEN);
+          for (const y of [0.98, 0.42]) bx(o.d, f, 0, y, 0, 1.8, 0.045, 0.045, GREEN, 63);
+          for (const q of [-1, 1]) bx(o.d, f, q * 0.88, 0.7, 0, 0.045, 0.56, 0.045, GREEN, 63);
+        }
+      }
+    });
+  });
+  const RAMK = [];
+  for (let z = -640; z < 2640; z += 80) { ramS(z, z + 80); RAMK.push('ram' + z); }
+  // הפרדסים שמזרחית לכביש: שורות עצי הדר [פינה x, z, כיוון השורות, אורך, רוחב]
+  for (const [k, x, z, a, L, Wd] of [['orchA', 462, 1064, 0.18, 66, 50], ['orchB', 500, 1640, -0.72, 74, 84], ['orchC', 452, 1552, 1.5, 78, 34]]) site('hod', k, x + 30, z + 30, 70, (o) => {
+    if (!o.palm) return;
+    const r = G.rng(7700 + x), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0, u = [Math.cos(a), Math.sin(a)], n = [-Math.sin(a), Math.cos(a)];
+    for (let i = 0; i < Wd; i += 5) for (let q = 0; q < L; q += few ? 3.6 : 2.4) {
+      const X = x + u[0] * q + n[0] * i, Z = z + u[1] * q + n[1] * i, m = RS(Z);
+      if (r() < 0.05 || (X - m.x) * m.c < m.eo + 7 || !o.C.free(X, Z, 1)) continue;
+      const t = o.C.tileAt(X, Z); (t.xb || (t.xb = [])).push([0, X, Z, r() * 6.28, 1.9 + r() * 0.5, 0]);
+    }
+  });
+  // ---------- גן הגיבורים ----------
+  site('hod', 'garden', 440, -382, 45, (o) => {
+    const C = o.C, W = C.W, dry = !!o.palm, r = G.rng(5100), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0, z0 = -480, z1 = -400;
+    const TEAL = rgb('#4f9c96'), SOIL = rgb('#5b4130'), CAP = rgb('#c9c0ae'), ROCK = rgb('#b9a17f'), BLUE = rgb('#2f6fc4'), WHT = rgb('#f3f4f2');
+    const gaps = [];
+    for (const q of W.roadList) { if (q.split || q.cls === 'path') continue; for (const p of q.pts) if (Math.abs(p[1] + 382) < 40 && Math.abs(p[0] - ramX(p[1])) < 9) gaps.push([p[1], q.w / 2 + 3]); }
+    const open = (z, k) => gaps.some((g) => Math.abs(z - g[0]) < g[1] + (k || 0));
     if (dry) {
       const bush = (x, z, k, sc, y) => { const t = C.tileAt(x, z); (t.xb || (t.xb = [])).push([k, x, z, r() * 6.28, sc, y || 0]); };
-      for (const [x, z, h] of palms) {
-        C.tree(x, z, 1.35 + r() * 0.3, true);
-        o.circle(x, z, 0.35);
-        const n = few ? 4 : 6;
-        for (let k = 0; k < n; k++) { const a = (k / n) * TAU, q = Math.min(0.75, h * 0.8); bush(x + Math.cos(a) * q, z + Math.sin(a) * 1.0, 1, 0.42, 0.1); }
-      }
-      for (const [x, z] of posts) { W.lamps.push([x, z, Math.PI / 2]); o.circle(x, z, 0.16); }
-      // גן הגיבורים
       if (z0 <= GARDEN[0] && z1 > GARDEN[0]) {
-        const x = (z) => ram(z).b + RH, st = few ? 1.5 : 0.95;
+        const x = ramX, st = few ? 1.5 : 0.95;
         for (let z = GARDEN[0] + 1; z < GARDEN[1]; z += st) if (!open(z)) bush(x(z) + 0.62, z, r() < 0.2 ? 1 : r() < 0.12 ? 2 : 0, 0.5 + r() * 0.16, 0.12);
         for (let z = GARDEN[0] + 5; z < GARDEN[1] - 2; z += 7.5) { const p = [x(z) + 3.55, z]; C.tileAt(p[0], p[1]).bench.push([p[0], p[1], -Math.PI / 2]); o.circle(p[0], p[1], 0.5); }
         for (const [dx, z, s] of [[9, -397, 2.1], [12, -386, 2.35], [17, -399, 1.9], [21, -389, 2.2], [10.5, -372, 2.2], [19, -367, 2]]) { const px = x(z) + dx; if (C.free && !C.free(px, z, 0.8)) continue; C.tree(px, z, s, false); o.circle(px, z, 0.7); }
@@ -810,41 +930,9 @@
         for (let z = GARDEN[0] + 1; z < GARDEN[1] - 1; z += 4) if (!open(z, 1)) C.addSeg(x(z) + 4.35, z, x(z + 3) + 4.35, z + 3);
       }
     }
-    o.step(() => {
-      // ערוגה עגולה סביב כל תמר (הדשא עצמו — הקרקע של העיר)
-      for (const [x, z, h] of palms) plain(o.d, new T.CylinderGeometry(Math.min(0.95, h * 0.9), Math.min(1, h * 0.95), 0.1, 14), FR(x, z, 0, 1), 0, 0.14, 0, SOIL);
-    });
-    o.step(() => {
-      // פנסים ירוקים כפולים
-      const arm = new T.TubeGeometry(new T.CubicBezierCurve3(new T.Vector3(0, 0, 0), new T.Vector3(0.5, -0.35, 0), new T.Vector3(1.2, 0.35, 0), new T.Vector3(2.5, 0.25, 0)), 10, 0.055, 6), arm2 = arm.clone().rotateY(Math.PI);
-      for (const [x, z] of posts) {
-        const f = FR(x, z, 0, 1);
-        plain(o.d, new T.CylinderGeometry(0.07, 0.11, 8.4, 10), f, 0, 4.2, 0, GREEN);
-        plain(o.d, new T.CylinderGeometry(0.2, 0.3, 0.7, 10), f, 0, 0.4, 0, GREEN);
-        plain(o.d, arm, f, 0, 8, 0, GREEN); plain(o.d, arm2, f, 0, 8, 0, GREEN);
-        for (const s of [-1, 1]) { bx(o.d, f, s * 2.8, 8.27, 0, 0.85, 0.12, 0.3, GREEN, 63); o.bulbs.push([x + s * 2.8 * f.ux, 8.17, z, 0.8]); o.glow.push([x + s * 3.2, 0.13, z, 0.95, tint.warm]); }
-      }
-    });
-    // גדר בטיחות ירוקה בשפת המדרכה, משני צדי כל מעבר חציה
-    o.step(() => {
-      const pole = new T.CylinderGeometry(0.045, 0.045, 1.05, 7), rail = [];
-      for (const c of CROSS) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
-        const z = c + s * (3.2 + k * 2.05), ze = z + s * 1.95;
-        if (z < z0 || z >= z1) continue;
-        if (open(z, 0.1) || open(ze, 0.1)) break;
-        for (const e of [-1, 1]) {
-          const X = (q) => (e < 0 ? ram(q).a - RH - 0.42 : ram(q).b + RH + 0.42), near = W.roadList.some((q) => !q.split && q.cls !== 'path' && q.pts.some((p, i) => i && Math.min(p[1], q.pts[i - 1][1]) - q.w / 2 - 3 < z && Math.max(p[1], q.pts[i - 1][1]) + q.w / 2 + 3 > z && Math.min(p[0], q.pts[i - 1][0]) < X(z) + 2 && Math.max(p[0], q.pts[i - 1][0]) > X(z) - 2));
-          if (near) continue;
-          const x = X(z), xe = X(ze), L = Math.hypot(xe - x, ze - z), f = FR((x + xe) / 2, (z + ze) / 2, (ze - z) / L, -(xe - x) / L);
-          plain(o.d, pole, FR(x, z, 0, 1), 0, 0.55, 0, GREEN);
-          for (const y of [0.98, 0.42]) bx(o.d, f, 0, y, 0, L - 0.16, 0.045, 0.045, GREEN, 63);
-          for (const q of [-1, 1]) bx(o.d, f, q * (L / 2 - 0.1), 0.7, 0, 0.045, 0.56, 0.045, GREEN, 63);
-        }
-      }
-    });
     if (z0 <= GARDEN[0] && z1 > GARDEN[0]) {
       o.step(() => {
-        const x = (z) => ram(z).b + RH;
+        const x = ramX;
         for (let z = GARDEN[0]; z < GARDEN[1]; z += 2) {
           if (open(z + 1, 0.6)) continue;
           const at2 = (off) => { const a = x(z) + off, b = x(z + 2) + off, L = Math.hypot(b - a, 2); return [FR((a + b) / 2, z + 1, 2 / L, -(b - a) / L), L]; };
@@ -860,7 +948,7 @@
       });
       o.step(() => {
         // שלט הגן, פנסי כדור בצבע טורקיז לאורך המדרכה
-        const x = (z) => ram(z).b + RH, p = [x(-380) + 4.9, -380];
+        const x = ramX, p = [x(-380) + 4.9, -380];
         for (const nz of [-1, 1]) o.sign('גן הגיבורים', 1.9, 0.5, FR(p[0], p[1], 0, nz), 0, 2.5, 0.05, { bg: '#f4f6f4', fg: '#1d6b57', border: '#1d6b57', lit: true });
         for (const s of [-0.98, 0.98]) plain(o.d, new T.CylinderGeometry(0.035, 0.035, 2.75, 8), FR(p[0], p[1], 0, 1), s, 1.37, 0, rgb('#8d9396'));
         for (let z = GARDEN[0] + 9; z < GARDEN[1]; z += 14) {
@@ -873,7 +961,7 @@
       // שרשראות דגלונים כחול־לבן מעל הרחוב, מהצילומים
       o.step(() => {
         for (const z of [-398, -384, -370]) {
-          const a = ram(z).a - RH - 0.62, b = ram(z + 7).b + RH + 0.62, n = 34, P = (t) => [a + (b - a) * t, 7.2 - Math.sin(Math.PI * t) * 1.1, z + 7 * t];
+          const a = RS(z).x - RS(z).wo - 0.62, b = ramX(z + 7) + 0.62, n = 34, P = (t) => [a + (b - a) * t, 7.2 - Math.sin(Math.PI * t) * 1.1, z + 7 * t];
           for (const [x, zz] of [[a, z], [b, z + 7]]) plain(o.d, new T.CylinderGeometry(0.05, 0.07, 7.3, 8), FR(x, zz, 0, 1), 0, 3.65, 0, rgb('#a9aeb0'));
           for (let k = 0; k < n; k++) {
             const [x, y, q] = P((k + 0.5) / n), f = FR(x, q, 0.28, -0.96);
@@ -883,70 +971,7 @@
       });
     }
   });
-  for (let z = -640; z < 640; z += 80) ramSite(z, z + 80);
 
-  // ================= דרך רמתיים דרומה, עד קניון שרונים =================
-  // כאן הרחוב נוטה ופונה אלכסונית, לכן הכול נמדד בניצב לכביש. c — כמה z בכל מטר לאורך הרחוב; off — מטרים מזרחה מאמצע האי
-  const RS = (z) => { const m = ram(z), q = (ram(z + 3).x - ram(z - 3).x) / 6, c = 1 / Math.hypot(1, q); return { x: m.x, z, c, dx: q * c, dz: c, hw: ((m.b - m.a) / 2) * c, h: ((m.b - m.a) / 2) * c - RH }; };
-  const rp = (m, off, along) => [m.x + m.dz * off + m.dx * (along || 0), m.z - m.dx * off + m.dz * (along || 0)];
-  const CROSS2 = [735, 893, 962, 1208, 1500, 1776, 1930, 2096, 2392, 2466];
-  for (const z of CROSS2) { const m = RS(z); for (const e of [-1, 1]) for (let n = -RH + 0.5; n < RH - 0.2; n += 1) MARK.hod.push({ w: 0.5, pts: [rp(m, e * m.hw + n, -1.8), rp(m, e * m.hw + n, 1.8)] }); }
-  const ramS = (z0, z1) => site('hod', 'ram' + z0, ram((z0 + z1) / 2).x, (z0 + z1) / 2, 75, (o) => {
-    const C = o.C, W = C.W, dry = !!o.palm, r = G.rng(6100 + z0), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    const GREEN = rgb('#2c6a55'), SOIL = rgb('#5b4130'), gaps = CROSS2.map((z) => [z, 2.6]);
-    for (const q of W.roadList) {
-      if (q.split || q.cls === 'path') continue;
-      for (let i = 1; i < q.pts.length; i++) {
-        const [ax, az] = q.pts[i - 1], [bx, bz] = q.pts[i];
-        if (Math.max(az, bz) < z0 - 30 || Math.min(az, bz) > z1 + 30) continue;
-        const sa = ax - ram(az).x, sb = bx - ram(bz).x;
-        if (sa * sb <= 0 && sa !== sb) gaps.push([az + ((bz - az) * sa) / (sa - sb), q.w / 2 + 5.5]);
-        // קשתות פנייה שרק נוגעות בכביש
-        else for (const p of [q.pts[i - 1], q.pts[i]]) if (p[1] > z0 - 30 && p[1] < z1 + 30) { const m = RS(p[1]); if (Math.abs(p[0] - m.x) * m.c < m.h + 0.6) gaps.push([p[1], q.w / 2 + 2]); }
-      }
-    }
-    const open = (z, k) => gaps.some((g) => Math.abs(z - g[0]) < g[1] + (k || 0)), palms = [], posts = [];
-    let z = 640, i = 0;
-    while (z < z1) { const m = RS(z); if (z >= z0 && m.h > 0.35 && !open(z, 1.5)) (i & 1 ? posts : palms).push(m); if (z >= z0 && i & 1 && m.h > 0.9) for (const e of [-5.6, 5.6]) { const q = RS(z + e * m.c); if (!open(q.z, 1.5)) palms.push(q); } z += 17 * m.c; i++; }
-    if (dry) {
-      const bush = (p, k, sc, y) => { const t = C.tileAt(p[0], p[1]); (t.xb || (t.xb = [])).push([k, p[0], p[1], r() * 6.28, sc, y || 0]); };
-      for (const m of palms) {
-        C.tree(m.x, m.z, 1.35 + r() * 0.3, true);
-        o.circle(m.x, m.z, 0.35);
-        for (let k = 0, n = few ? 4 : 6; k < n; k++) { const a = (k / n) * TAU; bush(rp(m, Math.cos(a) * Math.min(0.75, m.h * 0.8), Math.sin(a)), 1, 0.42, 0.1); }
-        // איפה שהאי רחב: גדר חיה נמוכה בשני צדי הדשא
-        if (m.h > 1.7) for (const e of [-1, 1]) for (let a = -3.6; a <= 3.6; a += few ? 1.5 : 0.9) { const p = rp(m, e * (m.h - 0.75), a); if (!open(p[1], 0.5)) bush(p, Math.abs(a) < 1 ? 1 : 0, 0.5 + r() * 0.12); }
-      }
-      for (const m of posts) { W.lamps.push([m.x, m.z, Math.atan2(m.dz, -m.dx)]); o.circle(m.x, m.z, 0.16); }
-    }
-    o.step(() => { for (const m of palms) plain(o.d, new T.CylinderGeometry(Math.min(0.95, m.h * 0.9), Math.min(1, m.h * 0.95), 0.1, 14), FR(m.x, m.z, 0, 1), 0, 0.14, 0, SOIL); });
-    o.step(() => {
-      const arm = new T.TubeGeometry(new T.CubicBezierCurve3(new T.Vector3(0, 0, 0), new T.Vector3(0.5, -0.35, 0), new T.Vector3(1.2, 0.35, 0), new T.Vector3(2.5, 0.25, 0)), 10, 0.055, 6), arm2 = arm.clone().rotateY(Math.PI);
-      for (const m of posts) {
-        const f = FR(m.x, m.z, m.dx, m.dz);
-        plain(o.d, new T.CylinderGeometry(0.07, 0.11, 8.4, 10), f, 0, 4.2, 0, GREEN); plain(o.d, new T.CylinderGeometry(0.2, 0.3, 0.7, 10), f, 0, 0.4, 0, GREEN);
-        plain(o.d, arm, f, 0, 8, 0, GREEN); plain(o.d, arm2, f, 0, 8, 0, GREEN);
-        for (const s of [-1, 1]) { const p = rp(m, s * 2.8), g = rp(m, s * 3.2); bx(o.d, f, s * 2.8, 8.27, 0, 0.85, 0.12, 0.3, GREEN, 63); o.bulbs.push([p[0], 8.17, p[1], 0.8]); o.glow.push([g[0], 0.13, g[1], 0.95, tint.warm]); }
-      }
-    });
-    o.step(() => {
-      // גדר בטיחות ירוקה בשפת המדרכה משני צדי מעבר חציה
-      const pole = new T.CylinderGeometry(0.045, 0.045, 1.05, 7);
-      for (const c of CROSS2) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
-        const m = RS(c + s * (3.2 + (k + 0.5) * 2.05) * RS(c).c);
-        if (m.z < z0 || m.z >= z1) continue;
-        if (open(m.z, 1)) break;
-        for (const e of [-1, 1]) {
-          const p = rp(m, e * (m.hw + RH + 0.42)), f = FR(p[0], p[1], m.dz * e, -m.dx * e);
-          if (W.roadList.some((q) => !q.split && q.cls !== 'path' && q.pts.some((v, j) => { if (!j) return false; const u = q.pts[j - 1], ex = v[0] - u[0], ez = v[1] - u[1], t = G.clamp(((p[0] - u[0]) * ex + (p[1] - u[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1); return Math.hypot(p[0] - u[0] - ex * t, p[1] - u[1] - ez * t) < q.w / 2 + 2.5; }))) continue;
-          plain(o.d, pole, f, -0.98, 0.55, 0, GREEN); plain(o.d, pole, f, 0.98, 0.55, 0, GREEN);
-          for (const y of [0.98, 0.42]) bx(o.d, f, 0, y, 0, 1.8, 0.045, 0.045, GREEN, 63);
-          for (const q of [-1, 1]) bx(o.d, f, q * 0.88, 0.7, 0, 0.045, 0.56, 0.045, GREEN, 63);
-        }
-      }
-    });
-  });
-  for (let z = 640; z < 2640; z += 80) ramS(z, z + 80);
 
   // ================= קניון שרונים =================
   // קו המתאר, המיקום והכיכר מהמפה. המראה לפי צילומים (ויקישיתוף, Geagea, 2015): לוחות אפור בהיר עם פסים אדומים ולבנים,
@@ -1142,7 +1167,7 @@
   }, null);
 
   // שמות למפה הגדולה ולכותרת המיקום. מה שכבר נקרא בשם ב־js/city.js לא חוזר כאן
-  const LATE = new Set(['park', 'hill', 'lake', 'towerA', 'towerB', 'cine', 'council', 'harp']);
+  const LATE = new Set([...RAMK, 'park', 'hill', 'lake', 'towerA', 'towerB', 'cine', 'council', 'harp']);
   const SOLO = new Set(['tank', 'great', 'afek']);
   // ================= פתח תקווה: אצטדיון המושבה =================
   // קווי המתאר של שני היציעים והמגרש מהמפה. המראה לפי צילומים (ויקישיתוף): מעטפת פח אפורה שמתעקלת מהרחוב אל מעל היציע,
@@ -1787,5 +1812,5 @@
     };
     return api;
   }
-  G.LANDMARKS = { gates: (b) => GATES[b.land] || null, market: MKT, hall: (id, x, z) => { const f = MKT.f, u = (x - f.x) * f.ux + (z - f.z) * f.uz, v = (x - f.x) * f.nx + (z - f.z) * f.nz; return id === 'pt' && Math.abs(u) < MKT.R && v > 0 && v < MKT.L; }, mark, build, extra: (id) => EXTRA[id] || [], paths: (id) => PAVE[id] || [], marks: (id) => MARK[id] || [], skipRoad: (r) => r.n === 'גשר המיתרים' };
+  G.LANDMARKS = { gates: (b) => GATES[b.land] || null, market: MKT, hall: (id, x, z) => { const f = MKT.f, u = (x - f.x) * f.ux + (z - f.z) * f.uz, v = (x - f.x) * f.nx + (z - f.z) * f.nz; return id === 'pt' && Math.abs(u) < MKT.R && v > 0 && v < MKT.L; }, mark, build, ramMove, ramCut, ramZ: RAMZ, ramStops: RSTOP, extra: (id) => EXTRA[id] || [], paths: (id) => PAVE[id] || [], marks: (id) => MARK[id] || [], skipRoad: (r) => r.n === 'גשר המיתרים' };
 })();
