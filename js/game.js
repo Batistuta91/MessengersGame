@@ -770,6 +770,14 @@
     taxi: { name: 'מונית', enter: 'לעלות למונית', max: 30, acc: 16, grip: 1.1, offs: [-1.3, 1.3], r: 0.95, len: G.VEH ? 4.6 : 3.9, cam: 7, camH: 1.8, icon: '🚕', hide: true, wheelR: G.VEH ? 0.29 : 0.33, pitch: 1.3 },
     bike: { name: 'אופניים', enter: 'לעלות על האופניים', max: 11, acc: 6, grip: 1.6, offs: [0], r: 0.55, len: 1.5, cam: 4.4, camH: 1.6, icon: '🚲', hide: false, seat: 0.9, wheelR: 0.33, pitch: 0 },
   };
+  // שיפורים מהמוסך ומחנות האופניים (js/shopx.js), נשמרים ב־S.own
+  const VT0 = {};
+  for (const t of ['tank', 'bike', 'scooter']) VT0[t] = { max: VT[t].max, acc: VT[t].acc, grip: VT[t].grip };
+  function tuneUp() {
+    const o = S.own || {};
+    for (const t in VT0) { const e = o[t + '_eng']; VT[t].max = VT0[t].max * (e ? 1.15 : 1); VT[t].acc = VT0[t].acc * (e ? 1.25 : 1); VT[t].grip = VT0[t].grip * (o[t + '_tyre'] ? 1.2 : 1); }
+  }
+  tuneUp();
   const RIDE_COLS = { scooter: [0xd62828, 0x1b6fd8, 0x2e9d5f, 0xf39c12], bike: [0x2c3e50, 0xc0392b, 0x16a085], car: [0x6b8fb8] };
   const vehicles = [];
   // מונית: מכונית צהובה עם שלט על הגג
@@ -1515,7 +1523,7 @@
     }
     const sprint = keys.ShiftLeft || keys.ShiftRight || joy.mag > 0.95;
     // בתהלוכה הולכים בקצב של הילדים (M.walkMax)
-    const sp = Math.min((sprint ? 9.5 : 6) * (SHOP && SHOP.boost ? 1.25 : 1) * len, (M && M.walkMax && M.walkMax()) || 99);
+    const sp = Math.min((sprint ? 9.5 : 6) * (SHOP && SHOP.boost ? 1.25 : 1) * (S.look && S.look.run ? 1.12 : 1) * len, (M && M.walkMax && M.walkMax()) || 99);
     player.spd = sp;
     // קפיצה (רווח)
     if (keys.Space && player.jy <= 0 && player.vy <= 0) {
@@ -3035,7 +3043,7 @@
   }) : null;
   const MZ = G.makeMatzah ? G.makeMatzah({ scene, W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, onClose: () => { mode = 'play'; }, isOpen: () => !!PS && PS.bakeryOpen(), onResult: (n, quit) => PS && PS.onBake(n, quit) }) : null;
   SHOP = G.makeShopIn ? G.makeShopIn({
-    W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, city: CITY, relook, pay, earn, scene,
+    W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, city: CITY, relook, pay, earn, scene, tuneUp,
     mark(x, z) { gps.dest = 'point'; gps.point = { x, z }; gps.t = 0; refreshGpsBtns(); },
     unmark(x, z) { if (gps.dest === 'point' && gps.point && gps.point.x === x && gps.point.z === z) { gps.dest = null; refreshGpsBtns(); } },
     get gps() { return gps.dest; },

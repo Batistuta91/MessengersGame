@@ -861,6 +861,7 @@
     const it = (k, x, z, a, v, o) => add(x, z, Object.assign({ k, x, z, a, v: v || 0 }, o));
 
     // ---------- דוכנים לפני החנויות: צמוד לקיר, המדרכה עצמה נשארת פנויה ----------
+    const XD = [];
     const circ = (x, z, r) => { if (!mute) W.addCircle(x, z, r); };
     const dress = (s) => {
       const e = s.e, f = frameAt(e.mx, e.mz, e.nx, e.nz), a = Math.atan2(e.nx, e.nz), k = s.k = s.sig && !mute ? s.sig.k : C.SHOPS.indexOf(s.kind), H = s.fl / 2;
@@ -881,6 +882,8 @@
       const both = (from, step, fn) => { for (let u = from, i = 0; u < H - 0.4; u += step) for (const sd of [1, -1]) fn(sd * u, i++); };
       // הדלת: מכאן נכנסים פנימה (js/shopin.js)
       if (s.sig && s.sig.aw !== undefined) s.aw = s.sig.aw;
+      const xd = k > 11 && s.sig && G.SHOPX && G.SHOPX.DOOR[s.sig.n]; // חנות מיוחדת: הפנים ב־js/shopx.js. נאספות בנפרד כדי שהמספור של החנויות הוותיקות בשמירה לא יזוז
+      if (!mute && xd) XD.push({ x: e.mx + e.nx * 1.15, z: e.mz + e.nz * 1.15, k: xd[0], m: xd[1], v: s.v, name: s.sig.n, kind: s.sig.n, c: s.sig.c });
       if (!mute && k < 12) (W.shopDoors || (W.shopDoors = [])).push({ x: e.mx + e.nx * 1.15, z: e.mz + e.nz * 1.15, k, v: s.v, name: s.sig ? s.sig.n : K[k].names[s.v], kind: K[k].n, c: s.sig ? s.sig.c : K[k].c });
       const side = rs() < 0.5 ? 1 : -1;
       if (k === 9) both(1.75, 1.3, (u, i) => place('veg', u, 0.52, 0.46, i + s.v));
@@ -1018,6 +1021,7 @@
     // שורות החנויות ברחוב הראשי: אחרונות, במחולל אקראי משלהן
     rs = G.rng(80178);
     for (const { t, s } of C.extra || []) { t.shops.push(s); (XS.length ? real : dress)(s); }
+    if (XD.length) W.shopDoors = (W.shopDoors || []).concat(XD);
   };
 
   // רחבה מרוצפת מקיר החנות ועד המדרכה: ארבע פינות [x, z]

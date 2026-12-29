@@ -880,7 +880,8 @@
       } else {
         const c = p.kind === 'top' ? topC : p.kind === 'bottom' ? botC : /suit0/.test(p.name) && opts.suitTone ? new T.Color(opts.suitTone) : new T.Color(0xffffff);
         // חליפה כהה עם גוון (למשל כחול): המרקם שחור, לכן מכפילים בגוון בהיר
-        add(p.geo, mat('cloth', U, { ...tex, color: c, dec: m.woman ? new T.Vector4(2, m.belt, 0, 0) : dec, decA: m.woman ? botC : apron ? opts.apron : 0, decB: pack ? opts.backpack : 0, side: T.DoubleSide }), true);
+        const dye = opts.suitC && /suit0/.test(p.name) && p.kind === 'cloth'; // חליפה מהמכבסה: בלי המרקם השחור, בצבע שנבחר
+        add(p.geo, mat('cloth', U, { ...tex, ...(dye ? { map: null } : {}), color: dye ? new T.Color(opts.suitC) : c, dec: m.woman ? new T.Vector4(2, m.belt, 0, 0) : dec, decA: m.woman ? botC : apron ? opts.apron : 0, decB: pack ? opts.backpack : 0, side: T.DoubleSide }), true);
         if (p.kind === 'top' || p.kind === 'bottom') meshes[meshes.length - 1].userData.role = p.kind;
         if (p.kind !== 'bottom') cloth = p.geo;
       }

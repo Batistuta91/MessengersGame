@@ -36,6 +36,13 @@
   const WOMEN = [['דבורה', 'w_datia', { height: 1.64, tichel: 0x35506b, hair: 0x3a2616, skin: 0xe2b593 }], ['רותי', 'w_datia', { height: 1.65, tichel: 0x7a3348, hair: 0x3a2616, skin: 0xd9a582 }]];
   const APRON = ['#b3271e', '#d9731a', '#1f8a4c', '#5a3520', '#26384c', '#7a3a94', '#30343a', '#c25412', '#1b3a8a', '#33802f', '#f2f4f4', '#93431f'];
 
+  // החנויות המיוחדות של דרך רמתיים: נתונים וציוד ב־js/shopx.js
+  const X = G.SHOPX || {};
+  BR.gf = 'הגפן';
+  Object.assign(PRICE, X.PRICE);
+  Object.assign(NOTE, X.NOTE);
+  const foodOf = (d) => FOOD[d.k] || (d.k === 18 && X.FOOD[d.m]) || null;
+
   // ================= דגמים קטנים (מטרים, הבסיס ב־y=0) =================
   const kit = () => G.RIDE_KIT;
   const box = (w, h, d) => new T.BoxGeometry(w, h, d), cyl = (a, b, h, s) => new T.CylinderGeometry(a, b, h, s || 16), sph = (r) => new T.SphereGeometry(r, 16, 12);
@@ -59,6 +66,7 @@
     croissant: () => { const L = []; for (let i = -3; i <= 3; i++) L.push([sph(0.034 - Math.abs(i) * 0.006), i % 2 ? '#d1893a' : '#c47a2e', i * 0.026, 0.028, i * i * 0.006, 0, 0, 0, 0.85, 0.85, 1.15]); return L; },
     burekas: () => [[new T.CylinderGeometry(0.085, 0.085, 0.035, 3), '#d39a48', 0, 0.02, 0], [new T.CylinderGeometry(0.06, 0.08, 0.018, 3), '#e2b364', 0, 0.044, 0]].concat([[0, 0], [0.02, 0.02], [-0.02, 0.015], [0.005, -0.03], [0.012, 0.038]].map(([x, z]) => [sph(0.004), '#f7ecd0', x, 0.054, z])),
   };
+  Object.assign(ITEM, X.ITEM);
   const at = (L, x, y, z, ry, k) => {
     // הזזה של דגם שלם: מוסיפים לכל חלק מיקום; סיבוב סביב y
     const c = Math.cos(ry || 0), s = Math.sin(ry || 0); k = k || 1;
@@ -71,12 +79,12 @@
     const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1.8, 0.05, 30), P = [];
     scene.background = new T.Color(0xd9d4c8);
     const add = (...a) => P.push(a), put = (L) => { for (const q of L) P.push(q); };
-    const pick = (a) => a[(r() * a.length) | 0], salon = k === 6 || k === 8 || k === 10;
+    const pick = (a) => a[(r() * a.length) | 0], salon = k === 6 || k === 8 || k === 10 || k === 12 || k === 14;
     const W2 = 3.1, ZB = -2.3, H = 2.95;
     const tex = (w, h, rx, ry, fn) => { const t = G.canvasTex(w, h, fn, true, true); t.repeat.set(rx, ry); return t; };
     const plane = (w, h, m, x, y, z, rx, ry) => { const p = new T.Mesh(new T.PlaneGeometry(w, h), m); p.position.set(x, y, z); p.rotation.set(rx || 0, ry || 0, 0); p.receiveShadow = true; scene.add(p); return p; };
     // ---------- מעטפת ----------
-    const wallC = ['#f0dcc0', '#f4e4c4', '#e9efe4', '#e8d9c6', '#e6dcc9', '#efe6f0', '#e4ebef', '#f3e2c8', '#ece4d2', '#e6efdf', '#e6f0ee', '#ecd8c2'][k], wood = k === 3 || k === 4 || k === 8;
+    const wallC = ['#f0dcc0', '#f4e4c4', '#e9efe4', '#e8d9c6', '#e6dcc9', '#efe6f0', '#e4ebef', '#f3e2c8', '#ece4d2', '#e6efdf', '#e6f0ee', '#ecd8c2', '#e3eef2', '#e9e2d2', '#efe6d8', '#dfe2e4', '#f0e8d8', '#eceee9', '#f3ead6', '#e6f0e2', '#e4e8ea', '#f4ecee', '#fdf3d8'][k], wood = k === 3 || k === 4 || k === 8 || k === 14 || k === 16 || k === 17 || k === 22;
     const floorM = new T.MeshLambertMaterial({ map: tex(64, 64, wood ? 4 : 6, wood ? 3 : 5, (g, w) => {
       if (wood) for (let i = 0; i < 4; i++) { g.fillStyle = G.shade('#a87647', (i % 2 ? 0.05 : -0.06)); g.fillRect(0, i * 16, w, 16); g.fillStyle = 'rgba(50,25,8,0.5)'; g.fillRect(0, i * 16, w, 0.6); g.fillRect((i * 23) % 64, i * 16, 0.6, 16); }
       else { g.fillStyle = '#b9b2a6'; g.fillRect(0, 0, w, w); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? (salon ? '#3b4046' : '#d9cdb8') : '#efebe2'; g.fillRect(i * 32 + 0.4, j * 32 + 0.4, 31.2, 31.2); } }
@@ -91,7 +99,8 @@
     if (tiled) plane(W2 * 2, 1.3, new T.MeshLambertMaterial({ map: tex(32, 32, 20, 4.4, (g, w) => { g.fillStyle = '#cfcabd'; g.fillRect(0, 0, w, w); g.fillStyle = '#fbfaf5'; g.fillRect(1, 1, 30, 30); g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(3, 3, 26, 5); }) }), 0, 1.5, ZB + 0.01);
     add(box(W2 * 2, 0.1, 0.03), '#6b5a48', 0, 0.05, ZB + 0.02);
     // שלט החנות על הקיר
-    const sg = new T.Mesh(new T.PlaneGeometry(2.3, 0.42), new T.MeshBasicMaterial({ map: G.textTex(door.name, { w: 180, h: 33, size: 22, bg: door.c, fg: '#fff6df', border: '#fff6df' }) }));
+    const light = ((c) => c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.55)(new T.Color(door.c)); // שלט בהיר: אותיות כהות
+    const sg = new T.Mesh(new T.PlaneGeometry(2.3, 0.42), new T.MeshBasicMaterial({ map: G.textTex(door.name, { w: 180, h: 33, size: 22, bg: door.c, fg: light ? '#22303a' : '#fff6df', border: light ? '#22303a' : '#fff6df' }) }));
     sg.position.set(0, 2.58, ZB + 0.07); scene.add(sg);
     add(box(2.4, 0.5, 0.05), G.shade(door.c, -0.4), 0, 2.58, ZB + 0.035);
     // מנורות
@@ -114,9 +123,9 @@
       const pl = new T.Mesh(new T.PlaneGeometry(0.11, 0.06), new T.MeshBasicMaterial({ map: G.textTex('צדקה', { w: 44, h: 24, size: 15, bg: '#ffffff', fg: '#1b3a8a', border: '#1b3a8a' }) })); pl.position.set(-1.52, TOP + 0.09, 0.177); scene.add(pl);
     }
     // ---------- מה שיש בכל חנות ----------
-    if (FOOD[k]) {
+    if (foodOf(door)) {
       // הסחורה עצמה, על מגשים בדלפק
-      const it = FOOD[k], n = it.length, w = 2.3 / n;
+      const it = foodOf(door), n = it.length, w = 2.3 / n;
       it.forEach((q, i) => {
         const x = -1.12 + (i + 0.5) * w, L = ITEM[q[1]]();
         add(box(w - 0.08, 0.02, 0.5), '#d9dcdd', x, TOP + 0.01, -0.02);
@@ -178,6 +187,8 @@
       for (let j = 0; j < 5; j++) { const y = 0.75 + j * 0.34; add(box(5.0, 0.02, 0.12), '#f7fafa', 0, y, ZB + 0.08); for (let i = 0; i < 15; i++) { const x = -2.3 + i * 0.33, c = pick(['#17181b', '#8c2f1e', '#2f6fb5', '#caa15a', '#5a3520', '#128672']), sun = r() < 0.3; for (const s of [-1, 1]) { add(new T.TorusGeometry(0.032, 0.005, 6, 18), c, x + s * 0.039, y + 0.055, ZB + 0.13, -0.15, 0, 0, 1.1, 0.85, 1); if (sun) add(cyl(0.031, 0.031, 0.004, 16), '#1c2126', x + s * 0.039, y + 0.055, ZB + 0.129, Math.PI / 2, 0, 0, 1.1, 1, 0.85); } add(box(0.018, 0.006, 0.006), c, x, y + 0.062, ZB + 0.13); } }
       const m = plane(0.62, 1.24, new T.MeshLambertMaterial({ map: G.canvasTex(62, 124, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 62, 124); g.fillStyle = '#111'; g.textAlign = 'center'; [['א', 34], ['ב ש', 22], ['ל מ ד', 16], ['ק ר נ ה', 11], ['ט צ פ ח ע', 8]].reduce((y, [s, z]) => { g.font = `bold ${z}px Arial`; g.fillText(s, 31, y + z); return y + z + 7; }, 6); }) }), 2.75, 1.55, ZB + 0.04); m.receiveShadow = true;
     }
+    let drum = null;
+    if (k > 11) { const o2 = X.room({ add, put, at, r, R, pick, shelf, scene, fuse: kit().fuse, ZB, TOP, d: door }); if (o2) drum = o2.q; }
     const body = new T.Mesh(kit().fuse(P), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
     body.castShadow = body.receiveShadow = true;
     scene.add(body);
@@ -189,7 +200,7 @@
     scene.add(key, key.target);
 
     // ---------- המוכר ----------
-    const woman = k === 5 || k === 4 || (k === 3 && door.v === 1), who = woman ? WOMEN[door.v % 2] : MEN[(k + door.v) % 4];
+    const woman = k === 5 || k === 4 || k === 21 || k === 22 || (k === 3 && door.v === 1), who = woman ? WOMEN[door.v % 2] : MEN[(k + door.v) % 4];
     const KP = k === 6 ? [0, -0.36, 0] : salon ? [0.95, -0.55, -0.35] : [0.35, -0.74, 0];
     const people = [];
     function person(x, z, ry, load) {
@@ -199,7 +210,7 @@
       load((c) => { p.rc = c; h.add(c.group); c.group.traverse((m) => { if (m.isMesh) { m.receiveShadow = false; m.frustumCulled = false; } }); });
       return p;
     }
-    const keeper = person(KP[0], KP[1], KP[2], (ok) => G.loadNPCChar(ver, who[1], Object.assign({ free: true, apron: woman ? undefined : parseInt(APRON[k].slice(1), 16) }, who[2]), (c) => { c.tint({ top: woman ? 0xe8e2d4 : 0xf0efe9, bottom: 0x23252b, skin: who[2].skin, hair: who[2].hair }); ok(c); }, () => {}));
+    const keeper = person(KP[0], KP[1], KP[2], (ok) => G.loadNPCChar(ver, who[1], Object.assign({ free: true, apron: woman || [14, 17, 20].includes(k) ? undefined : parseInt((APRON[k] || '#2f4a5e').slice(1), 16) }, who[2]), (c) => { c.tint({ top: woman ? 0xe8e2d4 : 0xf0efe9, bottom: 0x23252b, skin: who[2].skin, hair: who[2].hair }); ok(c); }, () => {}));
     // השליח עצמו, בחנויות שבהן משנים מראה
     let me = null;
     function dressMe(look) {
@@ -232,8 +243,9 @@
       scene.add(served);
     }
 
-    const CAM = salon ? (k === 6 ? [[0.42, 1.5, 1.95], [0.02, 1.2, 0.2]] : [[0.12, 1.6, 2.0], [0.12, 1.44, -0.1]]) : [[0, 1.62, 2.15], [0, 1.16, -0.5]];
+    const CAM = salon ? (k === 6 ? [[0.42, 1.5, 1.95], [0.02, 1.2, 0.2]] : k === 14 ? [[0.12, 1.35, 3.2], [0.12, 0.78, -0.1]] : [[0.12, 1.6, 2.0], [0.12, 1.44, -0.1]]) : [[0, 1.62, 2.15], [0, 1.16, -0.5]];
     const cp = v3.clone(), ct = v3.clone();
+    let wash = 0, washDone = null, wa = 0;
     let t = 0, cut = 0, cutDone = null, snipT = 0, talk = 0;
     const H0 = [[0.14, 1.4, 0.5, 0.6], [-0.14, 1.4, 0.5, 0.6]];
     return {
@@ -241,7 +253,9 @@
       say() { talk = 2.2; },
       // כל הדמויות מוכנות לציור
       get waiting() { return people.some((p) => !p.on); },
-      get cutting() { return cut > 0; },
+      get cutting() { return cut > 0 || wash > 0; },
+      // כביסה: השליח מחכה מאחור, התוף מסתובב מהר, ואז הוא יוצא בחליפה הנקייה
+      doWash(done) { wash = 3.4; washDone = done; if (me) { me.h.position.y = me.y = -6; } },
       cutHair(done) { cut = 5.2; cutDone = done; cape.position.y = 0; },
       update(dt) {
         t += dt; talk -= dt;
@@ -258,6 +272,8 @@
           p.rc.update(dt, p.st);
           if (!p.on && p.rc.ready()) { p.on = true; p.h.position.y = p.y; if (p.old) { const o = p.old; p.old = null; scene.remove(o.h); if (o.rc) o.rc.dispose(); people.splice(people.indexOf(o), 1); } }
         }
+        if (drum) { wa += dt * (wash > 0 ? 9 : 1.6); drum.rotation.z = wa; }
+        if (wash > 0 && (wash -= dt) <= 0) { wash = 0; const f = washDone; washDone = null; if (f) f(); }
         if (spin) spin.rotation.y = t * (k === 11 ? 0.8 : 1.4);
         if (cut > 0) {
           cut -= dt;
@@ -322,16 +338,85 @@
     // ---------- מה עושים בכל חנות ----------
     function home(t) {
       const k = cur.k, L = [];
-      if (FOOD[k]) for (const it of FOOD[k]) L.push([it[0] + NIS(PRICE[it[1]]), () => buy(it)]);
+      if (foodOf(cur)) for (const it of foodOf(cur)) L.push([it[0] + NIS(PRICE[it[1]]), () => buy(it)]);
       if (k === 4) L.push(['📖 לקרוא משפט', read], ['🎁 ספר לבית חב״ד' + NIS(PRICE.book), () => gift('book', 'ספר חדש לספרייה', '📚')]);
       if (k === 5) L.push(['💐 זר לשבת לבית חב״ד' + NIS(PRICE.flowers), () => gift('flowers', 'זר לשבת', '💐')]);
       if (k === 6) L.push(['✂️ תספורת' + NIS(PRICE.cut), cuts], ['🌀 פאות' + NIS(PRICE.payot), payot]);
       if (k === 8) L.push(['🎩 כובע או כיפה', hats], ['🕯️ נרות שבת לבית חב״ד' + NIS(PRICE.candles), () => gift('candles', 'נרות שבת', '🕯️')]);
       if (k === 10) L.push(['👓 לבחור משקפיים', glasses]);
+      if (k > 11) special(L);
       L.push(room.woman ? ['🕯️ להציע נרות שבת', candles] : ['✡️ להציע תפילין', tef]);
       if (!room.salon) L.push(['🪙 צדקה' + NIS(5), coin], mine() ? ['✖ לבטל את המשלוח', drop, { dim: true }] : ['📦 לעשות משלוח', offer]);
       menu(L);
       if (t) say(t);
+    }
+    // ---------- החנויות המיוחדות (js/shopx.js) ----------
+    function special(L) {
+      const k = cur.k, m = cur.m, g = X.GIFTS[k === 22 ? 'kids' : m];
+      if (k === 12) L.push(['🧺 לכבס את החליפה', suits]);
+      if (k === 14) L.push(['👟 למדוד נעליים', shoes]);
+      if (k === 15) for (const [label, id, n, t] of X.TUNE[m === 'bike' ? 'bike' : 'tank']) if (!owned(id, n)) L.push([label + NIS(n), () => { if (!own(id, n)) return; api.tuneUp(); api.save(); if (A.success) A.success(); toast('🔧 ' + t, 'gold'); home(t); }]);
+      if (k === 15 && m !== 'bike') L.push(['🫧 לשטוף את הטנק' + NIS(30), () => { if (!buyFor(30)) return; joy(3); if (A.success) A.success(); toast('🫧 הטנק נוצץ! +3 שמחה', 'gold'); say('אפשר לראות את עצמך בדלת. איזה ברק!'); }]);
+      if (k === 20) L.push(['💪 להתאמן', () => train(0)]);
+      if (m === 'clinic') L.push(['😊 לשמח את הממתינים', cheer]);
+      const j = X.JOB[k === 13 || k === 17 ? m : k === 19 ? 'pets' : k === 22 ? 'kids' : ''];
+      if (j) L.push([j.t, () => work(j)]);
+      if (g) { const [n, ic, p] = X.GIFT[g]; L.push([ic + ' ' + n + ' לבית חב״ד' + NIS(p), () => gift(g, n, ic, p)]); }
+    }
+    let joke = 0;
+    function cheer() { if (once('cheer')) { joy(3); api.addCommunity(1); } say(X.CHEER[joke++ % X.CHEER.length]); }
+    function suits() {
+      const now = look().suitC || null;
+      menu(X.SUITS.map(([n, c, p, t]) => [n + NIS(p), () => {
+        if (!buyFor(p)) return;
+        menu([]);
+        say('נכנסת למכונה… רגע, קודם מרוקנים כיסים!');
+        A.whoosh && A.whoosh(0.7);
+        room.doWash(() => { look().suitC = c; dirty = true; room.dressMe(look()); api.save(); if (once('suit')) joy(2); if (A.success) A.success(); home(t); });
+      }, { on: c === now }]).concat([back]));
+      say('כביסה וגיהוץ. איך תרצה לצאת מכאן?');
+    }
+    function shoes(t) {
+      const now = look().shoes || null;
+      menu(X.SHOES.map(([n, c, p, u, run]) => [n + (owned(n, p) ? '' : NIS(p)), () => { if (!own(n, p)) return; change({ shoes: c || undefined, run: run ? 1 : 0 }, u); shoes(u); }, { on: c === now }]).concat([back]));
+      say(typeof t === 'string' ? t : 'איזה זוג נמדוד?');
+    }
+    // אימון: עשר חזרות בקצב שלך, ובסוף כוח לרוץ
+    function train(n) {
+      if (n >= 10) { boost = 300; if (once('train')) joy(2); if (A.success) A.success(); toast('⚡ חמש דקות של ריצה מהירה', 'gold'); return home('עשר! איזה כוח. לך תרוץ קצת.'); }
+      menu([['💪 עוד אחת! ' + n + '/10', () => train(n + 1)], back]);
+      say(n === 0 ? 'עשר חזרות. גב ישר, ונושמים!' : n === 5 ? 'חצי! אל תוותר עכשיו.' : n === 9 ? 'אחרונה, הכי חשובה!' : ['יפה!', 'עוד!', 'מצוין!'][n % 3]);
+    }
+    // עבודה קצרה: שלוש שאלות, תשלום על כל תשובה נכונה מהפעם הראשונה. אחר כך הפסקה של כמה דקות
+    function work(j) {
+      const T0 = S().workT || (S().workT = {}), id = key(), left = Math.ceil(((T0[id] || 0) + 480000 - Date.now()) / 60000);
+      if (left > 0 && left < 9) return say('סיימנו להיום הכול, תודה! תחזור בעוד ' + (left === 1 ? 'דקה' : left + ' דקות') + '.');
+      const R = Math.random, pool = j.q ? j.q.slice().sort(() => R() - 0.5).slice(0, 3) : [0, 1, 2].map(() => j.make(R));
+      let i = 0, good = 0;
+      const next = () => {
+        if (i === pool.length) {
+          room.serve(null);
+          T0[id] = Date.now();
+          if (j.joy) { joy(good * j.joy); if (good) toast('🎈 +' + good + ' שמחה', 'gold'); } else if (good) { api.earn(good * j.pay, 'עבודה טובה!'); wallet(); }
+          if (once('work')) api.addCommunity(1);
+          if (A.success && good) A.success();
+          api.save();
+          return home(good ? j.end : 'לא נורא, גם ככה למדנו משהו.');
+        }
+        const [t, ok, b, c, it] = pool[i++], ops = [ok, b, c].sort(() => R() - 0.5);
+        room.serve(it || null);
+        say(i + '/' + pool.length + ' · ' + t);
+        let first = true;
+        const ask = () => menu(ops.map((o) => [o, () => {
+          if (o === ok) { if (first) good++; return next(); }
+          first = false;
+          ops.splice(ops.indexOf(o), 1);
+          ask();
+          say('לא בדיוק… ' + t);
+        }]).concat([['↩ להפסיק', () => { room.serve(null); home('אין בעיה, תודה על הרצון הטוב.'); }, { dim: true }]]));
+        ask();
+      };
+      next();
     }
     const key = () => api.city + '_' + D.indexOf(cur);
     function once(what) {
@@ -364,10 +449,10 @@
     }
     let qi = (Math.random() * QUOTES.length) | 0;
     function read() { const [a, b] = QUOTES[qi++ % QUOTES.length]; if (once('read')) joy(1); say(a + ' — ' + b); }
-    function gift(id, name, ic) {
+    function gift(id, name, ic, cost) {
       const b = S().bag || (S().bag = {});
       if (b[id]) return say('כבר יש לך ' + name + ' בתיק. קח אותו לבית חב״ד!');
-      if (!buyFor(PRICE[id])) return;
+      if (!buyFor(cost || PRICE[id])) return;
       b[id] = 1;
       api.save();
       say('בשמחה! ארזתי יפה.');
@@ -439,7 +524,7 @@
     function offer() {
       const a = address();
       if (!a) return say('אין כרגע משלוחים. נסה עוד מעט.');
-      deal = { x: a.x, z: a.z, name: a.name, what: WHAT[cur.k], pay: 5 * Math.round((18 + a.len / 28) / 5), tip: 10, left: Math.round(a.len / 6 + 45), city: api.city };
+      deal = { x: a.x, z: a.z, name: a.name, what: WHAT[cur.k] || X.WHAT[cur.k] || 'חבילה', pay: 5 * Math.round((18 + a.len / 28) / 5), tip: 10, left: Math.round(a.len / 6 + 45), city: api.city };
       menu([['✓ לוקח!', take], ['לא עכשיו', () => home('בסדר, אני פה.'), { dim: true }]]);
       say(deal.what + ' ל' + deal.name + ', ' + Math.round(a.len / 10) * 10 + ' מטר. משלמים ' + deal.pay + ' ₪, ועוד ' + deal.tip + ' ₪ טיפ אם מגיעים מהר.');
     }
@@ -504,8 +589,9 @@
       document.body.classList.add('in-shop');
       waitT = 0;
       A.door && A.door('car');
-      home(HI[d.k]);
+      home(d.k > 11 ? X.hi(d) : HI[d.k]);
     }
+    const GOT = Object.entries(X.GIFT || {}).map(([id, g]) => [id, g[1] + ' ' + g[3]]);
     let waitT = 0;
     function close() {
       if (!cur || (room && room.cutting)) return;
@@ -546,7 +632,7 @@
         if (boost > 0) boost -= dt;
         jobTick(dt, p);
         const b = S().bag, c = W.places.chabadDoor;
-        if (b && c && Math.hypot(p.x - c.x, p.z - c.z) < 5) for (const [id, t] of [['flowers', '💐 הזר לשבת עומד על השולחן בבית חב״ד'], ['book', '📚 הספר החדש נכנס לספרייה של בית חב״ד'], ['candles', '🕯️ נרות השבת הגיעו לבית חב״ד']]) if (b[id]) { delete b[id]; api.addJoy(5); api.addCommunity(1); toast(t + ' · +5 שמחה', 'gold'); api.save(); break; }
+        if (b && c && Math.hypot(p.x - c.x, p.z - c.z) < 5) for (const [id, t] of [['flowers', '💐 הזר לשבת עומד על השולחן בבית חב״ד'], ['book', '📚 הספר החדש נכנס לספרייה של בית חב״ד'], ['candles', '🕯️ נרות השבת הגיעו לבית חב״ד'], ...GOT]) if (b[id]) { delete b[id]; api.addJoy(5); api.addCommunity(1); toast(t + ' · +5 שמחה', 'gold'); api.save(); break; }
       },
       interactable(p) {
         let best = null, bd = 1.75;
