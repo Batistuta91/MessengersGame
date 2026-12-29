@@ -515,9 +515,10 @@
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.xyz += uSunV * 2.1;\n#endif');
       // uCut: x — מה מעל הצוואר מוסתר (גוף ראשון), y — הכול מוסתר (הצל נשאר), w — קו השיער מתחת לכובע
       const hide = o.head || /^(hair|eye)$/.test(kind) ? 'if (uCut.x > 0.5) discard;\n' : 'if (uCut.y > 0.5 || (uCut.x > 0.5 && vB.y > uJaw0 - 0.10 && abs(vB.x) < 0.13)) discard;\n';
+      const slv = kind === 'cloth' && !o.head ? 'if (uSlvP.w > 0.0) { vec3 sv = vB - uSlvP.xyz; float sl = dot(sv, uSlvD.xyz); if (sl > 0.0 && length(sv - uSlvD.xyz * sl) < uSlvP.w + sl * 0.12) discard; }\n' : '';
       const trim = cut === 'hat' ? 'if (vB.y > uCut.w + (uEye.z - 0.05 - vB.z) * -0.12) discard;\n' : cut === 'neat' || cut === 'crop' ? 'if ((vB.z > uEye.z - 0.05 && abs(vB.x) < 0.078 && vB.y < uEye.y + ' + (cut === 'crop' ? '0.050' : '0.036') + ' + 0.006 * sin(vB.x * 190.0) + 0.004 * sin(vB.x * 470.0)) || (vB.y < uEye.y - ' + (cut === 'crop' ? '0.004' : '0.034') + ' - 0.004 * sin(vB.z * 300.0) && vB.z < uEye.z - 0.05)) discard;\n' : cut === 'fringe' ? 'if (vB.z > uEye.z - 0.05 && abs(vB.x) < 0.078 && vB.y < uEye.y + 0.032 + 0.005 * nn(vec2(vB.x * 420.0, 0.0)) - 1.1 * max(abs(vB.x) - 0.05, 0.0)) discard;\n' : cut === 'bob' ? 'if (vB.z > uEye.z - 0.02 && abs(vB.x) < 0.052 && vB.y < uEye.y + 0.032 + 0.005 * nn(vec2(vB.x * 420.0, 0.0)) + 0.5 * max(abs(vB.x) - 0.042, 0.0)) discard;\n' : '';
-      sh.fragmentShader = def + FHEAD + 'uniform float uJaw0;\n' + sh.fragmentShader
-        .replace('void main() {', 'void main() {\n' + hide + trim)
+      sh.fragmentShader = def + FHEAD + (slv ? 'uniform vec4 uSlvP, uSlvD;\n' : '') + 'uniform float uJaw0;\n' + sh.fragmentShader
+        .replace('void main() {', 'void main() {\n' + hide + slv + trim)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + COL[kind])
         .replace('#include <fog_fragment>', '{ vec3 wV = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz), wN = normalize((vec4(normal, 0.0) * viewMatrix).xyz); float nv = clamp(dot(wV, wN), 0.0, 1.0);\n' + TAIL[kind] + '}\n#include <fog_fragment>');
       if (o.soft) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'if (diffuseColor.a < mix(0.10, 0.62, fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))))) discard;');
@@ -783,6 +784,152 @@
     return g;
   }
 
+  // ================= תפילין =================
+  // נבנות על הגוף עצמו: רדיוס הזרוע, כף היד והראש נמדד מהרשת של כל דמות, והרצועות נצמדות אליו.
+  // בגב כל חלק: העצם שאליה הוא צמוד. wraps — שבע הכריכות, כל אחת באותו מספר משולשים, כדי לגלות אותן אחת אחת
+  const STRAP = 0x17181d, BOX = 0x1c1d22;
+  function limbOf(m, bone, kid) {
+    const b = IX[bone] * 3, k = IX[kid] * 3, R = m.RP, ax = new T.Vector3(R[k] - R[b], R[k + 1] - R[b + 1], R[k + 2] - R[b + 2]), L = ax.length();
+    ax.divideScalar(L);
+    const f = new T.Vector3(0, 0, 1).addScaledVector(ax, -ax.z).normalize(), u = new T.Vector3().crossVectors(f, ax).normalize(), o = new T.Vector3(R[b], R[b + 1], R[b + 2]);
+    if (u.y < 0) u.negate();
+    // נקודות העור או הבגד סביב העצם: [לאורך, זווית (0 — לפנים, רבע סיבוב — למעלה), רדיוס]
+    const pts = (kind) => {
+      const out = [], v = new T.Vector3();
+      for (const p of m.parts) {
+        if (!kind.test(p.kind)) continue;
+        const q = p.geo.attributes.position, si = p.geo.attributes.skinIndex, sw = p.geo.attributes.skinWeight;
+        for (let i = 0; i < q.count; i++) {
+          let bi = si.getX(i), w = sw.getX(i);
+          if (sw.getY(i) > w) { bi = si.getY(i); w = sw.getY(i); }
+          if (sw.getZ(i) > w) { bi = si.getZ(i); w = sw.getZ(i); }
+          if (sw.getW(i) > w) bi = si.getW(i);
+          if (m.order[bi] !== IX[bone]) continue;
+          const C = m.C[bi], x = q.getX(i), y = q.getY(i), z = q.getZ(i);
+          v.set(C[0] * x + C[4] * y + C[8] * z + C[12], C[1] * x + C[5] * y + C[9] * z + C[13], C[2] * x + C[6] * y + C[10] * z + C[14]);
+          const a = v.dot(f), e = v.dot(u);
+          out.push([v.dot(ax) / L, Math.atan2(e, a), Math.hypot(a, e), bi]);
+        }
+      }
+      return out;
+    };
+    return { o, ax, f, u, L, pts, at: (t, a, r) => o.clone().addScaledVector(ax, t * L).addScaledVector(f, Math.cos(a) * r).addScaledVector(u, Math.sin(a) * r), out: (a) => f.clone().multiplyScalar(Math.cos(a)).addScaledVector(u, Math.sin(a)) };
+  }
+  // רדיוס המעטפת: הגדול ביותר בסביבה, מוחלק
+  const hull = (P, win, def, tight) => (t, a) => {
+    let s = 0, n = 0;
+    for (const da of tight ? [-0.16, 0, 0.16] : [-0.35, 0, 0.35]) {
+      let r = 0;
+      for (const p of P) if (Math.abs(p[0] - t) < win && Math.cos(p[1] - a - da) > (tight || 0.9) && p[2] > r) r = p[2];
+      if (r) { s += r * (da ? 1 : 2); n += da ? 1 : 2; }
+    }
+    return n ? s / n : def;
+  };
+  // רצועת עור: נתיב של [נקודה, כיוון החוצה], רוחב ועובי. הקצוות מעוגלים מעט כדי שהאור יתפוס אותם
+  function strap(path, w, acc) {
+    const P = acc.p, C = acc.c, h = 0.0017, k = new T.Color(STRAP), n = path.length, rows = [], s = new T.Vector3(), t = new T.Vector3();
+    for (let i = 0; i < n; i++) {
+      t.subVectors(path[Math.min(n - 1, i + 1)][0], path[Math.max(0, i - 1)][0]);
+      s.crossVectors(path[i][1], t).normalize();
+      rows.push([[-0.5, -0.0012, 0.75], [-0.42, h, 1.5], [0.42, h, 1.5], [0.5, -0.0012, 0.75]].map(([x, y, b]) => [path[i][0].clone().addScaledVector(s, x * w).addScaledVector(path[i][1], y), b]));
+    }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < 3; j++) for (const q of [rows[i][j], rows[i][j + 1], rows[i + 1][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]]) { P.push(q[0].x, q[0].y, q[0].z); C.push(k.r * q[1], k.g * q[1], k.b * q[1]); }
+  }
+  const strapGeo = (acc) => {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(acc.p, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(acc.c, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array((acc.p.length / 3) * 2), 2));
+    g.computeVertexNormals();
+    return g;
+  };
+  // הבית: תיתורא רחבה, קובייה, מעברתא שבה עוברת הרצועה, ובשל ראש גם שי״ן בולטת משני הצדדים (של שלושה ושל ארבעה ראשים)
+  function bayit(head) {
+    const s = head ? 0.038 : 0.036, b = s + 0.014, L = [[rbox(b, 0.011, b, 0.0015), BOX, 0, 0.0055, 0], [rbox(s, s, s, 0.0015), 0x202228, 0, 0.011 + s / 2, 0], [rbox(b * 0.8, 0.011, 0.014, 0.003), BOX, 0, 0.0055, -b / 2 - 0.005], [new T.BoxGeometry(b + 0.0006, 0.0008, b + 0.0006), 0x55585f, 0, 0.0055, 0]];
+    if (head) for (const e of [1, -1]) {
+      const n = e > 0 ? 4 : 3, x = e * (s / 2 + 0.0006), y0 = 0.011 + s * 0.2, c = 0x4a4d55;
+      L.push([new T.BoxGeometry(0.002, 0.003, s * 0.5), c, x, y0, 0]);
+      for (let i = 0; i < n; i++) { const u = (i / (n - 1) - 0.5) * 2, zt = u * s * 0.36, zb = u * s * 0.2, len = s * 0.52; L.push([new T.BoxGeometry(0.002, len, 0.0026), c, x, y0 + len / 2, (zt + zb) / 2, Math.atan2(zt - zb, len)]); L.push([new T.BoxGeometry(0.0022, 0.0042, 0.0058), c, x, y0 + len, zt]); }
+    }
+    return fuse(L);
+  }
+  function tefGeos(m) {
+    const G0 = {}, U = limbOf(m, 'upperarm_l', 'lowerarm_l'), F = limbOf(m, 'lowerarm_l', 'hand_l'), H = limbOf(m, 'hand_l', 'middle_01_l'), W = 0.0115, V3 = T.Vector3, acc = () => ({ p: [], c: [] });
+    const pf = F.pts(/^body$/), long = F.pts(/^(cloth|top)$/).length > 20, k = F.L / 0.25;
+    // שרוול ארוך: בדגם אין עור מתחתיו, לכן הזרוע נבנית כאן לפי פרופיל של זרוע
+    const prof = (P) => (t) => { let i = 0; while (i < P.length - 2 && t > P[i + 1][0]) i++; const a = P[i], b = P[i + 1]; return G.lerp(a[1], b[1], sm(a[0], b[0], t)) * k; };
+    const pu = prof([[0.4, 0.05], [0.68, 0.047], [1.0, 0.04]]), pw = prof([[0, 0.041], [0.2, 0.044], [0.5, 0.037], [0.8, 0.0285], [1, 0.027]]);
+    const ru = long ? pu : hull(U.pts(/^body$/), 0.09, 0.046 * k), rf = long ? (t, a) => Math.max(pw(t), t > 0.72 ? hull(pf, 0.06, 0)(t, a) : 0) : hull(pf, 0.07, 0.03 * k);
+    const SM = 2.7, ring = (L, r, t0, slope, a0, K, lift) => { const o = []; for (let i = 0; i <= K; i++) { const a = a0 + (i / K) * Math.PI * 2, t = t0 + (slope * i) / K; o.push([L.at(t, a, r(t, a) + lift), L.out(a)]); } return o; };
+    // של יד: הבית על שריר הזרוע, נוטה אל הלב
+    const A0 = 0.3, tb = 0.7, up = acc();
+    strap(ring(U, ru, tb - 0.02, 0.03, SM, 30, 0.0012), W, up);
+    strap(ring(U, ru, tb + 0.1, 0.05, SM, 30, 0.0012), W, up);
+    strap([0.86, 0.92, 0.98, 1.03].map((t) => [U.at(t, A0 + 0.45, ru(Math.min(1, t), A0) + 0.002), U.out(A0 + 0.45)]), W, up);
+    const bg = bayit(false), n = U.out(A0), z = U.ax.clone(), x = new V3().crossVectors(n, z).normalize();
+    bg.applyMatrix4(new T.Matrix4().makeBasis(x, n, z).setPosition(U.at(tb, A0, ru(tb, A0) - 0.001)));
+    G0.box = bg; G0.up = strapGeo(up);
+    // שבע הכריכות
+    const w7 = acc();
+    for (let i = 0; i < 7; i++) strap(ring(F, rf, 0.13 + i * 0.096, 0.096, SM, 34, 0.0012), W, w7);
+    G0.wraps = strapGeo(w7); G0.per = w7.p.length / 21;
+    // כף היד: שתי כריכות סביבה, ורצועה מהאמה אליה
+    const rh = hull(H.pts(/^body$/).filter((p) => p[2] < 0.056), 0.1, 0.02, 0.975), ha = acc();
+    strap(ring(H, rh, 0.52, 0.16, 0.6, 30, 0.0014), W * 0.95, ha);
+    strap(ring(H, rh, 0.86, -0.2, 0.9, 30, 0.0026), W * 0.95, ha);
+    G0.hand = strapGeo(ha);
+    const wr = acc(); strap([0.8, 0.88, 0.95, 1.02].map((t, i) => { const a = SM + i * 0.5; return [F.at(t, a, rf(t, a) + 0.002), F.out(a)]; }), W, wr); G0.wrist = strapGeo(wr);
+    // שלוש כריכות על האצבע האמצעית: שתיים בפרק התחתון ואחת באמצעי
+    for (const [nm, bone, kid, ts] of [['f1', 'middle_01_l', 'middle_02_l', [0.42, 0.72]], ['f2', 'middle_02_l', 'middle_03_l', [0.5]]]) { const Q = limbOf(m, bone, kid), r = hull(Q.pts(/^body$/), 0.3, 0.009), c = acc(); for (const t of ts) strap(ring(Q, r, t, 0.06, 0, 18, 0.0008), 0.0085, c); G0[nm] = strapGeo(c); }
+    // של ראש: רצועה מקו השיער אל העורף, הבית מעל המצח ובאמצע, והקשר מאחור
+    const c0 = new V3(0, m.eye.y + 0.035, m.eye.z - 0.075), HP = m.headPts.map((p) => { const d = p.clone().sub(c0), l = d.length(); return [d.x / l, d.y / l, d.z / l, l]; });
+    const far = (d) => { const L = []; for (const e of HP) if (e[0] * d.x + e[1] * d.y + e[2] * d.z > 0.988) L.push(e[3]); if (!L.length) return 0.1; L.sort((p, q) => q - p); return L[Math.min(L.length - 1, (L.length * 0.12) | 0)]; };
+    const yf = 0.062, yb = -0.055, hp = (a) => { const y = (yf + yb) / 2 + ((yf - yb) / 2) * Math.cos(a), d = new V3(); let h = 0.09, r = 0.1; for (let i = 0; i < 5; i++) { d.set(Math.sin(a) * h, y, Math.cos(a) * h).normalize(); r = far(d); h = Math.sqrt(Math.max(0.0025, r * r - y * y)); } return [c0.clone().addScaledVector(d, r + 0.0022), d.clone()]; };
+    const K = 56, raw = []; for (let i = 0; i < K; i++) raw.push(hp((i / K) * Math.PI * 2));
+    const hb = []; for (let i = 0; i <= K; i++) { const p = new V3(); let w = 0; for (let j = -3; j <= 3; j++) { const q = 4 - Math.abs(j); p.addScaledVector(raw[(i + j + K) % K][0], q); w += q; } p.divideScalar(w); const d = raw[i % K][1].clone(); d.y *= 0.35; hb.push([p.addScaledVector(raw[i % K][1], 0.002), d.normalize()]); }
+    const hs = acc(); strap(hb, W * 1.05, hs);
+    const nd = new V3(0, 0.62, 0.78).normalize(), nr = far(nd), hg = bayit(true), zz = new V3(0, 0.78, -0.62), base = c0.clone().addScaledVector(nd, nr + 0.001);
+    // המעברתא פונה לאחור (אל הקדקוד), והשי״ן לצדדים
+    hg.applyMatrix4(new T.Matrix4().makeBasis(new V3(1, 0, 0), nd, zz.clone().negate()).setPosition(base));
+    G0.hbox = hg;
+    const kn = hb[K / 2][0], kg = fuse([[rbox(0.026, 0.022, 0.009, 0.003), STRAP, kn.x, kn.y - 0.002, kn.z - 0.003], [rbox(0.012, 0.024, 0.011, 0.003), 0x24262c, kn.x + 0.005, kn.y - 0.004, kn.z - 0.004]]);
+    G0.knot = kg; G0.band = strapGeo(hs);
+    // שני קצות הרצועה: מהעורף, על הכתפיים, ותלויים על החזה
+    const T0 = [], nk = m.RP[IX.neck_01 * 3 + 1], v = new V3();
+    for (const p of m.parts) if (/^(body|cloth|top)$/.test(p.kind)) { const q = p.geo.attributes.position; for (let i = 0; i < q.count; i++) { v.fromBufferAttribute(q, i); if (Math.abs(v.x) < 0.14 && v.y < nk + 0.05 && v.y > nk - 0.5) T0.push(v.clone()); } }
+    const topY = (x, z) => { let y = -9; for (const p of T0) if (Math.abs(p.x - x) < 0.013 && Math.abs(p.z - z) < 0.022 && p.y > y) y = p.y; return y; }, frontZ = (x, y) => { let q = -9; for (const p of T0) if (Math.abs(p.x - x) < 0.022 && Math.abs(p.y - y) < 0.022 && p.z > q) q = p.z; return q; };
+    const tl = acc();
+    for (const s of [1, -1]) {
+      const pts = [[kn.x + s * 0.008, kn.y - 0.012, kn.z - 0.002], [s * 0.036, kn.y - 0.05, kn.z + 0.006], [s * 0.064, Math.min(kn.y - 0.08, nk + 0.045), kn.z + 0.022]];
+      for (const zc of [-0.045, -0.015, 0.015, 0.04]) { const y = topY(s * 0.088, zc); if (y > 0) pts.push([s * 0.084, y + 0.007, zc]); }
+      let last = pts[pts.length - 1];
+      for (let i = 1; i <= 11; i++) { const y = last[1] - 0.012 - i * 0.032, xx = s * (0.083 - i * 0.0014), f = frontZ(xx, y); if (f > -1 && y < last[1] - 0.02) pts.push([xx, y, Math.max(f + 0.006, i > 1 ? pts[pts.length - 1][2] - 0.012 : -1)]); }
+      const cv = new T.CatmullRomCurve3(pts.map((p) => new V3(...p)), false, 'centripetal'), path = [], cc = new V3(0, 0, 0);
+      for (let i = 0; i <= 44; i++) { const p = cv.getPointAt(i / 44), tg = cv.getTangentAt(i / 44); cc.set(p.x * 0.5, 0, p.z + (p.y > nk - 0.02 ? 0 : 0.1)); if (p.y > nk - 0.01) cc.set(0.3 * p.x, 1, p.z * 2); cc.addScaledVector(tg, -cc.dot(tg)).normalize(); path.push([p, cc.clone()]); }
+      strap(path, W, tl);
+    }
+    G0.tails = strapGeo(tl);
+    if (long) {
+      // הזרוע החשופה, המרפק והשרוול המקופל
+      const tube = (L, r, a, b, n1) => { const R = []; for (let i = 0; i <= n1; i++) { const t = a + ((b - a) * i) / n1, w = []; for (let j = 0; j < 22; j++) { const an = (j / 22) * Math.PI * 2; w.push(L.at(t, an, (r(t, an) - 0.0012) * (1 + 0.05 * Math.cos(an - 0.3) * (1 - t))).toArray()); } R.push(w); } return sheet(R, true); };
+      const white = (g) => { const n2 = g.attributes.position.count; g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(n2 * 3).fill(1), 3)); g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(n2 * 2), 2)); return g; };
+      G0.armU = white(tube(U, pu, 0.4, 1.0, 9)); G0.armF = white(tube(F, (t) => pw(t), 0, 0.84, 14));
+      G0.elbow = white(new T.SphereGeometry(0.0405 * k, 18, 12).translate(F.o.x, F.o.y, F.o.z));
+      const cu = []; const cr = hull(U.pts(/^(cloth|top)$/), 0.09, 0.06); for (const [t, d] of [[0.36, 0.001], [0.385, 0.009], [0.43, 0.011], [0.455, 0.005], [0.475, 0.011], [0.52, 0.01], [0.545, 0.003], [0.54, -0.012]]) { const w = []; for (let j = 0; j < 24; j++) { const an = (j / 24) * Math.PI * 2; w.push(U.at(t, an, (t < 0.37 ? cr(0.34, an) - 0.004 : Math.min(0.074, cr(0.42, an))) + d + 0.0012 * Math.sin(an * 5 + t * 40)).toArray()); } cu.push(w); }
+      G0.cuff = white(sheet(cu, true));
+      // הנקודה והכיוון שמהם והלאה השרוול של הבגד לא מצויר, בתנוחה שבה הרשת שמורה
+      const up2 = U.pts(/^(cloth|top)$/), bi = up2.length ? up2[0][3] : 0, inv = new T.Matrix4().fromArray(m.C[bi]).invert(), fp = F.pts(/^(cloth|top)$/), a = U.ax.clone().multiplyScalar(0.44 * U.L).applyMatrix4(inv), b = F.ax.clone().multiplyScalar(F.L).applyMatrix4(new T.Matrix4().fromArray(m.C[fp[0][3]]).invert());
+      G0.cutP = new T.Vector4(a.x, a.y, a.z, 0.13); b.sub(a).normalize(); G0.cutD = new T.Vector4(b.x, b.y, b.z, 0);
+    }
+    return G0;
+  }
+  // סידור פתוח
+  const siddurGeo = () => {
+    const L = [[rbox(0.235, 0.006, 0.165, 0.002), 0x1d2c4c, 0, 0, 0]];
+    for (const s of [1, -1]) { for (let i = 0; i < 5; i++) L.push([rbox(0.108 - i * 0.002, 0.004, 0.152, 0.001), i % 2 ? 0xe9e2cf : 0xf7f2e4, s * (0.056 - i * 0.0006), 0.005 + i * 0.0035, 0, 0, 0, s * (0.05 + i * 0.012)]); for (let r = 0; r < 11; r++) L.push([new T.BoxGeometry(0.082 - ((r * 7) % 4) * 0.006, 0.0006, 0.0035), 0x5b5648, s * 0.056, 0.0232, -0.058 + r * 0.0115, 0, 0, s * 0.098]); }
+    return fuse(L);
+  };
+
   // ================= דמות =================
   const once = (m, k, f) => (m.memo || (m.memo = {}))[k] || (m.memo[k] = f());
   // מאגרי עבודה משותפים (כל דמות מחושבת לבד, אחת אחרי השנייה)
@@ -812,6 +959,7 @@
     const U = {
       uEye: { value: new T.Vector4(m.eye.x, m.eye.y, m.eye.z, m.R) }, uJaw: { value: new T.Vector4(m.hingeY, m.hingeZ, 0, 0) }, uFace: { value: new T.Vector4() },
       uCut: { value: new T.Vector4(0, 0, m.sole, 9) }, uJaw0: { value: m.RP[IX.neck_01 * 3 + 1] + 0.005 }, uSwing: { value: new T.Vector2() },
+      uSlvP: { value: new T.Vector4(0, 0, 0, 0) }, uSlvD: { value: new T.Vector4(0, 0, 0, 0) }, // שרוול שמאל שמקופל לתפילין
     };
     const bones = m.order.map(() => new T.Bone()), sk = new T.Skeleton(bones, bones.map(() => new T.Matrix4()));
     sk.computeBoneTexture();
@@ -903,8 +1051,8 @@
       return me;
     };
     const isKip = !opts.hat && !has('cap');
-    if (headGeo) hook('head', headGeo, isKip ? 'cloth' : 'acc', { head: 1 }, true);
-    for (const g of extra) hook('head', g, 'acc', { head: 1 });
+    const headMe = headGeo ? hook('head', headGeo, isKip ? 'cloth' : 'acc', { head: 1 }, true) : null, extraMe = [];
+    for (const g of extra) extraMe.push(hook('head', g, 'acc', { head: 1 }));
     if (pack) {
       const y = m.RP[IX.spine_03 * 3 + 1] - 0.02, b = bandOf(m, cloth, y - 0.12, y + 0.12, /^spine_0/), c = opts.backpack, c2 = new T.Color(c).multiplyScalar(0.72).getHex();
       const z = b.min.z - 0.062;
@@ -995,7 +1143,9 @@
       NAMES.forEach((nm, i) => { if (/^(index|middle|ring|pinky|thumb)/.test(nm) && nm.endsWith(side)) qmix(STAND, i * 4, IDLE.rot, i * 4, /^index/.test(nm) ? 0.22 : /^thumb/.test(nm) ? 0.3 : 0.32); });
     });
     const FING = NAMES.map((n) => /^(index|middle|ring|pinky|thumb)/.test(n)), LEGB = NAMES.map((n) => /^(pelvis|thigh|calf|foot|ball)/.test(n)), ARMB = NAMES.map((n) => /^(clavicle|upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)/.test(n));
-    const sd = Math.random() * 100, w = { loco: 0, sit: 0, ride: 0, air: 0, talk: 0, phone: 0, walk: 1, jog: 0, run: 0 };
+    const sd = Math.random() * 100, w = { tef: 0, tefS: 0, tefR: 0, loco: 0, sit: 0, ride: 0, air: 0, talk: 0, phone: 0, walk: 1, jog: 0, run: 0 };
+    let tef = null, tefM = null;
+    const ZERO4 = new T.Vector4(0, 0, 0, 0);
     let ph = Math.random(), v = 0, tt = sd, lx = 0, lz = 0, lr = 0, first = true, yawR = 0, look = [0, 0], eyes = [0, 0], sac = [0, 0], sacT = 0, blinkT = 1 + Math.random() * 3, blink = 0, jaw = 0, jawT = 0, swing = [0, 0], shuffle = 0, brow = 0, clipT = Math.random() * 3;
 
     function sample(c, t, k, sel) {
@@ -1048,6 +1198,10 @@
       to('loco', go ? 1 : 0, 9);
       to('talk', st.talk && !go && !ride ? 1 : 0, 4);
       to('phone', st.phoneUp ? 1 : 0, 5);
+      const TP = tef && tef.on && !ride && !go ? tef.pose : null;
+      to('tef', TP ? 1 : 0, 4.5);
+      to('tefS', TP === 'shema' ? 1 : 0, 4);
+      to('tefR', TP === 'read' ? 1 : 0, 4);
       const vs = v / SCALE / KP / SK, CW = CLIPS.Walk_Loop, CJ = CLIPS.Jog_Fwd_Loop, CS = CLIPS.Sprint_Loop; // מהירות ביחידות אורך רגל
       const wj = sm(2.0, 3.3, v), wr = sm(6.8, 9, v);
       to('walk', 1 - wj, 8);
@@ -1112,6 +1266,7 @@
       }
       if ((sacT -= dt) < 0) { sacT = 0.7 + Math.random() * 2.4; const k = st.look ? 0.05 : 0.22; sac[0] = (Math.random() - 0.5) * k * 2; sac[1] = (Math.random() - 0.5) * k; }
       if (!st.look && still > 0.5 && !st.talk) { ty = Math.sin(tt * 0.23 + sd * 3) * 0.35 * Math.max(0, Math.sin(tt * 0.11 + sd)); tp = 0.04 * Math.sin(tt * 0.31); }
+      if (w.tef > 0.02) { ty *= 1 - w.tef; tp = G.lerp(tp, TP === 'arm' ? 0.3 : TP === 'read' ? 0.4 : TP === 'shema' ? 0.16 : 0.02, w.tef); if (TP === 'arm') ty += 0.18 * w.tef; }
       const hyw = G.clamp(ty, -1.05, 1.05), hp = G.clamp(tp, -0.4, 0.45);
       look[0] += (hyw - look[0]) * ease(5, dt);
       look[1] += (hp - look[1]) * ease(5, dt);
@@ -1219,6 +1374,29 @@
           D.set(WQ, L.c * 4);
           fk(0, (i) => inHand[i] === s + 1);
         }
+      } else if (w.tef > 0.02) {
+        // שמאל לפנים ומעט כלפי מעלה בזמן הכריכה; ימין על העיניים ב״שמע ישראל״; שתיהן מחזיקות סידור בתפילה
+        const q = w.tefR, e = w.tefS, sit2 = w.sit > 0.5 ? 0.42 : 0;
+        const go2 = (s, x, y, z, f, th, k, curl) => {
+          const L = ARM[s], h = L.c * 3;
+          for (let i = 0; i < N; i++) if (inHand[i] === s + 1) qmix(LR, i * 4, GRIP.rot, i * 4, curl);
+          basisQ(BQ, 0, f[0], f[1], f[2], th[0], th[1], th[2]);
+          qmul(WQ, 0, BQ, 0, L.qh, 0);
+          for (let c = 0; c < 3; c++) VB[c] = -(RP[L.mid * 3 + c] - RP[h + c]) * 0.62;
+          vrot(VA, 0, WQ, 0, VB, 0);
+          const X = x + VA[0], Y = y + VA[1], Z = z + VA[2], sg = s ? -1 : 1;
+          limb(L, G.lerp(PO[h], X, k), G.lerp(PO[h + 1], Y, k), G.lerp(PO[h + 2], Z, k), sg * 0.55, -0.85, -0.3);
+          qmix(D, L.c * 4, WQ, 0, k);
+          fk(0, (i) => inHand[i] === s + 1);
+        };
+        const hs = m.H, y0 = m.sole;
+        go2(0, G.lerp(0.13, 0.095, q), y0 + hs * G.lerp(G.lerp(0.665, 0.60, e), 0.665, q) - sit2, G.lerp(G.lerp(0.40, 0.34, e), 0.335, q), [-0.3 - 0.2 * q, G.lerp(G.lerp(-0.12, -0.42, e), 0.2, q), 0.93], [0.55, 0.8, 0.1], w.tef, 0.35 + 0.2 * q);
+        if (e > 0.02 || q > 0.02) {
+          VB[0] = -0.012; VB[1] = m.eye.y - 0.006 - RP[HD * 3 + 1]; VB[2] = m.eye.z + 0.034 - RP[HD * 3 + 2];
+          vrot(VA, 0, D, HD * 4, VB, 0, PO, HD * 3);
+          const a = e / Math.max(0.001, e + q), ex = VA[0], ey = VA[1], ez = VA[2];
+          go2(1, G.lerp(-0.095, ex, a), G.lerp(y0 + hs * 0.665 - sit2, ey, a), G.lerp(0.335, ez, a), [G.lerp(0.53, 0.93, a), G.lerp(0.26, 0.34, a), G.lerp(0.8, -0.02, a)], [G.lerp(-0.55, -0.3, a), G.lerp(0.8, 0.94, a), 0.05], Math.max(e, q), G.lerp(0.55, 0.12, a));
+        }
       } else if (w.phone > 0.02) {
         // טלפון לאוזן: מרפק למטה ולצד, המכשיר מקביל ללחי
         const L = ARM[1], h = L.c * 3;
@@ -1254,8 +1432,11 @@
         me.matrix.elements[12] = VA[0]; me.matrix.elements[13] = VA[1]; me.matrix.elements[14] = VA[2];
         // בישיבה וברכיבה הציציות עולות אל צד הירך
         if (me === tz) { const k = Math.max(w.sit, w.ride); me.matrix.elements[13] += 0.115 * k; me.matrix.elements[14] += 0.03 * k; for (let c = 0; c < 3; c++) me.matrix.elements[c] *= 1 + 0.28 * k; }
+        if (me.userData.tef && tefM.warm) for (let c = 0; c < 11; c++) me.matrix.elements[c] *= 1e-4;
         me.matrixWorldNeedsUpdate = true;
       }
+      // השרוול נעלם רק כשהזרוע שמתחתיו מוכנה לציור
+      if (tefM && tefM.g.cutP && tef && tef.on && tef.box && !U.uSlvP.value.w && tefM.bare.every((q) => q._drawn && !q._wait)) U.uSlvP.value.copy(tefM.g.cutP);
       if (tz) {
         // החוטים תלויים כלפי מטה גם כשהאגן נוטה, ומתנדנדים עם הצעד
         E5[0] = -D[0]; E5[1] = -D[1]; E5[2] = -D[2]; E5[3] = D[3];
@@ -1281,6 +1462,39 @@
       F.w = eyes[1];
       brow += ((st.talk ? 0.0012 + 0.0016 * Math.max(0, Math.sin(tt * 1.3 + sd)) : 0) - brow) * ease(6, dt);
       U.uJaw.value.z = brow - cl * 0.0008;
+    }
+    // ---------- תפילין ----------
+    // o: { box — של יד, wraps — כמה כריכות, head — של ראש, hand — כף היד והאצבע, pose: 'arm' | 'head' | 'shema' | 'read' }; null מסיר הכול
+    function setTef(o) {
+      if (!o) { if (tef) tef.on = false; if (tefM) dressTef({}); return; }
+      if (!tefM) {
+        const g = once(m, 'tef', () => tefGeos(m)), K = (b, q, kind, x) => { const me = hook(b, q, kind || 'acc', x || {}, false); me.visible = false; me.userData.tef = 1; return me; };
+        tefM = { arm: [K('upperarm_l', g.box), K('upperarm_l', g.up)], wraps: [K('lowerarm_l', g.wraps.clone())], hand: [K('hand_l', g.hand), K('lowerarm_l', g.wrist), K('middle_01_l', g.f1), K('middle_02_l', g.f2)], head: [K('head', g.hbox, 'acc', { head: 1 }), K('head', g.band, 'acc', { head: 1 }), K('head', g.knot, 'acc', { head: 1 }), K('spine_03', g.tails)], bare: [], g };
+        if (g.armU) {
+          const sc = new T.Color(skinC.r * 0.84, skinC.g * 0.62, skinC.b * 0.49), tc = roles.top[0] ? roles.top[0].color.clone() : topC ? topC.clone() : new T.Color(0xf1f0ea);
+          tefM.bare = [K('upperarm_l', g.armU, 'acc', { color: sc }), K('lowerarm_l', g.armF, 'acc', { color: sc }), K('lowerarm_l', g.elbow, 'acc', { color: sc }), K('upperarm_l', g.cuff, 'acc', { color: tc })];
+        }
+        if (isKip && !headMe) tefM.kip = K('head', once(m, 'kpTef', () => kippahGeo(m, 0x23262e, true, 1)), 'cloth', { head: 1 });
+        else if (has('cap')) tefM.kip = K('head', once(m, 'kpTef', () => kippahGeo(m, 0x23262e, true, 1)), 'cloth', { head: 1 });
+        tefM.book = new T.Mesh(once(m, 'siddur', siddurGeo), mat('acc', U, { vc: true }));
+        tefM.book.visible = false; root.add(tefM.book);
+      }
+      tef = o; tef.on = true;
+      dressTef(o);
+    }
+    function dressTef(o) {
+      const v = (L, on) => { for (const q of L) q.visible = !!on; };
+      // לפני הלחיצה הראשונה כל החלקים כבר מצוירים בגודל אפס, כדי שכרטיס המסך יכין אותם מראש
+      tefM.warm = o.pose === 'arm' && !o.box;
+      if (tefM.warm) { v(tefM.arm, 1); v(tefM.bare, 1); v(tefM.wraps, 1); v(tefM.hand, 1); v(tefM.head, 1); if (tefM.kip) tefM.kip.visible = true; tefM.wraps[0].geometry.setDrawRange(0, Infinity); U.uSlvP.value.copy(ZERO4); return; }
+      v(tefM.arm, o.box); v(tefM.bare, o.box); v(tefM.wraps, o.wraps > 0); v(tefM.hand, o.hand); v(tefM.head, o.head);
+      tefM.wraps[0].geometry.setDrawRange(0, Math.round((o.wraps || 0) * tefM.g.per));
+      if (!o.box) U.uSlvP.value.copy(ZERO4); if (tefM.g.cutD) U.uSlvD.value.copy(tefM.g.cutD);
+      // כובע מצחייה ואוזניות יורדים לפני של ראש, וכיפה במקומם
+      if (tefM.kip) { tefM.kip.visible = !!o.box; if (has('cap')) { if (headMe) headMe.visible = !o.box; U.uCut.value.w = o.box ? 9 : hatLine; } }
+      if (opts.headphones) extraMe[extraMe.length - 1].visible = !o.box;
+      tefM.book.visible = o.pose === 'read';
+      tefM.book.position.set(0, m.sole + m.H * 0.682, 0.375); tefM.book.rotation.set(0.42, 0, 0);
     }
     update(0, {});
     first = true;
@@ -1308,7 +1522,7 @@
       }
     }
     return {
-      group, update, tint,
+      group, update, tint, tefillin: setTef, height: m.H * SCALE,
       teleport() { first = true; },
       // כל החלקים כבר צוירו פעם אחת באמת (js/engine.js בונה ברקע, חלק אחרי חלק)
 ready() {
@@ -1333,7 +1547,7 @@ ready() {
       },
       textures: () => { const s = new Set(); for (const o of meshes) for (const k of ['map', 'normalMap']) if (o.material[k]) s.add(o.material[k]); return [...s]; },
       dispose() { sk.boneTexture.dispose(); for (const o of meshes) o.material.dispose(); for (const [, me] of hooks) me.material.dispose(); },
-      debug: { U, sk, w, m },
+      debug: { U, sk, w, m, NAMES },
     };
   }
 

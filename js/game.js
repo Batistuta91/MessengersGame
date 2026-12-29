@@ -545,7 +545,8 @@
     renderer.domElement.style.visibility = '';
   };
   const isFirst = () => (drv && drv.bus ? drv.inside && S.settings.cam !== 'iso' : S.settings.cam === 'first') && (mode !== 'title' || peek > 0) && !camShot;
-  const isThird = () => S.settings.cam !== 'iso' && (mode !== 'title' || peek > 0);
+  let tfCam = false; // תקריב של הנחת תפילין, גם במבט מלמעלה
+  const isThird = () => tfCam || S.settings.cam !== 'iso' && (mode !== 'title' || peek > 0);
   let lastPixMode = null;
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -2346,37 +2347,93 @@
   }
 
   let tf = null;
+  // שלבי ההנחה: מה כתוב, מה על הכפתור, ומה רואים על הדמות (js/realchar.js)
+  const TF_STEPS = [['תפילין של יד על שריר הזרוע, מול הלב', 'להניח על הזרוע']];
+  for (let i = 1; i <= 7; i++) TF_STEPS.push([i === 1 ? 'מברכים ״להניח תפילין״, ומהדקים בשבע כריכות' : 'שבע כריכות על האמה', 'כריכה ' + i + ' מתוך 7']);
+  TF_STEPS.push(['תפילין של ראש: מעל המצח, מול אמצע העיניים, והקשר מאחור', 'להניח על הראש'], ['שלוש כריכות על האצבע האמצעית', 'לכרוך על האצבע']);
+  const TF_SHOT = { arm: [[0.7, 1.6, 1.4], [0.08, 1.34, 0.1], 40], head: [[0.55, 1.78, 1.1], [0.02, 1.52, 0.02], 40], shema: [[0.55, 1.55, 1.85], [0.0, 1.32, 0.05], 40] };
   function startTefillin(npc) {
-    tf = { npc, wraps: 0, done: false };
+    const rc = npc.rc && (npc.after || (npc.p && npc.p.real === 'near')) ? npc.rc : null;
+    tf = { npc, rc, step: 0, wraps: 0, w: 0, done: false, st: { pose: 'arm', wraps: 0 }, shot: null };
     mode = 'tefillin';
     $('tf-title').textContent = 'מניחים תפילין עם ' + npc.def.name;
-    $('tf-text').textContent = (isTouch ? 'הקישו על הכפתור' : 'לחצו E / Enter או הקישו על הכפתור') + ' כדי לכרוך את הרצועה על היד — 7 כריכות';
     const wr2 = $('tf-wraps');
     wr2.innerHTML = '';
     for (let i = 0; i < 7; i++) wr2.appendChild(document.createElement('span'));
     show($('tf-btn'), true);
     show($('tf-shema'), false);
     show($('tefillin'), true);
+    $('tefillin').classList.toggle('live', !!rc);
+    document.body.classList.toggle('tf-live', !!rc);
+    if (rc && !npc.after) {
+      // השליח עומד לצידו, והמצלמה מתקרבת
+      const s = Math.sin(npc.rot), c = Math.cos(npc.rot), at = (x, z) => [npc.x + x * c + z * s, npc.z - x * s + z * c];
+      tf.k = 0.72;
+      for (const [x, z] of [[-0.95, 0.25], [-0.9, -0.45]]) { const p = at(x, z); if (!W.collide(p[0], p[1], 0.32).hit) { player.x = p[0]; player.z = p[1]; player.rot = Math.atan2(npc.x - p[0], npc.z - p[1]); player.moving = false; tf.k = 1; break; } }
+      const cc = at(TF_SHOT.shema[0][0], TF_SHOT.shema[0][2]);
+      if (W.collide(cc[0], cc[1], 0.2).hit) tf.k = 0.72;
+    }
+    if (rc) { rc.tefillin(tf.st); tfTick(0); }
+    tfLabel();
+  }
+  function tfLabel() {
+    const q = TF_STEPS[tf.step];
+    $('tf-text').textContent = q[0];
+    $('tf-btn').textContent = q[1];
+  }
+  // המצלמה וההידוק ההדרגתי של כל כריכה
+  function tfTick(dt) {
+    if (!tf || !tf.rc) return;
+    const n = tf.npc, q0 = TF_SHOT[tf.st.pose] || TF_SHOT.arm, asp = window.innerWidth / window.innerHeight;
+    // מסך לרוחב: החלונית בצד ימין, והדמות זזה שמאלה; מסך לאורך: החלונית למטה והדמות עולה
+    const dx = q0[1][0] - q0[0][0], dz = q0[1][2] - q0[0][2], sh = asp > 1.2 ? Math.min(asp, 2.2) * 0.155 : 0, dn = sh ? 0 : 0.16, hk = tf.rc.height / 1.74, mv = (p) => [(p[0] - dz * sh) * hk, (p[1] - dn) * hk, (p[2] + dx * sh) * hk], q = [mv(q0[0]), mv(q0[1]), asp < 1 ? 52 : q0[2]];
+    // אחרי של ראש חוזרים אל היד, ואחרי האצבע — ״שמע ישראל״
+    if (tf.next && (tf.nextT -= dt) <= 0) { tf.st.pose = tf.next; tf.next = null; tf.rc.tefillin(tf.st); }
+    if (tf.w < tf.wraps) { tf.w = Math.min(tf.wraps, tf.w + dt * 2.4); tf.st.wraps = tf.w; tf.rc.tefillin(tf.st); }
+    if (n.after) { if (n.shot) n.shot(q, dt); return; }
+    const s = Math.sin(n.rot), c = Math.cos(n.rot), y0 = n.sit ? -0.42 : 0, k = tf.k;
+    if (!tf.shot) tf.shot = { pos: new T.Vector3(), look: new T.Vector3(), fov: q[2] };
+    const f = dt ? 1 - Math.exp(-3.2 * dt) : 1, o = tf.shot, put = (v, p, e) => v.lerp(relocV.set(n.x + (p[0] * c + p[2] * s) * e, (p[1] + y0) * 1, n.z + (-p[0] * s + p[2] * c) * e), f);
+    put(o.pos, q[0], k);
+    put(o.look, q[1], 1);
+    o.fov = G.lerp(o.fov, k < 1 ? 54 : q[2], f);
+    camShot = o;
+    tfCam = true;
   }
   function wrapTefillin() {
     if (!tf || tf.done) return;
-    tf.wraps++;
     A.wrap();
-    const spans = $('tf-wraps').children;
-    for (let i = 0; i < spans.length; i++) spans[i].classList.toggle('on', i < tf.wraps);
-    if (tf.wraps >= 7) {
+    const i = tf.step++, st = tf.st;
+    if (i === 0) st.box = 1;
+    else if (i <= 7) {
+      tf.wraps = i;
+      const spans = $('tf-wraps').children;
+      for (let j = 0; j < spans.length; j++) spans[j].classList.toggle('on', j < i);
+      if (i === 7) st.pose = 'head';
+    } else if (i === 8) { st.head = 1; if (tf.rc) { tf.next = 'arm'; tf.nextT = 1.6; } }
+    else st.hand = 1;
+    if (tf.rc) tf.rc.tefillin(st);
+    if (tf.step < TF_STEPS.length) return tfLabel();
+    {
       tf.done = true;
+      if (tf.rc) { tf.w = 7; st.wraps = 7; st.pose = 'arm'; tf.next = 'shema'; tf.nextT = 1.2; tf.rc.tefillin(st); }
+      $('tf-text').textContent = 'מכסים את העיניים ביד ימין';
       show($('tf-btn'), false);
       show($('tf-shema'), true);
       A.success();
       setTimeout(() => {
         show($('tefillin'), false);
-        const npc = tf.npc;
+        document.body.classList.remove('tf-live');
+        const { npc, rc } = tf;
+        // נשאר עוד רגע עם התפילין: בחוץ מתפלל מסידור, ומאחורי הדלפק חוזר לעמוד
+        if (rc) { st.pose = npc.after ? null : 'read'; rc.tefillin(st); npc.tefT = 45; }
+        if (camShot === tf.shot) camShot = null;
+        tfCam = false;
         tf = null;
         mode = npc.after ? 'shop' : 'play';
         if (npc.after) npc.after();
         else acceptTefillin(npc);
-      }, 2200);
+      }, tf.rc ? 5400 : 2200);
     }
   }
   $('tf-btn').addEventListener('click', wrapTefillin);
@@ -3443,6 +3500,7 @@
       nst.look = mine || (nearCam < 7 && !drv) ? player.p.look3 : null;
       nst.bop = n.id === 'roi' && !S.flags.roiAttention;
       nst.phoneUp = n.id === 'daniel' && !n.ctrl && !mine && m.targets.daniel !== 'accepted' && !(m.targets.daniel === 'later' && m.elapsed >= m.laterAt);
+      if (n.tefT > 0 && ((n.tefT -= animDt) <= 0 || moving)) { n.tefT = 0; if (n.rc) n.rc.tefillin(null); }
       stepRC(n, nearCam, 40, nst);
       const k = iconFor(n);
       if (k !== n.iconKind) {
@@ -4578,6 +4636,7 @@
     }
     A.kolTick(dt);
     animDt = dt;
+    tfTick(dt);
     updateNPCs(mode === 'play' || mode === 'title' ? dt : 0, clock);
     updateWalkers(mode === 'play' || mode === 'title' ? dt : 0);
     updateCrowd(mode === 'play' || mode === 'title' ? dt : 0);
@@ -4719,7 +4778,7 @@
     G.dbg = {
       get S() { return S; }, get mode() { return mode; }, get dlg() { return dlg; },
       get M() { return M; }, get cur() { return cur; }, get drv() { return drv; }, tp, W, vehicles, enterVehicle, get TR() { return TR; }, get EV() { return EV; }, get CL() { return CL; }, get FB() { return FB; }, get MZ() { return MZ; }, get BUS() { return BUS; }, get SHOP() { return SHOP; }, get PPL() { return PPL; }, get RC() { return RC; }, CR, CROWD, LIFE, get camera() { return camera; }, npcs, walkers, rcWalkers, get PS() { return PS; },
-      player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, SKID, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
+      player, van, npcById, keys, EXITS, gps, post, perf, get Q() { return Q; }, FX, SKID, sunRig, lampRig, addJoy, tick, interact, addVehicle, enterVan, exitVan, horn, radio, SND, pauseGame, resumeGame, wrapTefillin, startTefillin, dialogChoose, dialogAdvance, startPlay, startMission,
     };
 
   try {

@@ -244,7 +244,8 @@
     }
 
     const CAM = salon ? (k === 6 ? [[0.42, 1.5, 1.95], [0.02, 1.2, 0.2]] : k === 14 ? [[0.12, 1.35, 3.2], [0.12, 0.78, -0.1]] : [[0.12, 1.6, 2.0], [0.12, 1.44, -0.1]]) : [[0, 1.62, 2.15], [0, 1.16, -0.5]];
-    const cp = v3.clone(), ct = v3.clone();
+    const cp = v3.clone(), ct = v3.clone(), sp = new T.Vector3(), sl = new T.Vector3();
+    let shot = null, shotDt = 0, shotK = 0;
     let wash = 0, washDone = null, wa = 0;
     let t = 0, cut = 0, cutDone = null, snipT = 0, talk = 0;
     const H0 = [[0.14, 1.4, 0.5, 0.6], [-0.14, 1.4, 0.5, 0.6]];
@@ -253,6 +254,9 @@
       say() { talk = 2.2; },
       // כל הדמויות מוכנות לציור
       get waiting() { return people.some((p) => !p.on); },
+      get keeperRC() { return keeper.on ? keeper.rc : null; },
+      // תקריב על המוכר בזמן הנחת תפילין: q = [מצלמה, מבט, זווית], יחסית אליו
+      shot(q, dt) { shot = q; shotDt = dt || 0; },
       get cutting() { return cut > 0 || wash > 0; },
       // כביסה: השליח מחכה מאחור, התוף מסתובב מהר, ואז הוא יוצא בחליפה הנקייה
       doWash(done) { wash = 3.4; washDone = done; if (me) { me.h.position.y = me.y = -6; } },
@@ -285,7 +289,11 @@
         const asp = window.innerWidth / window.innerHeight;
         if (Math.abs(cam.aspect - asp) > 1e-3 || !cam.userData.ok) { cam.userData.ok = 1; cam.aspect = asp; cam.fov = asp < 1 ? 72 : salon ? 42 : 52; cam.updateProjectionMatrix(); cp.set(...CAM[0]); ct.set(...CAM[1]); }
         cam.position.set(cp.x + Math.sin(t * 0.5) * 0.015, cp.y + Math.sin(t * 0.7) * 0.008, cp.z);
-        cam.lookAt(ct);
+        // גבוה מהדלפק, ובחזרה אל המבט הרגיל בסוף
+        shotK += ((shot ? 1 : 0) - shotK) * (1 - Math.exp(-3.2 * dt));
+        if (shot) { const k2 = 1 - Math.exp(-3.2 * dt), kx = KP[0], kz = KP[1]; sp.lerp(v3.set(kx + shot[0][0], shot[0][1], kz + shot[0][2]), sp.y ? k2 : 1); sl.lerp(v3.set(kx + shot[1][0], shot[1][1], kz + shot[1][2]), sl.y ? k2 : 1); }
+        if (shotK > 0.002 && sp.y) cam.position.lerp(sp, shotK);
+        cam.lookAt(shotK > 0.002 && sl.y ? v3.copy(ct).lerp(sl, shotK) : ct);
         cam.updateMatrixWorld();
       },
       dispose() { for (const p of people) if (p.rc) p.rc.dispose(); scene.traverse((m) => { if (m.isMesh && !people.some((p) => p.rc && p.rc.group === m.parent)) { m.geometry && m.geometry.dispose(); } }); if (key.shadow.dispose) key.shadow.dispose(); },
@@ -463,7 +471,8 @@
     function tef() {
       if ((S().shopDone || {})[key() + '_mitz']) return say('כבר הנחנו יחד. עשית לי את היום!');
       root.classList.add('off');
-      api.tefillin({ id: 'shop', def: { name: room.who }, after() {
+      api.tefillin({ id: 'shop', def: { name: room.who }, rc: room.keeperRC, shot: room.shot, after() {
+        room.shot(null);
         root.classList.remove('off');
         openAt = performance.now();
         if (once('mitz')) { api.addJoy(8); api.addCommunity(1); toast(room.who + ' הניח תפילין! +8 שמחה', 'gold'); }

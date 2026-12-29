@@ -598,3 +598,20 @@ body.desk.touch #d-text { font-size: 15px; min-height: 40px; }
 body.desk.touch .choice { font-size: 13.5px; padding: 6px 10px; }
 body.desk.touch #toasts { width: min(560px, calc(92vw / var(--z, 1))); }
 body.desk.touch .tb:hover, body.desk.touch #joystick:hover { filter: brightness(1.15); }
+
+/* הנחת תפילין על הדמות עצמה: החלונית קטנה ולמטה, והתמונה נשארת גלויה */
+#tefillin.live { background: linear-gradient(transparent 55%, rgba(8, 14, 30, 0.55)); align-items: flex-end; padding: 10px; }
+#tefillin.live .card { width: min(520px, 100%); padding: 8px 16px 10px; background: rgba(12, 22, 48, 0.86); }
+#tefillin.live h2 { font-size: 17px; margin: 0 0 2px; }
+#tefillin.live p { margin: 0 0 6px; font-size: 14px; }
+#tefillin.live #tf-wraps { margin: 4px 0 8px; gap: 6px; }
+#tefillin.live #tf-wraps span { width: 16px; height: 16px; border-width: 2px; }
+#tefillin.live .btn.big { font-size: 17px; padding: 8px 26px; }
+#tefillin.live #tf-shema { font-size: 21px; margin: 0; }
+body.tf-live #hud, body.tf-live #touch { visibility: hidden; }
+@media (min-aspect-ratio: 6/5) {
+  #tefillin.live { background: linear-gradient(to left, rgba(8, 14, 30, 0.5), transparent 45%); align-items: center; justify-content: flex-start; padding: 14px; }
+  #tefillin.live .card { width: min(330px, 38%); padding: 14px 16px; }
+  #tefillin.live p { margin: 6px 0 8px; font-size: 15px; }
+}
+body.desk #tefillin.live .card { zoom: calc(var(--z, 1) * 0.8); }
