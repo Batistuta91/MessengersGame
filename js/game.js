@@ -692,6 +692,15 @@
       S.inVan = true;
     }
   }
+  // קישור שנפתח ליד מקום מסוים (‎?at=mall): השחקן והטנק מתחילים שם, וכל ההתקדמות נשארת
+  const AT = { hod: { mall: [1022, 2360, 1.0, 1009, 2354] } }, at0 = (AT[CITY] || {})[(/[?&]at=(\w+)/.exec(location.search) || [])[1]];
+  if (at0) {
+    S.player = { x: at0[0], z: at0[1], rot: at0[2] };
+    S.van = { x: at0[3], z: at0[4], h: at0[2] };
+    S.inVan = false;
+    S.ride = null;
+    if (S.mission.status !== 'active' && (S.time < 8 || S.time > 16.5)) S.time = 13; // באור יום
+  }
   S.flags.roadIn = S.flags.roadFrom = null;
   S.posCity = CITY;
   S.city = CITY;
