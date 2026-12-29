@@ -1333,6 +1333,7 @@
         // רחוק מנקודות ומקומות של הסיפור
         clear: (x, z, d) => !keepPts().some((p) => Math.hypot(p.x - x, p.z - z) < d),
       });
+    if (LM && LM.looks) LM.looks(W.cityId, B, pip, canGable);
     let keepL = null;
     function keepPts() {
       if (keepL) return keepL;

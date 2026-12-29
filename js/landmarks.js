@@ -33,6 +33,66 @@
     ],
     pt: [{ p: [-2013.7, -361, -1996.3, -358.7, -1995.8, -362.1, -1977.2, -359.6, -1977.5, -356.5, -1951.5, -353.2, -1961, -274.6, -1986.5, -277.8, -1987.1, -273.6, -2007, -276.1, -2006.4, -279.7, -2026.3, -282.5, -2032.8, -289.3, -2028.3, -326.8, -2024.4, -353.4], l: 5, h: null, k: 'hospital', n: 'שניידר — בניין האבן', a: null, fix: 1 }],
   };
+  // דרך רמתיים, החזיתות: גוון, חומר, מרפסות ומספר קומות לכל בניין — לפי צילומי רחוב (2018–2019). [x, z, מראה]
+  // lv — קומות; הגג, החלונות והמרפסות הם של js/buildings.js. שמות החנויות מומצאים; רק הסוגים והצבעים מזכירים את הרחוב
+  const TAN = '#d9c19a', CREAM = '#eadfc6', SAND = '#cdb48c', OLDW = '#e9e4d8';
+  const LOOKS = {
+    hod: [
+      // צד מערב, מצפון לדרום
+      [383, -613, { t: '#cfc6b0', a: '#3f9c98' }], [378, -595, { fam: 'ind', t: '#c9ced0', k: 3, gk: 3 }], [378, -561, { fam: 'house', t: '#eee3c8', k: 0, gk: 0 }],
+      [383, -524, { fam: 'slab', lv: 2, gb: 0, t: CREAM, a: '#b9a98a', m: 'RES', al: 'LOGGIA', shut: 1, mA: 0x6db, pat: 0, bal: null }], [381, -498, { fam: 'slab', lv: 3, t: '#dcd7cc', a: '#a9a08e', al: 'LOGGIA', shut: 1, mA: 0x5b6, pat: 0, k: 0, gk: 0, corn: 0 }],
+      [390, -440, { fam: 'slab', t: CREAM, a: '#7d3a30', m: 'RES', al: 'RES', pat: 8, k: 0, gk: 0, corn: 1, bal: null }],
+      [375, -415, { fam: 'slab', lv: 5, t: TAN, a: '#a4583f', al: 'LOGGIA', shut: 1, mA: 0x666, pat: 2, bal: null, k: 0, gk: 0 }], [378, -387, { fam: 'slab', lv: 4, t: '#d6c39f', a: '#7d9a86', al: 'LOGGIA', shut: 1, mA: 0xdb6, pat: 2, bal: null, k: 0, gk: 0 }],
+      [393, -351, { fam: 'slab', lv: 2, t: SAND, a: '#b79a70', al: 'WIDE', mA: 0x492, pat: 0, bal: null, k: 0, gk: 0, corn: 1 }], [395, -304, { fam: 'house', t: '#33594a', k: 0, gk: 0 }],
+      [396, -267, { fam: 'slab', lv: 1, t: '#d2552f', pat: 0, k: 0, gk: 0, corn: 1, bal: null }], [398, -249, { fam: 'house', lv: 2, gb: 1, t: '#efe2c4', k: 0, gk: 0, bal: null }],
+      [398, -228, { fam: 'slab', lv: 1, t: '#ddd3bd', pat: 0, k: 0, gk: 0, corn: 1 }], [396, -211, { fam: 'slab', lv: 1, t: '#e6dcc4', pat: 0, k: 0, gk: 0, corn: 1 }],
+      [403, -191, { fam: 'slab', lv: 3, t: '#d3bd95', a: '#b99f78', al: 'LOGGIA', shut: 1, mA: 0x249, pat: 0, bal: null, k: 0, gk: 0 }],
+      [399, -165, { fam: 'slab', lv: 4, t: TAN, a: '#6b5a48', al: 'LOGGIA', shut: 1, mA: 0x555, pat: 1, bal: 'bars', k: 0, gk: 0, fins: 1, stair: 0 }], [397, -137, { fam: 'slab', lv: 4, t: '#dccaa6', a: '#9c8462', al: 'LOGGIA', shut: 1, mA: 0x6db, pat: 2, bal: null, k: 0, gk: 0 }],
+      [408, -75, { fam: 'house', gb: 1, t: '#ece2cd', k: 0, gk: 0, bal: null }], [392, -60, { fam: 'slab', lv: 4, t: '#d8c49c', a: '#b79d74', al: 'LOGGIA', shut: 1, mA: 0x6b5, pat: 0, bal: null, k: 0, gk: 0 }],
+      [408, -59, { fam: 'slab', lv: 1, t: '#e2d9c6', pat: 0, k: 0, gk: 0, corn: 1 }], [410, -43, { fam: 'slab', lv: 1, t: '#d8d0c0', pat: 0, k: 0, gk: 0, corn: 1 }], [411, -26, { fam: 'slab', lv: 2, t: '#e8dcc0', a: '#c9b48f', pat: 0, al: 'LOGGIA', shut: 1, mA: 0x249, k: 0, gk: 0, corn: 1, bal: null }],
+      [404, -9, { fam: 'slab', lv: 5, t: '#e4d6b8', a: '#3d3a36', al: 'LOGGIA', shut: 1, mA: 0x7bd, pat: 2, bal: null, k: 0, gk: 0, stair: 0 }], [404, 116, { fam: 'slab', lv: 5, t: TAN, a: '#c2a878', al: 'LOGGIA', shut: 1, mA: 0xb6d, pat: 2, bal: null, k: 0, gk: 0 }],
+      // צד מזרח
+      [442, -583, { fam: 'office', t: '#e0d5bd', a: '#3c4750', m: 'WIDE', al: 'CURTAIN', mA: 0x492, pat: 0, k: 1, gk: 1, cw: 4.4, fins: 0 }], [448, -542, { fam: 'slab', t: '#dedad0', a: '#9aa3a6', al: 'LOGGIA', shut: 1, mA: 0x6db, pat: 0, bal: 'old', k: 0, gk: 0 }],
+      [429, -493, { fam: 'slab', lv: 4, t: '#dfd3b8', a: '#efece4', al: 'LOGGIA', shut: 1, mA: 0xfff, pat: 0, bal: 'old', k: 0, gk: 0, stair: 0 }], [433, -444, { fam: 'slab', t: '#f3f1ea', a: '#8d8f8c', m: 'WIDE', al: 'WIDE', mA: 0, pat: 0, k: 0, gk: 0, corn: 1, par: 0.2 }],
+      [433, -423, { fam: 'house', lv: 1, gb: 1, t: '#f4f2ec', k: 0, gk: 0 }], [446, -286, { fam: 'slab', lv: 3, t: '#a89273', a: '#8d785b', m: 'SMALL', al: 'LOGGIA', shut: 1, mA: 0x924, pat: 0, bal: null, k: 0, gk: 0, par: 0.4 }],
+      [450, -163, { fam: 'slab', t: '#e4dcc8', a: '#b5a98f', al: 'LOGGIA', shut: 1, mA: 0x492, pat: 0, k: 0, gk: 0 }], [457, -140, { fam: 'slab', lv: 1, gb: 0, t: '#4a4038', pat: 0, k: 0, gk: 0, corn: 1, bal: null }],
+      [456, -68, { fam: 'slab', lv: 4, t: '#e6dfd0', a: '#f2f0ea', al: 'LOGGIA', shut: 1, mA: 0xfff, pat: 0, bal: 'old', k: 0, gk: 0, stair: 0 }], [456, -38, { fam: 'slab', lv: 4, t: OLDW, a: '#f2f0ea', al: 'LOGGIA', shut: 1, mA: 0xfff, pat: 0, bal: 'old', k: 0, gk: 0, stair: 0 }],
+      [464, -8, { fam: 'slab', lv: 5, t: '#d9bd8d', a: '#c4a878', m: 'RES', al: 'DOOR', mA: 0x36d, pat: 0, bal: 'box', k: 0, gk: 0, fins: 1 }], [465, 50, { fam: 'slab', lv: 5, t: '#d8b98a', a: '#c0a06f', al: 'LOGGIA', shut: 1, mA: 0x2d6, pat: 2, bal: null, k: 0, gk: 0, fins: 1 }],
+      [484, 89, { fam: 'slab', t: '#d6b27c', a: '#e9e4d6', al: 'LOGGIA', shut: 1, mA: 0x6db, pat: 0, bal: 'old', k: 0, gk: 0 }], [474, 124, { fam: 'slab', t: '#dcc7a0', a: '#b99b72', al: 'LOGGIA', shut: 1, mA: 0x5b6, pat: 2, bal: null, k: 0, gk: 0 }],
+    ],
+  };
+  function looks(id, B, pip, canGable) {
+    for (const [x, z, q] of LOOKS[id] || []) {
+      const b = B.filter((o) => !o.land && Math.hypot(o.cx - x, o.cz - z) < 4).sort((p, o) => o.area - p.area)[0];
+      if (!b) continue;
+      b.look = q;
+      if (q.gb !== undefined) b.gable = !!q.gb && !!canGable(b);
+      if (q.lv) { b.levels = b.lv = q.lv; b.h = q.lv * 3.2; }
+    }
+  }
+  // שלטים: [z, צד (1 מערב, ‎-1 מזרח), סוג לפי js/shops.js (12 — כללי), שם, צבע, צבע אותיות, שורה שנייה, תוספות]
+  const SIGNS = [
+    [-613, 1, 9, 'משק הדרך', '#2f7f78', '#ffffff', 'ירקות מהשדה'], [-595, 1, 12, 'פחחות וצבע הצומת', '#c9ced0', '#23303a'], [-578, 1, 12, 'גדרות ושערים', '#4b5a4a', '#ffffff'], [-561, 1, 3, 'קפה הפרדס', '#3d4a3c', '#f4e7c8', 'ארוחות בוקר כל היום'],
+    [-528, 1, 12, 'מוסך הפינה', '#a8241c', '#ffffff', 'חשמל · מיזוג · צמיגים', { aw: true }], [-521, 1, 12, 'תריסי הוד', '#f2c81e', '#1b3a8a', 'תיקון תריסים ורשתות'], [-503, 1, 12, 'משרד', '#22262a', '#e8e2d2'], [-497, 1, 12, 'חשמל ואינסטלציה', '#2a5da8', '#ffffff', null, { e: '#d99a2c' }],
+    [-423, 1, 12, 'פיס ומזל', '#1f58b0', '#ffffff', null, { e: '#f0a21c' }], [-417, 1, 11, 'כריך הבשר', '#17181a', '#e23b2c', 'על הגריל · כשר'], [-410, 1, 2, 'קיוסק הפינה', '#c8201c', '#ffffff', 'שתייה קרה', { aw: true }],
+    [-395, 1, 12, 'נעלי השדרה', '#2a2522', '#f1e7d2'], [-388, 1, 4, 'ספרים ועיתונים', '#1f6fb5', '#ffffff'], [-382, 1, 12, 'בית התכשיט', '#33261f', '#e9c97c'],
+    [-368, 1, 12, 'צבעים וחומרי בניין', '#1f8048', '#ffffff', null, { e: '#d2322a' }], [-360, 1, 12, 'כלי עבודה', '#d2322a', '#ffffff', null, { e: '#1f58b0' }], [-351, 1, 12, 'נעליים נוחות', '#f4f1f6', '#6d3a90'], [-343, 1, 10, 'אופטיקה הפינה', '#efece4', '#1d6b8a'], [-335, 1, 3, 'קפה בצל הפיקוס', '#4a3426', '#f6e6c6', null, { aw: true }],
+    [-271, 1, 12, 'מיצים טבעיים', '#e8542a', '#fff3c8'], [-265, 1, 1, 'פלאפל אדום', '#d8401f', '#ffffff'], [-255, 1, 12, 'קוסמטיקה', '#2d73b8', '#ffffff'], [-249, 1, 7, 'מאפה הבית', '#f3efe2', '#a44a1c', null, { aw: true }], [-243, 1, 6, 'מספרת רמתיים', '#2458a0', '#ffffff'],
+    [-231, 1, 9, 'ירקן השכונה', '#3a7f34', '#ffffff', 'טרי כל בוקר', { aw: true }], [-225, 1, 2, 'מכולת הדקל', '#2b62ac', '#ffffff', null, { aw: true }], [-213, 1, 12, 'מכבסה', '#b9322a', '#ffffff', 'ניקוי יבש · גיהוץ'], [-207, 1, 12, 'תיקון מכשירים', '#a8241c', '#ffe6a8'],
+    [-196, 1, 12, 'רהיטי העץ', '#5a4330', '#f3e3c2'], [-188, 1, 7, 'בורקס השדרה', '#c25412', '#fff3d6'], [-168, 1, 12, 'יינות הכרם', '#7c1f2c', '#f6e4c6'], [-160, 1, 12, 'הכול לשיער', '#c2201e', '#ffffff', null, { e: '#17181a' }],
+    [-141, 1, 0, 'פיצה באבן', '#17181a', '#ffffff', 'מהטאבון'], [-135, 1, 9, 'פירות וירקות הגן', '#2f7f33', '#ffe23f', null, { aw: true, aw2: '#d9b92a' }],
+    [-82, 1, 2, 'מינימרקט הצומת', '#c8201c', '#ffffff', 'שתייה · חטיפים'], [-79, 1, 12, 'פיס ומזל', '#1f58b0', '#ffffff', null, { e: '#f0a21c' }], [-73, 1, 7, 'טאבון חם', '#8a4a22', '#ffe9b8'], [-63, 1, 7, 'לחם הארץ', '#1b1b1c', '#efe2c4', 'מאפייה'], [-56, 1, 1, 'פלאפל רמתיים', '#d9731a', '#fffbe8', null, { aw: true }],
+    [-47, 1, 11, 'שווארמה הצומת', '#9c2f1c', '#ffe9b8'], [-40, 1, 12, 'בייסיק לבית', '#d21f26', '#ffffff'], [-29, 1, 12, 'הכול לבית', '#1f4fa0', '#ffffff', null, { e: '#d21f26' }], [-23, 1, 12, 'מתנות וצעצועים', '#d23a2a', '#ffe23f'], [-13, 1, 11, 'הגריל של רמתיים', '#17181a', '#f04a36', null, { aw: true }], [-6, 1, 3, 'קפה התקווה', '#2f5a48', '#ffffff'],
+    [105, 1, 8, 'מתנות ויודאיקה', '#1b3a8a', '#ffe08a'], [113, 1, 5, 'פרחי הדרך', '#7a3a94', '#ffffff'], [121, 1, 4, 'ספרים ומחברות', '#26384c', '#f3e6c8'], [129, 1, 10, 'משקפי השדרה', '#128672', '#ffffff'],
+    [-590, -1, 12, 'פארם השדרה', '#f1efe8', '#1f4fa8', 'בריאות · טיפוח · תינוקות'], [-582, -1, 12, 'פארם השדרה', '#f1efe8', '#1f4fa8', null, { e: '#c8202c' }], [-574, -1, 12, 'מרפאות הצפון', '#d9d2c0', '#33414c'],
+    [-543, -1, 12, 'אופני הדרך', '#6f7a80', '#ffffff'], [-538, -1, 12, 'גלגלים ותיקונים', '#59646a', '#ffffff'], [-479, -1, 12, 'מפתחות ושלטים', '#1d1d20', '#ff7a26', 'שכפול לרכב ולבית'], [-472, -1, 12, 'גלידת השדרה', '#1f5fae', '#ffffff', null, { e: '#e23b6a' }],
+    [-444, -1, 12, 'מרכז הצעירים', '#e9ebe8', '#2f7f5e'], [-423, -1, 12, 'גן ילדים', '#f6f0d8', '#c25a2c'], [-292, -1, 12, 'טיפוח ויופי', '#26262a', '#e8d9c0', null, { aw: true, aw2: '#9aa0a4' }], [-285, -1, 12, 'ביטוח ופיננסים', '#e6d9b4', '#2b2520'], [-279, -1, 12, 'יועצי הדרך', '#d8ccb0', '#3a332b'],
+    [-268, -1, 3, 'מסעדת הגן', '#7a2a22', '#ffe9c8', null, { aw: true }], [-208, -1, 12, 'קופת הבריאות', '#eef2f4', '#1f6fb5'], [-200, -1, 2, 'מרכול הכיכר', '#1f8a4c', '#ffffff', null, { aw: true, aw2: '#2f8a56' }], [-193, -1, 7, 'קונדיטוריה', '#c9385a', '#fff1e0'], [-185, -1, 12, 'חיות וחברים', '#3f8f4a', '#ffffff'],
+    [-166, -1, 12, 'צמיגי הצומת', '#22262a', '#f2c81e'], [-159, -1, 12, 'שטיפת רכב', '#2a7fb8', '#ffffff'], [-140, -1, 11, 'המבורגר הדרך', '#2b2320', '#e8442c', null, { aw: true, aw2: '#e0a82c' }], [-124, -1, 10, 'אופטיקה 63', '#f1efe8', '#1d6b8a'], [-88, -1, 12, 'נדל״ן רמתיים', '#1f3f78', '#ffffff'],
+    [-78, -1, 3, 'קפה הטיילת', '#a8241c', '#ffffff', null, { aw: true }], [-68, -1, 11, 'מסעדת הכיכר', '#a8201c', '#ffffff', null, { aw: true }], [-58, -1, 2, 'פינת המשקה', '#8f1f1c', '#ffffff'], [-47, -1, 9, 'ירקות הכיכר', '#24302c', '#ffffff', 'הטרי של היום', { aw: true, aw2: '#2f4a44' }], [-37, -1, 12, 'קלייה ופיצוחים', '#b5202a', '#ffffff', 'גרעינים · פירות יבשים', { aw: true }],
+    [-6, -1, 12, 'בנק השדרה', '#c9cccd', '#1f4fa8', 'סניף הוד השרון', { e: '#d2262c' }], [50, -1, 12, 'חיות מחמד', '#f0eee0', '#2f8a4a', 'מזון · מספרה · משלוחים', { aw: true, aw2: '#2a6aa8' }], [75, -1, 2, 'מרקט הדרך', '#5cb52e', '#ffffff'], [86, -1, 2, 'מרקט השכונה', '#4aa82a', '#ffffff', null, { aw: false }], [98, -1, 6, 'מספרת הדרך', '#1f6ea8', '#ffffff'],
+    [113, -1, 0, 'פיצה רמתיים', '#b3271e', '#fff6e0'], [124, -1, 12, 'חדר כושר', '#1f2326', '#e8e23a'], [134, -1, 8, 'אור הדרך', '#1b3a8a', '#ffe08a'],
+  ].map(([z, e2, k, n, c, f, s, q]) => Object.assign({ z, e2, k, n, c, f, s, x: e2 > 0 ? 400 : 440 }, q));
   const at = {};
   function mark(B, id, pip) {
     for (const k in at) delete at[k];
@@ -836,7 +896,7 @@
       if (z0 === -640) for (let z = -636; z < 2560; z += 3) { const m = RS(z); C.clearZone(m.x, m.z, m.h + 1, true); for (const e of [-1, 1]) { const p = rp(m, e * (e < 0 ? m.w : m.e)); C.clearZone(p[0], p[1], rWd(z, e) / 2 + 0.2, true); } }
       const st = few ? 1.8 : 0.75;
       for (const [a, b, k] of runs) {
-        if (k === 0) for (let z = a + 0.6; z < b - 0.4; z += st) { if (r() < 0.12) continue; const m = RS(z); bush(rp(m, (r() - 0.5) * 0.5), r() < 0.2 ? 1 : 0, 0.5 + r() * 0.16, 0.1); }
+        if (k === 0) for (let z = a + 0.6; z < b - 0.4; z += st) { if (r() < 0.12) continue; const m = RS(z); const np = PALMS.reduce((q, p) => Math.min(q, Math.abs(p - z)), 99); if (np < 1.1) continue; bush(rp(m, (r() - 0.5) * 0.5), np < 4.5 ? (r() < 0.45 ? 2 : 1) : r() < 0.2 ? 1 : 0, np < 4.5 ? 0.34 + r() * 0.1 : 0.5 + r() * 0.16, 0.1); }
         if (k === 2) for (let z = a + 0.8; z < b - 0.6; z += st * 1.5) { const m = RS(z), n = Math.max(1, Math.round((m.h * 2 - 0.9) / 1.3)); for (let i = 0; i < n; i++) if (r() < 0.8) bush(rp(m, (((i + 0.5) / n) * 2 - 1) * (m.h - 0.6), (r() - 0.5) * 0.8), r() < 0.22 ? 1 : r() < 0.18 ? 2 : 0, 0.52 + r() * 0.26, 0.08); }
         for (let z = a + 1; z < b; z += 4) { const m = RS(z), p = rp(m, 0); C.hard([rp(m, -m.h, -2), rp(m, m.h, -2), rp(m, m.h, 2), rp(m, -m.h, 2)].flat()); void p; }
       }
@@ -870,7 +930,12 @@
           if (k === 1 && i % 4 === 0) { const f = FR((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, m.dx, m.dz); bx(o.d, f, 0, y + 0.005, 0, m.h * 2 - cut * 2, 0.03, 0.22, SLAB, 63); }
         }
       }
-      for (const m of palms) plain(o.d, new T.CylinderGeometry(0.62, 0.68, 0.12, 14), FR(m.x, m.z, 0, 1), 0, 0.15, 0, SOIL);
+      for (const m of palms) {
+        // חלוקי נחל בהירים סביב כל דקל, כמו בצילומים
+        plain(o.d, new T.CylinderGeometry(1.02, 1.06, 0.1, 16), FR(m.x, m.z, 0, 1), 0, 0.12, 0, rgb('#bdb7aa'));
+        const peb = new T.IcosahedronGeometry(0.1, 0).scale(1.2, 0.6, 1);
+        for (let i = 0; i < (few ? 14 : 46); i++) { const a = r() * TAU, q = 0.36 + r() * 0.62, t = 0.78 + r() * 0.2; plain(o.d, peb, FR(m.x + Math.sin(a) * q, m.z + Math.cos(a) * q, Math.sin(a * 3), Math.cos(a * 3)), 0, 0.18, 0, [t, t * 0.98, t * 0.93]); }
+      }
       // אגני עצים במדרכה
       if (!few) for (const e of [-1, 1]) for (const [z, s] of FIC[e]) if (inR(z) && s > 1.3) { const m = RS(z), p = rp(m, e * ((e < 0 ? m.wo : m.eo) + 1.15)), f = FR(p[0], p[1], m.dz, -m.dx); bx(o.d, f, 0, 0.1, 0, 1.5, 0.05, 1.5, SOIL, 8); for (const q of [-0.78, 0.78]) { bx(o.d, f, q, 0.11, 0, 0.1, 0.08, 1.66, SLAB, 63); bx(o.d, f, 0, 0.11, q, 1.66, 0.08, 0.1, SLAB, 63); } }
     });
@@ -902,6 +967,85 @@
   });
   const RAMK = [];
   for (let z = -640; z < 2640; z += 80) { ramS(z, z + 80); RAMK.push('ram' + z); }
+  // ---------- פרטים מצילומי הרחוב: עמודי חשמל וחוטים במערב, פנסי כדור טורקיז ואבני חסימה במזרח, דוכן פיס וביתן מוניות ----------
+  const POLE = {}, poleZ = [];
+  for (let z = -618; z < -100; z += 37) poleZ.push(z);
+  const RDET = [];
+  for (let z0 = -640; z0 < 160; z0 += 80) {
+    RDET.push('rdet' + z0);
+    site('hod', 'rdet' + z0, RS(z0 + 40).x, z0 + 40, 75, (o) => {
+      const C = o.C, W = C.W, dry = !!o.palm, inR = (z) => z >= z0 && z < z0 + 80, few = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+      const TEAL = rgb('#4f9c96'), IRON = rgb('#7d8486'), CON = rgb('#a39e94'), ROCK = rgb('#c2b8a6'), key = 'k' + z0;
+      if (dry) {
+        const clearOf = (x, z, r, d) => C.free(x, z, r) && !(W.busStops || []).some((q) => Math.hypot(q[0] - x, q[1] - z) < 4) && !(W.shops || []).some((q) => Math.hypot(q.x - x, q.z - z) < 1.6) && !((q) => q && q.d < q.seg.w / 2 + (d || 1.3))(W.nearestRoad(x, z, 24, (q) => q.cls !== 'path'));
+        const spot = (z, e, off, r, span) => { for (let k = 0; k < span; k++) { const q = z + (k & 1 ? 1 : -1) * ((k + 1) >> 1), m = RS(q), p = rp(m, e * ((e < 0 ? m.wo : m.eo) + off)); if (clearOf(p[0], p[1], r, Math.min(1.3, off - 0.25))) { o.circle(p[0], p[1], r); return [p[0], p[1], m]; } } return null; };
+        const S = (POLE[key] = { poles: [], teal: [], rock: [], lotto: null, taxi: null });
+        for (const z of poleZ) if (inR(z)) { const p = spot(z, -1, 3.1, 0.45, 17); if (p) S.poles.push([p[0], p[1], poleZ.indexOf(z)]); }
+        for (let z = -92; z < 135; z += 23) if (inR(z)) { const p = spot(z, 1, 1.1, 0.18, 9); if (p) S.teal.push(p); }
+        for (const [a, b] of [[-62, -22], [-86, -74], [92, 104]]) for (let z = a; z < b; z += 2.3) if (inR(z)) { const m = RS(z), p = rp(m, m.eo + 0.75); if (clearOf(p[0], p[1], 0.24, 0.5)) { o.circle(p[0], p[1], 0.24); S.rock.push(p); } }
+        if (inR(-228)) S.lotto = spot(-228, 1, 7.2, 1.25, 11);
+        if (inR(14)) S.taxi = spot(18, 1, 4.6, 1.5, 15);
+        return;
+      }
+      const S = POLE[key];
+      if (!S) return;
+      const top = (p) => [p[0], p[2] % 2 ? 9.3 : 10.2, p[1]];
+      o.step(() => {
+        for (const p of S.poles) {
+          const [x, z, i] = p, m = RS(z), f = FR(x, z, m.dx, m.dz), H = i % 2 ? 9.6 : 10.6;
+          if (i % 2) { plain(o.d, new T.CylinderGeometry(0.1, 0.17, H, 8), f, 0, H / 2, 0, CON); bx(o.d, f, 0, 0.12, 0, 0.6, 0.24, 0.6, CON, 31); }
+          else {
+            // עמוד סורג מפלדה, עם שנאי באחדים
+            const w0 = 0.42, w1 = 0.16, at2 = (sx, sz, y) => { const w = w0 + (w1 - w0) * (y / H); return [x + f.ux * sx * w + f.nx * sz * w, y, z + f.uz * sx * w + f.nz * sz * w]; }, C4 = [[1, 1], [1, -1], [-1, -1], [-1, 1]], n = few ? 6 : 10;
+            for (const c of C4) rod(o.d, at2(...c, 0), at2(...c, H), 0.04, IRON, 4);
+            for (let k = 0; k < n; k++) for (let j = 0; j < 4; j++) rod(o.d, at2(...C4[(j + k) % 2 ? j : (j + 1) % 4], (k * H) / n), at2(...C4[(j + k) % 2 ? (j + 1) % 4 : j], ((k + 1) * H) / n), 0.02, IRON, 3);
+            bx(o.d, f, 0, 0.1, 0, 1.15, 0.2, 1.15, CON, 31);
+            if (i % 4 === 0) { bx(o.d, f, 0, 6.4, 0.75, 1.3, 1.15, 0.8, rgb('#8d9698'), 63); for (const q of [-0.4, 0, 0.4]) plain(o.d, new T.CylinderGeometry(0.06, 0.09, 0.34, 7), f, q, 7.14, 0.75, rgb('#6a4a35')); bx(o.d, f, 0, 5.75, 0.45, 1.6, 0.12, 1.5, IRON, 63); }
+          }
+          bx(o.d, f, 0, H - 0.35, 0, 1.9, 0.1, 0.12, IRON, 63);
+          for (const q of [-0.85, -0.3, 0.3, 0.85]) plain(o.d, new T.CylinderGeometry(0.035, 0.055, 0.2, 6), f, q, H - 0.2, 0, rgb('#5b3d2c'));
+        }
+      });
+      o.step(() => {
+        // ארבעה חוטים מתוחים אל העמוד הבא
+        for (const p of S.poles) {
+          const nx = Object.values(POLE).flatMap((q) => q.poles).find((q) => q[2] === p[2] + 1);
+          if (!nx) continue;
+          const m = RS(p[1]), n = few ? 5 : 9, A = top(p), B = top(nx), WR = rgb('#2b2d30');
+          for (const q of [-0.85, -0.3, 0.3, 0.85]) {
+            const P = (t) => [A[0] + (B[0] - A[0]) * t + m.dz * q, A[1] + (B[1] - A[1]) * t - Math.sin(Math.PI * t) * 0.75, A[2] + (B[2] - A[2]) * t - m.dx * q];
+            for (let i = 0; i < n; i++) rod(o.d, P(i / n), P((i + 1) / n), 0.014, WR, 3);
+          }
+        }
+        for (const [x, z] of S.teal) {
+          const m = RS(z), f = FR(x, z, m.dx, m.dz);
+          plain(o.d, new T.CylinderGeometry(0.055, 0.085, 3.9, 9), f, 0, 1.95, 0, TEAL); plain(o.d, new T.CylinderGeometry(0.13, 0.17, 0.5, 9), f, 0, 0.3, 0, TEAL); plain(o.d, new T.CylinderGeometry(0.1, 0.1, 0.1, 9), f, 0, 1.25, 0, TEAL); bx(o.d, f, 0, 3.82, 0, 0.9, 0.07, 0.07, TEAL, 63);
+          for (const s of [-1, 1]) { plain(o.d, new T.SphereGeometry(0.27, 10, 6, 0, TAU, 0, Math.PI / 2), f, s * 0.48, 3.78, 0, TEAL); plain(o.d, new T.SphereGeometry(0.255, 10, 6, 0, TAU, Math.PI / 2, Math.PI / 2), f, s * 0.48, 3.78, 0, rgb('#e6dcc0')); o.bulbs.push([f.x + f.ux * s * 0.48, 3.62, f.z + f.uz * s * 0.48, 0.8]); }
+          o.glow.push([x, 0.13, z, 0.6, tint.warm]);
+        }
+        const rock = new T.SphereGeometry(0.24, 9, 7).scale(1, 1.5, 1);
+        for (const [x, z] of S.rock) plain(o.d, rock, FR(x, z, 0, 1), 0, 0.26, 0, ROCK);
+      });
+      o.step(() => {
+        if (S.lotto) {
+          // דוכן הפיס המשושה שברחבה, כתום־כחול
+          const [x, z, m] = S.lotto, f = FR(x, z, -m.dz, m.dx), OR = rgb('#e2662a'), BL2 = rgb('#23479a');
+          plain(o.d, new T.CylinderGeometry(1.12, 1.02, 1.0, 6), f, 0, 0.55, 0, OR); plain(o.d, new T.CylinderGeometry(1.14, 1.14, 0.08, 6), f, 0, 1.08, 0, rgb('#d9dcdd')); plain(o.d, new T.CylinderGeometry(1.05, 1.05, 1.1, 6), f, 0, 1.65, 0, rgb('#33424f'));
+          plain(o.d, new T.CylinderGeometry(1.45, 1.6, 0.26, 6), f, 0, 2.3, 0, BL2); plain(o.d, new T.CylinderGeometry(1.0, 1.1, 0.62, 6), f, 0, 2.72, 0, rgb('#f2f2ee'));
+          for (const s of [1, -1]) o.sign('פיס', 0.95, 0.44, FR(x, z, f.nx * s, f.nz * s), 0, 2.72, 1.0, { bg: '#f4f4f0', fg: '#23479a', border: '#e2662a', lit: true });
+          [['#f2c12e', -0.5], ['#4a3a86', 0], ['#23479a', 0.5]].forEach(([c, q]) => plain(o.d, new T.SphereGeometry(0.27, 10, 8), f, q, 3.24, 0, rgb(c)));
+        }
+        if (S.taxi) {
+          // ביתן תחנת המוניות
+          const [x, z, m] = S.taxi, f = FR(x, z, -m.dz, m.dx), WH = rgb('#efeee8');
+          bx(o.d, f, 0, 1.25, 0, 2.3, 2.5, 1.9, WH, 63); bx(o.d, f, 0, 2.56, 0, 2.7, 0.14, 2.3, rgb('#cfcdc6'), 63); bx(o.d, f, 0, 0.08, 0, 2.5, 0.16, 2.1, rgb('#a9a49a'), 63);
+          bx(o.d, f, 0.05, 1.5, 0.97, 1.5, 1.0, 0.05, rgb('#2d3a44'), 63); for (let k = -4; k < 5; k++) bx(o.d, f, 0.05 + k * 0.17, 1.5, 1.01, 0.03, 1.0, 0.03, rgb('#b9bdbf'), 15);
+          bx(o.d, f, 0, 3.05, 0.2, 2.36, 0.86, 0.16, rgb('#1d3f8a'), 63);
+          for (const s of [1, -1]) o.sign('מוניות רמתיים', 2.3, 0.78, FR(x + f.nx * 0.2, z + f.nz * 0.2, f.nx * s, f.nz * s), 0, 3.05, 0.09, { bg: '#1d3f8a', fg: '#ffe04a', border: '#ffe04a', lit: true });
+        }
+      });
+    });
+  }
   // הפרדסים שמזרחית לכביש: שורות עצי הדר [פינה x, z, כיוון השורות, אורך, רוחב]
   for (const [k, x, z, a, L, Wd] of [['orchA', 462, 1064, 0.18, 66, 50], ['orchB', 500, 1640, -0.72, 74, 84], ['orchC', 452, 1552, 1.5, 78, 34]]) site('hod', k, x + 30, z + 30, 70, (o) => {
     if (!o.palm) return;
@@ -1167,7 +1311,7 @@
   }, null);
 
   // שמות למפה הגדולה ולכותרת המיקום. מה שכבר נקרא בשם ב־js/city.js לא חוזר כאן
-  const LATE = new Set([...RAMK, 'park', 'hill', 'lake', 'towerA', 'towerB', 'cine', 'council', 'harp']);
+  const LATE = new Set([...RAMK, ...RDET, 'park', 'hill', 'lake', 'towerA', 'towerB', 'cine', 'council', 'harp']);
   const SOLO = new Set(['tank', 'great', 'afek']);
   // ================= פתח תקווה: אצטדיון המושבה =================
   // קווי המתאר של שני היציעים והמגרש מהמפה. המראה לפי צילומים (ויקישיתוף): מעטפת פח אפורה שמתעקלת מהרחוב אל מעל היציע,
@@ -1812,5 +1956,5 @@
     };
     return api;
   }
-  G.LANDMARKS = { gates: (b) => GATES[b.land] || null, market: MKT, hall: (id, x, z) => { const f = MKT.f, u = (x - f.x) * f.ux + (z - f.z) * f.uz, v = (x - f.x) * f.nx + (z - f.z) * f.nz; return id === 'pt' && Math.abs(u) < MKT.R && v > 0 && v < MKT.L; }, mark, build, ramMove, ramCut, ramZ: RAMZ, ramStops: RSTOP, extra: (id) => EXTRA[id] || [], paths: (id) => PAVE[id] || [], marks: (id) => MARK[id] || [], skipRoad: (r) => r.n === 'גשר המיתרים' };
+  G.LANDMARKS = { looks, POLE, shopSigns: () => (((window.CITY_DATA && window.CITY_DATA.id) || 'hod') === 'hod' ? SIGNS : []), gates: (b) => GATES[b.land] || null, market: MKT, hall: (id, x, z) => { const f = MKT.f, u = (x - f.x) * f.ux + (z - f.z) * f.uz, v = (x - f.x) * f.nx + (z - f.z) * f.nz; return id === 'pt' && Math.abs(u) < MKT.R && v > 0 && v < MKT.L; }, mark, build, ramMove, ramCut, ramZ: RAMZ, ramStops: RSTOP, extra: (id) => EXTRA[id] || [], paths: (id) => PAVE[id] || [], marks: (id) => MARK[id] || [], skipRoad: (r) => r.n === 'גשר המיתרים' };
 })();

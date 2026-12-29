@@ -471,7 +471,7 @@
   // הסגנון של בניין: מחושב פעם אחת, לפי מספר הבניין בלבד (זהה באריח הקרוב ובאופק)
   function style(b) {
     if (b.S) return b.S;
-    const r = G.rng(b.idx * 7919 + 13), pk = (a) => a[(r() * a.length) | 0], fam = b.plain ? 'plain' : familyOf(b, r);
+    const r = G.rng(b.idx * 7919 + 13), pk = (a) => a[(r() * a.length) | 0], fam0 = b.plain ? 'plain' : familyOf(b, r), LK = b.look, fam = (LK && LK.fam) || fam0; // look: חזית לפי צילום של הבניין האמיתי (js/landmarks.js)
     const S = (b.S = { fam, k: 0, gk: 0, pat: 0, gpat: 0, flg: 1, par: 0.7, lit: 0.42, seed: (b.idx * 37) % 911, vols: [], bal: null, cw: 3.6, corn: 0, roof: 1 });
     // הצלע הקדמית: הקרובה ביותר לכביש ופונה אליו
     let front = null, fs = 1e9;
@@ -525,6 +525,15 @@
       tint = pk(PAL.white); acc = pk(PAL.accMetal); S.k = r() < 0.6 ? 4 : 1; if (S.k === 1) tint = pk(PAL.stone); S.gk = 4; S.cw = 3.8; main = alt = pk([R.RIBBON, R.WIDE, R.BLANK]); if (main === R.RIBBON) acc = pk(PAL.glass); else S.pat = 8; gm = pk([R.LOBBY, R.LOBBY, R.ROLLER]); S.par = 1.2; S.lit = 0.2; S.vent = 1;
     } else { // מחסן, מוסך, סככה
       tint = pk(['#c9c6bd', '#d8d2c2', '#b8bdb8', '#cbb79a']); S.k = r() < 0.5 ? 3 : 0; S.gk = S.k; main = alt = gm = R.BLANK; ga = R.BLANK; S.par = 0.15; S.flg = 0; S.cw = 3.4; if (b.area > 12) { gm = R.BLANK; gA = 0; S.shed = 1; }
+    }
+    if (LK) {
+      if (LK.t) tint = LK.t;
+      if (LK.a) acc = LK.a;
+      if (LK.m) main = sideMain = R[LK.m];
+      if (LK.al) alt = R[LK.al];
+      if (LK.g) { gm = R[LK.g]; S.pil = LK.g === 'PILOTIS' ? 1 : 0; }
+      if (LK.mA !== undefined) mA = LK.mA;
+      for (const k of ['pat', 'k', 'gk', 'gpat', 'bal', 'cw', 'corn', 'par', 'flg', 'stair', 'pent', 'fins', 'vent', 'shut']) if (LK[k] !== undefined) S[k] = LK[k];
     }
     if (b.area < 30 || b.noParapet || b.gable) S.par = 0;
     if (b.levels < 2) S.pent = 0;
@@ -603,6 +612,26 @@
 
   // ================= קירות (קרוב ורחוק — אותה גאומטריה) =================
   const gableH = (Lz) => Math.min(3.7, Lz * 0.36);
+  // מרפסות סגורות בתריסים לבנים, כמו בבנייני שנות השבעים: לוח מחורץ בפתח של כל מרפסת (חלק נשארו פתוחות)
+  function shutters(o, b, S) {
+    const z = S.bal === 'old' ? 0.98 : 0.05, W = rgb('#f1f0ea'), G2 = rgb('#c9cac6'), sd = S.seed, y0 = S.bal === 'old' ? 0.12 : 0.82, y1 = 2.72;
+    b.edges.forEach((e, i) => {
+      const f = S.F[i], a = f.m % 4096;
+      if (!a || e.L < 5 || (S.bal === 'old' && !f.bal)) return;
+      const [x0, z0] = ends(e), g = FR(x0, z0, e.nx, e.nz), P = (x, y, q) => [g.x + g.ux * x + g.nx * q, y, g.z + g.uz * x + g.nz * q], N = [e.nx, 0, e.nz];
+      for (let l = 1; l < S.top; l++) for (let c = 0; c < f.n; c++) {
+        if (!((a >> c % 12) & 1)) continue;
+        const h = h01(b.idx + c * 3, l, i);
+        if (h < 0.2) continue;
+        const xa = (c + 0.03) * f.cw, xb = (c + (h < 0.42 ? 0.52 : 0.97)) * f.cw, Y = l * FL, k = 'ontouchstart' in window || navigator.maxTouchPoints > 0 ? 1 : Math.max(1, Math.round((xb - xa) / 1.1)), w = (xb - xa) / k;
+        for (let j = 0; j < k; j++) {
+          const A = xa + j * w + 0.02, D = xa + (j + 1) * w - 0.03, up = k > 1 && h01(b.idx + j, c, l) < 0.18 ? 0.8 : 0, t = 0.9 + 0.1 * h01(j, c, l + b.idx), C2 = mul(W, t);
+          wq(o, [P(A, Y + y0 + up, z), P(D, Y + y0 + up, z), P(D, Y + y1, z), P(A, Y + y1, z)], N, mul(C2, 0.92), C2, [[0, 0], [1, 0], [1, 0.6], [0, 0.6]], [w, BLK, 0, 0], [bitsOf(3, 0, 0), sd, 0, 0]);
+        }
+        if (z > 0.5) for (const s of [xa, xb]) wq(o, s === xa ? [P(s, Y + y0, 0), P(s, Y + y0, z), P(s, Y + y1, z), P(s, Y + y1, 0)] : [P(s, Y + y0, z), P(s, Y + y0, 0), P(s, Y + y1, 0), P(s, Y + y1, z)], [s === xa ? -g.ux : g.ux, 0, s === xa ? -g.uz : g.uz], G2, G2, [[0, 0], [1, 0], [1, 0.6], [0, 0.6]], [1, BLK, 0, 0], [bitsOf(0, 0, 0), sd, 0, 0]);
+      }
+    });
+  }
   function walls(o, b) {
     const S = style(b), B0 = bitsOf(S.gk, S.gpat, S.flg & 6), H = S.H, top = H + (S.vols.length && S.vols[0].pent ? 1.0 : S.par);
     b.edges.forEach((e, i) => {
@@ -611,6 +640,7 @@
       wq(o, [[x0, 0, z0], [x1, 0, z1], [x1, FL, z1], [x0, FL, z0]], N, mul(gc, 0.6), mul(gc, 0.97), [[0, 0], [n, 0], [n, 1], [0, 1]], [f.cw, f.gr, f.gm, 1 + S.lit], [B0, sd, S.acc, 0]);
       if (top > FL + 0.01) wq(o, [[x0, FL, z0], [x1, FL, z1], [x1, top, z1], [x0, top, z0]], N, c, c, [[0, 1], [n, 1], [n, top / FL], [0, top / FL]], [f.cw, f.r, f.m, S.top + S.lit], [bitsOf(S.k, f.pat, S.flg), sd, S.acc, 0]);
     });
+    if (S.shut) shutters(o, b, S);
     if (b.gable) {
       // קיר הגמלון, עם חלון עליית גג כשהוא גבוה
       const e = C.canGable(b), lo = e[0].L >= e[1].L ? e[0] : e[1], E = Math.max(e[0].L, e[1].L) / 2, Lz = Math.min(e[0].L, e[1].L), ux = lo.dx / lo.L, uz = lo.dz / lo.L, rh = gableH(Lz) * 0.92, q = b.h / FL, w = Lz / 8;

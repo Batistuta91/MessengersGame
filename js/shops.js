@@ -78,6 +78,8 @@
     { n: 'ירקות', c: '#33802f', d: '#4e3c28', f: '#ffffff', names: ['ירקות השוק', 'פירות וירקות', 'ירקות טריים'], sub: 'ישר מהשדה · כל יום', win: ['עגבניות 4.90', 'מלפפון 3.90', 'אבטיח על הסכין'], hot: 'הכול טרי' },
     { n: 'אופטיקה', c: '#128672', d: '#3a4146', f: '#ffffff', names: ['אופטיקה במבט', 'משקפי המרכז', 'אופטיקה ברורה'], sub: 'בדיקת ראייה · משקפי שמש', win: ['בדיקת ראייה', 'זוג שני מתנה', 'משקפי שמש'], hot: 'בדיקת ראייה' },
     { n: 'שווארמה', c: '#93431f', d: '#33261f', f: '#ffe9b8', names: ['שווארמה השדרה', 'שווארמה הלהבה', 'שווארמה בפיתה'], sub: 'על האש · לאפה · כשר', win: ['פיתה 38', 'לאפה 45', 'צלחת 55'], hot: 'שווארמה בלאפה' },
+    // חנות כללית: חזית בלי שם של סוג, לשלטים של דרך רמתיים שאין להם סוג משלהם. בלי כניסה פנימה
+    { n: '', c: '#46525c', d: '#2f3438', f: '#ffffff', names: ['', '', ''], sub: '', win: ['מבחר גדול', 'שירות אישי', 'מחירי השכונה'], hot: 'ברוכים הבאים' },
   ];
   const GOODS = ['#d8412f', '#f0b429', '#2f8f4e', '#2f6fb5', '#f2efe6', '#e4752b', '#7b3f98', '#c9d64a', '#1f9aa0', '#b98b56'];
 
@@ -485,6 +487,18 @@
       cell(g, x2, y2, 468, CH, Wd.A, HF, (q) => winA(q, k, r, true));
       put('a' + k, x2, y2, 468, CH, AW, AH, 2);
     }
+    // החזית הכללית (סוג 12): חלון עם רצועה חלקה, חלון צר ודלת
+    {
+      const y = 4 * CH, q = K[12], win = (g2, w) => { box(g2, 0.05, 1.86, w - 0.1, 0.2, G.shade(q.c, 0.1)); box(g2, 0.05, 1.84, w - 0.1, 0.015, '#fff'); txt(g2, w > 2 ? q.win[0] + '  ·  ' + q.win[1] : q.win[2], w / 2, 1.965, 0.13, '#fff', w - 0.3); sill(g2, 12, w); frame(g2, 12, w); };
+      let x = 4 * 468 + 1200;
+      for (const [nm, fn] of [['A', (g2) => { note(g2, r, 2.62, 1.5, 0.3, 'חדש', '', '#c9f08a'); win(g2, Wd.A); }], ['B', (g2) => win(g2, Wd.B)], ['D', (g2) => door(g2, 12)]]) {
+        const w = Math.round(Wd[nm] * PX);
+        cell(g, x, y, w, CH, Wd[nm], HF, fn);
+        put(nm + '12', x, y, w, CH, AW, AH, 2);
+        x += w;
+      }
+      rect.a12 = rect.A12;
+    }
     for (let v = 0; v < 4; v++) {
       const x = 4 * 468 + v * 300, y = 4 * CH;
       cell(g, x, y, 296, CH, Wd.E, HF, (q) => entrance(q, v));
@@ -500,11 +514,15 @@
   }
 
   // ================= אטלס השלטים: שלטי חנות, שלטים בולטים, לוחות, אותיות לשלטי רחוב =================
-  const SW = 2048, SHH = 2048;
+  // XS: שלטים לפי מקום (דרך רמתיים) — שורות נוספות בתחתית האטלס, רק בעיר שצריכה אותן
+  const SW = 2048;
+  let XS = [], SHH = 2048;
+  const loadXS = () => { XS = (G.LANDMARKS && G.LANDMARKS.shopSigns && G.LANDMARKS.shopSigns()) || []; SHH = 2048 + Math.ceil(XS.length / 3) * 108; };
   const GLYPHS = 'אבגדהוזחטיךכלםמןנסעףפץצקרשתABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789\'"-.()/,׳״–&';
   const gl = {}; // אות ← { r: מלבן, w: רוחב יחסי לגובה }
   const BLUE = '#1c4f9c';
   function signAtlas() {
+    loadXS();
     const [c, g] = mkCanvas(SW, SHH, scaleOf());
     g.fillStyle = '#fff';
     g.fillRect(0, 0, SW, SHH);
@@ -532,6 +550,18 @@
       });
       put('P' + k, k * 170, 1466, 170, 250, SW, SHH, 2);
     }
+    XS.forEach((q, i) => {
+      const x = (i % 3) * 682, y = 2048 + ((i / 3) | 0) * 108, k = q.k;
+      cell(g, x, y, 682, 108, 6.31, 1, (h) => {
+        h.fillStyle = vgrad(h, 0, 1, G.shade(q.c, 0.1), G.shade(q.c, -0.12)); h.fillRect(0, 0, 6.31, 1);
+        if (q.e) { box(h, 0, 0, 6.31, 0.07, q.e); box(h, 0, 0.93, 6.31, 0.07, q.e); }
+        const ic = k < 12 && !q.ni;
+        if (ic) { disc(h, 5.72, 0.5, 0.39, 'rgba(255,255,255,.2)'); icon(h, k, 5.72, 0.5, 0.66); }
+        txt(h, q.n, ic ? 2.75 : 3.155, q.s ? 0.4 : 0.52, q.s ? 0.58 : 0.7, q.f, ic ? 4.9 : 5.9);
+        if (q.s) txt(h, q.s, ic ? 2.75 : 3.155, 0.8, 0.2, q.f, ic ? 4.9 : 5.9);
+      });
+      put('X' + i, x, y, 682, 108, SW, SHH, 2);
+    });
     // אותיות: לבן על כחול, רווח של פיקסלים כחולים מסביב
     box(g, 0, 1716, SW, 152, BLUE);
     g.font = 'bold 54px ' + FONT;
@@ -820,17 +850,20 @@
 
   // ================= תכנון: מיקומים לכל העיר (אקראיות נפרדת) =================
   X.plan = function (C) {
+    loadXS();
     const { W, roads, isFree, nearestRoad, tileAt, tiles } = C, keep = [];
     let rs = G.rng(80177);
     for (const set of [W.spots || {}, W.places || {}])
       for (const k in set) for (const p of Array.isArray(set[k]) ? set[k] : [set[k]]) if (p && p.x !== undefined) keep.push(p);
     const okK = (x, z, d) => !keep.some((p) => Math.hypot(p.x - x, p.z - z) < (d || 7.5));
-    const add = (x, z, it) => { const t = tileAt(x, z); (t.fx || (t.fx = [])).push(it); };
+    let mute = false; // חזרה יבשה: אותה צריכת אקראיות בלי להניח כלום
+    const add = (x, z, it) => { if (mute) return; const t = tileAt(x, z); (t.fx || (t.fx = [])).push(it); };
     const it = (k, x, z, a, v, o) => add(x, z, Object.assign({ k, x, z, a, v: v || 0 }, o));
 
     // ---------- דוכנים לפני החנויות: צמוד לקיר, המדרכה עצמה נשארת פנויה ----------
+    const circ = (x, z, r) => { if (!mute) W.addCircle(x, z, r); };
     const dress = (s) => {
-      const e = s.e, f = frameAt(e.mx, e.mz, e.nx, e.nz), a = Math.atan2(e.nx, e.nz), k = s.k = C.SHOPS.indexOf(s.kind), H = s.fl / 2;
+      const e = s.e, f = frameAt(e.mx, e.mz, e.nx, e.nz), a = Math.atan2(e.nx, e.nz), k = s.k = s.sig && !mute ? s.sig.k : C.SHOPS.indexOf(s.kind), H = s.fl / 2;
       const v0 = (rs() * 3) | 0;
       if (!s.row) s.v = v0;
       s.aw = k === 3 ? rs() < 0.25 : rs() < 0.72;
@@ -842,12 +875,13 @@
         const q = nearestRoad(x, z, 16);
         if (q && q.d - r - q.seg.w / 2 < 1.95) return false;
         it(kind, x, z, a, v, Object.assign({ s: k }, opt));
-        W.addCircle(x, z, r * 0.92);
+        circ(x, z, r * 0.92);
         return true;
       };
       const both = (from, step, fn) => { for (let u = from, i = 0; u < H - 0.4; u += step) for (const sd of [1, -1]) fn(sd * u, i++); };
       // הדלת: מכאן נכנסים פנימה (js/shopin.js)
-      (W.shopDoors || (W.shopDoors = [])).push({ x: e.mx + e.nx * 1.15, z: e.mz + e.nz * 1.15, k, v: s.v, name: K[k].names[s.v], kind: K[k].n, c: K[k].c });
+      if (s.sig && s.sig.aw !== undefined) s.aw = s.sig.aw;
+      if (!mute && k < 12) (W.shopDoors || (W.shopDoors = [])).push({ x: e.mx + e.nx * 1.15, z: e.mz + e.nz * 1.15, k, v: s.v, name: s.sig ? s.sig.n : K[k].names[s.v], kind: K[k].n, c: s.sig ? s.sig.c : K[k].c });
       const side = rs() < 0.5 ? 1 : -1;
       if (k === 9) both(1.75, 1.3, (u, i) => place('veg', u, 0.52, 0.46, i + s.v));
       else if (k === 5) both(1.6, 1.05, (u, i) => place('flowers', u, 0.45, 0.4, i + s.v));
@@ -860,7 +894,7 @@
       // אופניים וקורקינטים שעונים ליד הקצה
       if (rs() < 0.45) {
         const [x, , z] = V(f, side * (H + 1.0), 0, 0.42), kd = rs() < 0.6 ? 'bike' : 'kick', q = nearestRoad(x, z, 16);
-        if (isFree(x, z, 0.38) && okK(x, z) && !(q && q.d - q.seg.w / 2 < 2.3)) { it(kd, x, z, a, (rs() * 4) | 0); W.addCircle(x, z, 0.34); }
+        if (isFree(x, z, 0.38) && okK(x, z) && !(q && q.d - q.seg.w / 2 < 2.3)) { it(kd, x, z, a, (rs() * 4) | 0); circ(x, z, 0.34); }
       }
       // עמודונים על שפת המדרכה
       const rd = nearestRoad(e.mx, e.mz, 16, (o) => o.cls === 'major');
@@ -873,11 +907,21 @@
           if (!qr || Math.abs(qr.d - qr.seg.w / 2 - 0.38) > 0.2) continue;
           if (!isFree(x, z, 0.25) || !okK(x, z)) continue;
           it('bollard', x, z, 0);
-          W.addCircle(x, z, 0.12);
+          circ(x, z, 0.12);
         }
       }
     };
-    for (const t of [...tiles.values()]) for (const s of t.shops) dress(s);
+    // שלט לפי הרחוב האמיתי: החנות נשארת במקומה, מתחלפים הסוג, השם והצבעים. האקראיות של שאר העיר לא זזה
+    const real = (s) => {
+      const i = XS.findIndex((q) => Math.abs(q.z - s.e.mz) < 2.6 && s.e.nx * q.e2 > 0.3 && Math.abs(s.e.mx - q.x) < 45);
+      if (i < 0) return dress(s);
+      const own = G.rng(4400 + i), keep = rs;
+      mute = true; dress(s); mute = false;
+      s.sig = XS[i]; s.si = i; rs = own; dress(s); rs = keep;
+      // הבליטה הצבעונית לפי השלט
+      s.v = i % 2 ? 2 : 0;
+    };
+    for (const t of [...tiles.values()]) for (const s of t.shops) (XS.length ? real : dress)(s);
 
     // ---------- לאורך הכבישים: תחנות, ארונות חשמל, מכסים וסבכות ----------
     const stops = [];
@@ -973,7 +1017,7 @@
     }
     // שורות החנויות ברחוב הראשי: אחרונות, במחולל אקראי משלהן
     rs = G.rng(80178);
-    for (const { t, s } of C.extra || []) { t.shops.push(s); dress(s); }
+    for (const { t, s } of C.extra || []) { t.shops.push(s); (XS.length ? real : dress)(s); }
   };
 
   // רחבה מרוצפת מקיר החנות ועד המדרכה: ארבע פינות [x, z]
@@ -1033,10 +1077,10 @@
   X.start = () => { materials(); scr = scr || { front: Buf(), sign: Buf(), near: Buf(), far: Buf(), ground: Buf() }; for (const k in scr) reset(scr[k]); return Object.assign({ late: [] }, scr); };
   // חזית חנות: דלת במרכז, חלונות ראווה משני הצדדים, מסגרות בולטות, שלט קופסה ושלט צד
   X.shop = function (o, s, topH) {
-    const e = s.e, f = frameAt(e.mx, e.mz, e.nx, e.nz), k = s.k, q = K[k], H = s.fl / 2, z = 0.07;
+    const e = s.e, f = frameAt(e.mx, e.mz, e.nx, e.nz), k = s.k, q = s.sig ? { c: s.sig.aw2 || s.sig.c, d: K[k].d } : K[k], room = k > 11 ? 2 : k, H = s.fl / 2, z = 0.07;
     const pane = (nm, x0, x1) => {
       const r = rect[nm + k];
-      quad(o.front, f, [[x0, 0, z], [x1, 0, z], [x1, HF, z], [x0, HF, z]], [0, 0, 1], null, r, undefined, [[x0, 0, k], [x1, 0, k], [x1, HF, k], [x0, HF, k]]);
+      quad(o.front, f, [[x0, 0, z], [x1, 0, z], [x1, HF, z], [x0, HF, z]], [0, 0, 1], null, r, undefined, [[x0, 0, room], [x1, 0, room], [x1, HF, room], [x0, HF, room]]);
     };
     const dw = Math.min(0.9, H - 0.4);
     pane('D', -dw, dw);
@@ -1058,14 +1102,14 @@
     }
     bx(o.far, f, 0, 0.03, 0.22, dw * 2, 0.06, 0.44, '#a9a49a');
     // קורה לכל האורך, ועליה שלט קופסה
-    const y0 = HF + 0.02, sh = Math.min(0.86, Math.max(0.62, topH - y0 - 0.05)), sw = Math.min(s.fl, sh * 6.31), W1 = rect.white, sc = s.v === 1 ? '#efe9da' : G.shade(q.c, s.v === 2 ? -0.62 : -0.2);
+    const y0 = HF + 0.02, sh = Math.min(0.86, Math.max(0.62, topH - y0 - 0.05)), sw = Math.min(s.fl, sh * 6.31), W1 = rect.white, sc = s.sig ? G.shade(s.sig.c, -0.15) : s.v === 1 ? '#efe9da' : G.shade(q.c, s.v === 2 ? -0.62 : -0.2);
     bx(o.sign, f, 0, y0 + sh / 2, 0.08, s.fl + 0.1, sh - 0.04, 0.16, G.shade(q.d, 0.08), W1, 0);
-    const r = rect['S' + k + '_' + s.v], zf = 0.31;
+    const r = rect[s.sig ? 'X' + s.si : 'S' + k + '_' + s.v], zf = 0.31;
     quad(o.sign, f, [[-sw / 2, y0, zf], [sw / 2, y0, zf], [sw / 2, y0 + sh, zf], [-sw / 2, y0 + sh, zf]], [0, 0, 1], '#ffffff', r, s.v === 1 ? 0.55 : 1);
     bx(o.sign, f, 0, y0 + sh / 2, 0.235, sw + 0.04, sh + 0.04, 0.15, sc, W1, 0.35, true);
     bx(o.sign, f, 0, y0 + sh / 2, 0.29, sw + 0.04, sh + 0.04, 0.03, sc, W1, 0.35);
     // שלט צד בולט מהקיר, נראה מאורך הרחוב
-    if (topH > 5 && s.v !== 1) {
+    if (topH > 5 && s.v !== 1 && k < 12) {
       const sx = (s.v ? 1 : -1) * (H - 0.35), y = y0 + sh + 0.62, L = rect['L' + k];
       bx(o.far, f, sx, y + 0.36, 0.45, 0.04, 0.04, 0.9, '#33373c');
       quad(o.sign, f, [[sx + 0.05, y - 0.38, 0.9], [sx + 0.05, y - 0.38, 0.14], [sx + 0.05, y + 0.38, 0.14], [sx + 0.05, y + 0.38, 0.9]], [1, 0, 0], '#ffffff', L, 1);
