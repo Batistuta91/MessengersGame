@@ -6,7 +6,9 @@
   const SAVE_KEY = 'shluchim-demo-v1';
   const SQ = Math.SQRT1_2;
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  // גם במחשב מוצג המסך של הטלפון (js: phoneUI, כיבוי בתפריט ההשהיה). isTouch נשאר רק לביצועים ולטקסטים של מכשיר מגע
   document.body.classList.toggle('touch', isTouch);
+  document.body.classList.toggle('desk', !isTouch);
   const ACT = isTouch ? 'כפתור הפעולה' : 'E';
 
   // ================= רנדרר וסצנה =================
@@ -556,6 +558,19 @@
     updateCam();
   }
   window.addEventListener('resize', resize);
+  // אותה פריסה כמו בטלפון, באותם יחסים: מסך טלפון הוא 857×386 נקודות, והכול מוגדל ממנו לגודל החלון
+  const phoneUI = () => isTouch || S.settings.phoneUI !== false;
+  function applyUI() {
+    if (isTouch) return;
+    const on = phoneUI(), z = on ? G.clamp(Math.min(window.innerWidth / 857, window.innerHeight / 386), 1, 4) : 1;
+    document.body.classList.toggle('touch', on);
+    document.documentElement.style.setProperty('--z', z.toFixed(3));
+    show(ui.touch, on && document.body.classList.contains('playing'));
+    if (on && document.pointerLockElement) document.exitPointerLock();
+  }
+  window.addEventListener('resize', applyUI);
+  // אחרי לחיצה בעכבר על כפתור במסך, רווח ו־Enter חוזרים להיות של המשחק ולא לוחצים עליו שוב
+  document.getElementById('hud').addEventListener('click', (e) => { const q = e.target.closest('button'); if (q) q.blur(); });
 
   // ---------- שמיים ושמש (נראים במצלמת גוף שלישי) ----------
   // הכיפה, הפנסים והגשם נבנים ב־js/sky.js; כאן רק מחברים את ההשתקפויות (js/street.js) לאותם צבעים
@@ -1325,7 +1340,7 @@
     S.settings.cam = { third: 'first', first: 'iso' }[S.settings.cam] || 'third';
     tp.yaw = drv ? drv.h : player.rot;
     if (S.settings.cam === 'iso' && document.pointerLockElement) document.exitPointerLock();
-    toast(S.settings.cam === 'iso' ? 'מצלמה: מבט על (איזומטרי)' : S.settings.cam === 'first' ? (drv && drv.P.hide ? 'מצלמה: מתוך הרכב 🚗' + (isTouch ? ' — גררו כדי להסתכל לצדדים' : ' — העכבר מביט לצדדים') : 'מצלמה: גוף ראשון — מעל הכידון 🛵') : 'מצלמה: גוף שלישי — העכבר מסובב את המבט');
+    toast(S.settings.cam === 'iso' ? 'מצלמה: מבט על (איזומטרי)' : S.settings.cam === 'first' ? (drv && drv.P.hide ? 'מצלמה: מתוך הרכב 🚗' + (phoneUI() ? ' — גררו כדי להסתכל לצדדים' : ' — העכבר מביט לצדדים') : 'מצלמה: גוף ראשון — מעל הכידון 🛵') : phoneUI() ? 'מצלמה: גוף שלישי — גררו כדי לסובב את המבט' : 'מצלמה: גוף שלישי — העכבר מסובב את המבט');
     save();
   }
   function look(dx, dy) {
@@ -1338,15 +1353,16 @@
   }
   let dragId = null, dragX = 0, dragY = 0;
   canvas.addEventListener('click', () => {
-    if (mode === 'play' && isThird() && !isTouch && !document.pointerLockElement && canvas.requestPointerLock) canvas.requestPointerLock();
+    if (mode === 'play' && isThird() && !phoneUI() && !document.pointerLockElement && canvas.requestPointerLock) canvas.requestPointerLock();
   });
   document.addEventListener('mousemove', (e) => {
     if (document.pointerLockElement === canvas && mode === 'play') look(e.movementX, e.movementY);
   });
   // במגע: גרירה בחצי הימני של המסך מסובבת את המצלמה
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || dragId !== null) return;
+    if ((e.pointerType === 'mouse' && !phoneUI()) || dragId !== null) return;
     dragId = e.pointerId;
+    if (e.pointerType === 'mouse') canvas.setPointerCapture(dragId);
     dragX = e.clientX;
     dragY = e.clientY;
   });
@@ -1375,7 +1391,7 @@
     joy.x = dx;
     joy.y = -dy;
     joy.mag = Math.min(1, l);
-    knob.style.transform = `translate(${dx * R * 0.55}px, ${dy * R * 0.55}px)`;
+    knob.style.transform = `translate(${dx * 64.8}%, ${dy * 64.8}%)`; // באחוזים: נכון בכל הגדלה
   }
   jEl.addEventListener('pointerdown', (e) => {
     joy.id = e.pointerId;
@@ -1497,7 +1513,7 @@
       iy /= len;
       len = 1;
     }
-    const sprint = keys.ShiftLeft || keys.ShiftRight || (isTouch && joy.mag > 0.95);
+    const sprint = keys.ShiftLeft || keys.ShiftRight || joy.mag > 0.95;
     // בתהלוכה הולכים בקצב של הילדים (M.walkMax)
     const sp = Math.min((sprint ? 9.5 : 6) * (SHOP && SHOP.boost ? 1.25 : 1) * len, (M && M.walkMax && M.walkMax()) || 99);
     player.spd = sp;
@@ -1644,7 +1660,7 @@
       S.flags.revTip = true;
       toast('⬅ רוורס! הבלם הוא גם הילוך אחורי — ממשיכים ללחוץ כשהרכב עומד', 'gold');
     }
-    if (isTouch) $('t-brake').classList.toggle('rev', v.v < -0.5);
+    if (phoneUI()) $('t-brake').classList.toggle('rev', v.v < -0.5);
     v.steer = steer;
     v.thr = throttle;
     v.brkIn = brake ? 2 : throttle < -0.05 && v.v > 0.3 ? 1 : 0; // לקול הבלימה: 2 = בלם יד, 1 = בלם רגיל
@@ -2636,6 +2652,8 @@
     $('p-voice').textContent = 'קולות דמויות: ' + (S.settings.voice !== false ? 'פועלים' : 'כבויים');
     $('p-vibrate').textContent = 'רטט: ' + (S.settings.vibrate !== false ? 'פועל' : 'כבוי');
     $('p-quality').textContent = 'איכות: ' + { auto: 'אוטומטית', high: 'גבוהה', mid: 'בינונית', low: 'חסכונית' }[S.settings.quality || 'auto'];
+    $('p-ui').textContent = 'מסך: ' + (phoneUI() ? 'כמו בטלפון' : 'רגיל (מקלדת ועכבר)');
+    show($('p-ui'), !isTouch);
     show($('p-vibrate'), isTouch && !!navigator.vibrate);
     if (G.voice) {
       G.voice.enabled = S.settings.voice !== false && S.settings.sound;
@@ -2732,6 +2750,13 @@
     save();
   });
   // החלפת מראה: הטקסטורות נבנות בטעינה, אז טוענים מחדש
+  $('p-ui').addEventListener('click', () => {
+    S.settings.phoneUI = !phoneUI();
+    A.click();
+    applyUI();
+    refreshSettingsLabels();
+    save();
+  });
   $('p-look').addEventListener('click', () => {
     S.settings.look = G.SMOOTH ? 'pixel' : 'smooth';
     save();
@@ -2928,6 +2953,7 @@
     } catch (e) {}
     show(ui.touch, isTouch);
     document.body.classList.add('playing');
+    applyUI();
     camTarget.set(player.x, 0, player.z);
     if (isTouch) {
       try {
@@ -3348,7 +3374,7 @@
     );
     updateStreetSign();
     if (cur && mode === 'play') {
-      setText(ui.prompt, (isTouch ? '✋ ' : 'E / Enter · ') + cur.label);
+      setText(ui.prompt, (phoneUI() ? '✋ ' : 'E / Enter · ') + cur.label);
       show(ui.prompt, true);
     } else show(ui.prompt, false);
     ui.actBtn.classList.toggle('ready', !!cur);

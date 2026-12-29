@@ -341,7 +341,7 @@ body.touch.in-van #tracker { min-height: 0; overflow-y: auto; }
   #results .btns { position: sticky; bottom: -14px; margin: 8px -16px -14px; padding: 8px 16px 10px; background: var(--navy); border-top: 1px solid #31476f; }
 }
 @media (orientation: portrait) {
-  body.touch.playing #rotate {
+  body.touch.playing:not(.desk) #rotate {
     display: flex; position: fixed; inset: 0; z-index: 100; background: var(--navy); color: var(--yellow);
     flex-direction: column; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; gap: 12px;
   }
@@ -575,3 +575,25 @@ body.touch .fb-btns { display: block; }
 .fb-p.dim { color: var(--muted); font-size: 13.5px; line-height: 1.45; }
 .fb-big { direction: ltr; font-size: 44px; font-weight: 900; margin: 2px 0; }
 @media (max-height: 420px) { .fb-map { width: 140px; height: 90px; } .fb-who { bottom: 104px; } .fb-menu .card { padding: 10px 16px; } .fb-menu h2 { margin-bottom: 4px; font-size: 20px; } .fb-p { margin: 4px 0; } .fb-menu .btns { margin-top: 8px; } .fb-row .si-b { padding: 5px 12px; } }
+
+/* ---------- מסך הטלפון גם במחשב ---------- */
+/* --z נקבע ב־js/game.js (applyUI); המידות הן של הטלפון (כמו ב־max-height: 560px) ומוגדלות יחד */
+body.desk.touch #hud, body.desk.touch #touch, body.desk.touch #fb, body.desk.touch #dialog, body.desk.touch #bus-bar { zoom: var(--z, 1); }
+body.desk.touch #bigmap { zoom: calc(1 / var(--z, 1)); }
+body.desk.touch .controls.desk { display: table; }
+body.desk.touch .controls.mob { display: none; }
+body.desk.touch #clock { font-size: 30px; }
+body.desk.touch #joy-num { font-size: 20px; }
+body.desk.touch #badge { width: 48px; height: 48px; font-size: 24px; }
+body.desk.touch #hud-right { width: 230px; gap: 6px; }
+body.desk.touch.in-van #hud-right { max-height: calc(100vh / var(--z, 1) - 196px); }
+body.desk.touch #tracker { font-size: 12px; padding: 7px 9px; }
+body.desk.touch .tr-timer { font-size: 18px; }
+body.desk.touch .tr-list li { padding: 1px 0; }
+body.desk.touch .tr-list small { display: none; }
+body.desk.touch #stats { font-size: 11.5px; }
+body.desk.touch #dialog { width: min(760px, calc(94vw / var(--z, 1))); }
+body.desk.touch #d-text { font-size: 15px; min-height: 40px; }
+body.desk.touch .choice { font-size: 13.5px; padding: 6px 10px; }
+body.desk.touch #toasts { width: min(560px, calc(92vw / var(--z, 1))); }
+body.desk.touch .tb:hover, body.desk.touch #joystick:hover { filter: brightness(1.15); }
