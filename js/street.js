@@ -201,6 +201,7 @@
       g.fillRect(0, 192, 256, 3);
       g.fillRect(0, 252, 256, 4);
     }, false, true);
+    tex.wrapS = T.RepeatWrapping; // מעקה ארוך מ־3 מטר חוזר על הדוגמה (בלי זה ההמשך היה לוח אטום)
     return new T.MeshLambertMaterial({ map: tex, vertexColors: true, alphaTest: 0.45, side: T.DoubleSide });
   });
   // סוכך מפוספס מעל חזית חנות: מוסיף חלקים לרשימת הפרטים של האריח

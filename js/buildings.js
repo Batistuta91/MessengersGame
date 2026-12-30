@@ -216,13 +216,49 @@
     return t;
   }
 
+  // ================= קירות מצולמים (data/walltex.js): צבע יחסי ב־rgb, גובה ב־a. עד שהתמונה נטענת — אפור ניטרלי =================
+  const PH = {};
+  function photo(k) {
+    if (PH[k]) return PH[k];
+    const w = low ? 512 : 1024, t = new T.DataTexture(new Uint8Array(w * w * 4).fill(128), w, w, T.RGBAFormat), src = (window.WALLTEX || {})[k];
+    PH[k] = t;
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.magFilter = T.LinearFilter;
+    t.minFilter = T.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = low ? 2 : 8;
+    t.needsUpdate = true;
+    if (!src) return t;
+    const px = [];
+    let left = 2;
+    src.forEach((u, n) => {
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = c.height = w;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.translate(0, w);
+        g.scale(1, -1);
+        g.drawImage(im, 0, 0, w, w);
+        px[n] = g.getImageData(0, 0, w, w).data;
+        if (--left) return;
+        const d = t.image.data;
+        d.set(px[0]);
+        for (let i = 3; i < d.length; i += 4) d[i] = px[1][i - 1];
+        t.needsUpdate = true;
+      };
+      im.src = u;
+    });
+    return t;
+  }
+
   // ================= החומר המשותף =================
   let mat = null;
   const rects = RC.map((q) => new T.Vector4(q[0] / 4, 1 - q[3] / FL, q[2] / 4, 1 - q[1] / FL)), deps = RC.map((q) => q[4]);
   function material() {
     if (mat) return mat;
     mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0 });
-    const own = { uAtl: { value: cellAtlas() }, uWal: { value: wallTex() }, uRc: { value: rects }, uDp: { value: deps } };
+    const own = { uAtl: { value: cellAtlas() }, uWal: { value: wallTex() }, uPl: { value: photo('plaster') }, uSt: { value: photo('stone') }, uCo: { value: photo('concrete') }, uRo: { value: photo('rough') }, uRc: { value: rects }, uDp: { value: deps } };
     ST.hook(mat, 'bldg' + (low ? 'L' : ''), '',
       // השתקפות שמיים וחדר עם עומק מאחורי הזכוכית
       '{ float lit = litOn * clamp(emissive.r * 1.1, 0.0, 1.0);\n' +
@@ -247,7 +283,7 @@
       Object.assign(sh.uniforms, own);
       sh.vertexShader = 'attribute vec2 aF;\nattribute vec4 aA, aB;\nvarying vec2 vFu;\nflat varying vec4 vA, vB;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFu = aF; vA = aA; vB = aB;');
       sh.fragmentShader =
-        'uniform sampler2D uAtl, uWal;\nuniform vec4 uRc[' + NR + '];\nuniform float uDp[' + NR + '];\nvarying vec2 vFu;\nflat varying vec4 vA, vB;\n' +
+        'uniform sampler2D uAtl, uWal, uPl, uSt, uCo, uRo;\nuniform vec4 uRc[' + NR + '];\nuniform float uDp[' + NR + '];\nvarying vec2 vFu;\nflat varying vec4 vA, vB;\n' +
         'bool archOut(vec2 p) { vec2 a = vec2((p.x - 0.5) * 4.0, (p.y - 0.59375) * 3.2); return a.y > 0.0 && dot(a, a) > 0.5625; }\n' +
         'float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85); }\n' +
         // קו במרחק x (מטרים) ברוחב w, עם החלקה לפי גודל הפיקסל
@@ -269,14 +305,23 @@
           'else if (pat == 7) am = int(ci.y) >= top - 2 ? 1.0 : 0.0; else if (pat == 8) am = up || (int(ci.y) == top - 1 && py > 2.2) ? 1.0 : 0.0; else if (pat == 9) am = a2 ? 1.0 : 0.0; else if (pat == 10) am = 1.0; else if (pat == 11) am = 1.0 - smoothstep(0.5, 0.5 + fy, abs(mod(ci.x, 3.0) - 1.0) + (py < 0.7 ? 0.0 : 1.0));\n' +
           'vec3 wc = mix(vColor.rgb, acc * max(vColor.r, max(vColor.g, vColor.b)), am);\n' +
           'if (am > 0.5 && (flg & 2) != 0) kind = 0; else if (am > 0.5 && (flg & 4) != 0) kind = 2;\n' +
-          'float k = kind == 1 ? 1.0 + (wt.g - 0.5) * 0.85 : kind == 6 ? 1.0 + (wt.b - 0.5) * 1.5 : kind == 5 ? 1.0 + (wt.r - 0.5) * 1.3 : 1.0 + (wt.r - 0.5) * 0.62;\n' +
-          'if (kind == 1 || kind == 6) wc *= mix(vec3(1.05, 0.99, 0.90), vec3(0.97, 1.0, 1.04), texture2D(uWal, wm * 0.053).b);\n' +
+          // צילום הקיר: גרדיאנטים מפורשים, כדי שמותר יהיה לדגום בתוך תנאי
+          'vec2 pu = wm * 0.25 + fract(seed * vec2(0.37, 0.61)), pdx = dx * m2 * 0.25, pdy = dy * m2 * 0.25, bmp = vec2(0.0); float k = 1.0, agz = hs(vec2(seed, 11.0)); vec4 ph = vec4(0.5);\n' +
+          'if (kind == 1) ph = texture2DGradEXT(uSt, pu, pdx, pdy); else if (kind == 6) ph = texture2DGradEXT(uRo, pu, pdx, pdy); else if (kind == 5) ph = texture2DGradEXT(uCo, pu, pdx, pdy); else if (kind == 0 || kind == 4) ph = texture2DGradEXT(uPl, pu, pdx, pdy);\n' +
+          'vec3 big = texture2DGradEXT(uPl, wm.yx * 0.043 + fract(seed * vec2(0.13, 0.29)), pdx.yx * 0.172, pdy.yx * 0.172).rgb * 2.0;\n' +
+          'if (kind != 2 && kind != 3) wc *= pow(max(ph.rgb * 2.0, vec3(0.05)), vec3(kind == 1 ? 1.35 : kind == 6 ? 1.3 : kind == 5 ? 1.7 : kind == 4 ? 0.3 : 0.25 + 0.55 * agz)) * mix(vec3(1.0), big, kind == 4 ? 0.3 : kind == 0 ? 0.2 + 0.6 * agz : 0.6);\n' +
+          (low ? '' :
+            'if (wDist < 48.0 && kind != 2 && kind != 3 && kind != 4 && abs(gN.y) < 0.5) { float pe = max(0.0012, max(fw.x, fw.y) * 0.2), am2 = (kind == 1 ? 0.012 : kind == 6 ? 0.026 : kind == 5 ? 0.004 : 0.0045) / (pe * 4.0); vec2 ex = vec2(pe, 0.0), ey = vec2(0.0, pe); float a0 = ph.a, ax, ay;\n' +
+            'if (kind == 1) { ax = texture2DGradEXT(uSt, pu + ex, pdx, pdy).a; ay = texture2DGradEXT(uSt, pu + ey, pdx, pdy).a; } else if (kind == 6) { ax = texture2DGradEXT(uRo, pu + ex, pdx, pdy).a; ay = texture2DGradEXT(uRo, pu + ey, pdx, pdy).a; }\n' +
+            'else if (kind == 5) { ax = texture2DGradEXT(uCo, pu + ex, pdx, pdy).a; ay = texture2DGradEXT(uCo, pu + ey, pdx, pdy).a; } else { ax = texture2DGradEXT(uPl, pu + ex, pdx, pdy).a; ay = texture2DGradEXT(uPl, pu + ey, pdx, pdy).a; }\n' +
+            'bmp = clamp(vec2(ax - a0, ay - a0) * am2, -1.2, 1.2) * (1.0 - smoothstep(22.0, 48.0, wDist)); wc *= 1.0 - 0.22 * bmp.y; }\n') +
+          'if (kind == 1 || kind == 6) wc *= mix(vec3(1.03, 0.995, 0.94), vec3(0.98, 1.0, 1.02), texture2D(uWal, wm * 0.053).b);\n' +
           'else if (kind == 2) k = (0.88 + 0.24 * hs(vec2(floor(wm.y / 0.16), floor(wm.x / 2.4 + hs(vec2(floor(wm.y / 0.16), 3.0)))))) * (1.0 - 0.55 * ln(mod(wm.y, 0.16) - 0.08, 0.008, fw.y));\n' +
           'else if (kind == 3) k = 1.0 + 0.2 * sin(wm.x * 26.0) * (1.0 - smoothstep(0.06, 0.16, fw.x)) - 0.2 * ln(mod(wm.y, 2.4) - 1.2, 0.02, fw.y);\n' +
-          'else if (kind == 4) k = (1.0 + (wt.r - 0.5) * 0.16) * (1.0 - 0.42 * max(ln(min(px, m2.x - px), 0.012, fx), ln(min(py, m2.y - py), 0.012, fy)));\n' +
+          'else if (kind == 4) k = (1.0 - 0.42 * max(ln(min(px, m2.x - px), 0.012, fx), ln(min(py, m2.y - py), 0.012, fy)));\n' +
           'wc *= k;\n' +
           'if ((flg & 1) != 0 && ci.y > 0.5) wc *= 1.0 - 0.3 * ln(py - 0.03, 0.035, fy) + 0.10 * ln(py - 0.16, 0.09, fy);\n' +
-          'if (kind != 4) { float gr = texture2D(uWal, wm * vec2(0.11, 0.013) + seed).r - 0.5; wc *= 1.0 + gr * 0.36 - 0.10 * (1.0 - smoothstep(0.0, 1.1, wm.y)); }\n' +
+          'if (kind != 4) { float gr = texture2D(uWal, wm * vec2(0.11, 0.013) + seed).r - 0.5; wc *= 1.0 + gr * 0.14 - 0.10 * (1.0 - smoothstep(0.0, 1.1, wm.y)); }\n' +
           // ---- הפתח: שקע עם עומק, מרפסת שקועה או קומת עמודים ----
           'float inWin = 0.0, jamb = 0.0, wShade = 1.0, gl = 0.0, h1 = 0.5, litOn = 0.0; vec4 tc = vec4(0.0); vec3 litC = vec3(1.0, 0.78, 0.45);\n' +
           'if (row < ' + NR + ') {\n' +
@@ -327,6 +372,7 @@
           '}\n' +
           'diffuseColor.rgb = (wc * (1.0 - tc.a) + tc.rgb) * wShade;')
           .replace('#include <color_fragment>', '')
+          .replace('#include <normal_fragment_maps>', low ? '' : 'if (inWin < 0.5) normal = normalize((viewMatrix * vec4(normalize(gN - (gT * bmp.x + vec3(0.0, bmp.y, 0.0)) * (1.0 - tc.a)), 0.0)).xyz);')
           .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= litC * litOn * (row == 12 ? 0.5 * diffuseColor.rgb : (0.12 + 0.75 * dot(diffuseColor.rgb, vec3(0.33))) * vec3(tc.a) + 0.18 * diffuseColor.rgb);');
     };
     return mat;
@@ -897,5 +943,5 @@
     for (let t = 0; t < T3.length; t += 3) tri([I(T3[t]), I(T3[t + 1]), I(T3[t + 2])], [[0.1, 0.1], [0.3, 0.1], [0.2, 0.3]], [0, 1, 0]);
   }
 
-  G.BLDG = { R, FL, init, style, material, walls, wallGeo, start: () => reset(scr.w), WB, trisOf, roofTint, rgb, ends, PAL, h01, polyEdges, wq, rowsOf, bitsOf, packC, gableH, detail, railStart: () => reset(RB), railGeo, rail, hipRoof, bx, qd, FR, mul, zoneAt, fa, need };
+  G.BLDG = { R, FL, init, style, material, photo, walls, wallGeo, start: () => reset(scr.w), WB, trisOf, roofTint, rgb, ends, PAL, h01, polyEdges, wq, rowsOf, bitsOf, packC, gableH, detail, railStart: () => reset(RB), railGeo, rail, hipRoof, bx, qd, FR, mul, zoneAt, fa, need };
 })();

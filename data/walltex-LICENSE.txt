@@ -1,0 +1,4 @@
+data/walltex.js is built by tools/walltex.py from CC0 1.0 photo textures (no credit required; listed for reference):
+Poly Haven: plaster_grey_04, coast_sand_01, rock_face_03, large_floor_tiles_02 (https://polyhaven.com)
+ambientCG: Concrete008, Concrete034 (https://ambientcg.com)
+Files taken from the npm package com.mavrodiev.asset-library@1.4.0.

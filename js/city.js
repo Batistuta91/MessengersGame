@@ -3083,8 +3083,17 @@
     const DOORS = ['#6b3e1f', '#3d3d3d', '#7a5a3a', '#2c3e50', '#8a8a8a'];
     const dMat = vcMat();
     if (SX) {
-      dMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', SX.FLOOR_FIX); };
-      dMat.customProgramCacheKey = () => 'cityDetail';
+      // גדרות, מרפסות וכרכובים בהירים מקבלים את אותו טיח מצולם כמו הקירות, לפי מיקום בעולם
+      ST.hook(dMat, 'cityDetail', '{ vec3 dn0 = inverseTransformDirection(normalize(vNormal), viewMatrix), dgx = dFdx(vWPos), dgy = dFdy(vWPos), dt0 = normalize(vec3(dn0.z, 0.0, -dn0.x) + vec3(1e-5));\n' +
+        'bool flt = abs(dn0.y) > 0.7; vec2 du = flt ? vWPos.xz : vec2(dot(vWPos, dt0), vWPos.y), ux = flt ? dgx.xz : vec2(dot(dgx, dt0), dgx.y), uy = flt ? dgy.xz : vec2(dot(dgy, dt0), dgy.y);\n' +
+        'float dl = smoothstep(0.18, 0.42, dot(vColor.rgb, vec3(0.33))); vec4 dp = texture2DGradEXT(uPl, du * 0.31, ux * 0.31, uy * 0.31); vec3 db = texture2DGradEXT(uPl, du.yx * 0.071 + 0.3, ux.yx * 0.071, uy.yx * 0.071).rgb * 2.0;\n' +
+        'diffuseColor.rgb *= mix(vec3(1.0), dp.rgb * 2.0 * mix(vec3(1.0), db, 0.8) * (0.90 + 0.2 * dp.a), 0.8 * dl); }', '');
+      const dBase = dMat.onBeforeCompile;
+      dMat.onBeforeCompile = (sh) => {
+        dBase(sh);
+        sh.uniforms.uPl = { value: BL.photo('plaster') };
+        sh.fragmentShader = 'uniform sampler2D uPl;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', SX.FLOOR_FIX);
+      };
     }
     // נעצר כל כמה מילישניות (tileSteps): התוצאה זהה, רק מתחלקת על כמה תמונות
     function* buildTileDetails(t, r) {
