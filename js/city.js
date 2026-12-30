@@ -3423,7 +3423,7 @@
             cl.one.visible = cf;
             for (const m of cl.near) m.visible = !cf;
           }
-          const thin = d > 150;
+          const thin = d > (narrow ? 60 : 85);
           if (t.lod && t.thin !== thin) {
             t.thin = thin;
             for (const [a, b] of t.lod) (a.visible = !thin), (b.layers.mask = thin ? 7 : 6);

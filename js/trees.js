@@ -1,112 +1,45 @@
-// עצים, דקלים ושיחים עם עלווה אמיתית: אשכולות עלים מצוירים (אלפא) על ענפים, הכול בקוד ובלי קבצים.
-// מחליף את המודלים הזוויתיים. עץ שלם הוא כ־300 משולשים וקריאת ציור אחת לכל סוג באריח.
+// עצים, דקלים ושיחים: שלד ענפים שנבנה בקוד, ועליו ענפי עלים וקליפה מצולמים (data/treetex.js, נבנה ב־tools/treetex.py).
+// לכל סוג שני דגמים: מלא מקרוב, ודליל לצל ולמרחק. קריאת ציור אחת לכל סוג באריח.
 (function () {
   'use strict';
   const G = window.G, T = THREE;
   const low = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   const wind = { value: 0 };
 
-  // ---------- אטלס: עלים רחבים | עלים צרים / כף דקל | קליפה, קליפת דקל, פרחים ----------
-  let tex = null;
-  function atlas() {
-    if (tex) return tex;
-    const S = low ? 512 : 1024, H = 512, c = document.createElement('canvas');
-    c.width = c.height = S;
-    const g = c.getContext('2d', { willReadFrequently: true }), r = G.rng(1234);
-    g.scale(S / 1024, S / 1024);
-    const leaf = (x, y, a, L, w, col) => {
-      g.save();
-      g.translate(x, y);
-      g.rotate(a);
-      g.fillStyle = col;
-      g.beginPath();
-      g.moveTo(0, 0);
-      g.quadraticCurveTo(L * 0.45, -w, L, 0);
-      g.quadraticCurveTo(L * 0.45, w, 0, 0);
-      g.fill();
-      g.strokeStyle = 'rgba(235,245,190,.28)';
-      g.lineWidth = 1.2;
-      g.beginPath();
-      g.moveTo(L * 0.08, 0);
-      g.lineTo(L * 0.9, 0);
-      g.stroke();
-      g.restore();
+  // ---------- הטקסטורות המצולמות (הפענוח ברקע; עד אז העלים שקופים) ----------
+  const TX = window.TREETEX || {}, S = low ? 1024 : 2048;
+  const dtex = (w, fill) => {
+    const t = new T.DataTexture(new Uint8Array(w * w * 4).fill(fill), w, w, T.RGBAFormat);
+    t.magFilter = T.LinearFilter;
+    t.minFilter = T.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = low ? 2 : 8;
+    t.needsUpdate = true;
+    return t;
+  };
+  const leafT = dtex(S, 0), barkT = dtex(512, 120), palmT = dtex(512, 120);
+  for (const t of [barkT, palmT]) t.wrapS = t.wrapT = T.RepeatWrapping;
+  const pixels = (src, w) => new Promise((ok) => {
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = w;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(im, 0, 0, w, w);
+      ok(g.getImageData(0, 0, w, w).data);
     };
-    const hsl = (h, s, l) => 'hsl(' + h + ',' + s + '%,' + l + '%)';
-    // אשכול: ענפים מהמרכז ועלים לאורכם, כהים מאחור ובהירים מלפנים
-    const cluster = (cx, cy, R, n, L, w, hue, sat, lit) => {
-      g.strokeStyle = '#4a3a26';
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * 6.28 + r() * 0.5;
-        g.lineWidth = 4;
-        g.beginPath();
-        g.moveTo(cx, cy);
-        g.quadraticCurveTo(cx + Math.cos(a) * R * 0.5, cy + Math.sin(a) * R * 0.5 - 14, cx + Math.cos(a + 0.2) * R * 0.82, cy + Math.sin(a + 0.2) * R * 0.82);
-        g.stroke();
-      }
-      for (let i = 0; i < n; i++) {
-        const f = i / n, d = Math.sqrt(r()) * (R - L * 0.75), a = r() * 6.28, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
-        leaf(x, y, a + (r() - 0.5) * 2.2, L * (0.7 + r() * 0.5), w * (0.8 + r() * 0.4), hsl(hue + (r() - 0.5) * 16, sat, lit * (0.55 + 0.55 * f) + r() * 7));
-      }
-    };
-    cluster(256, 256, 246, 420, 54, 17, 100, 33, 33);
-    cluster(768, 256, 246, 760, 42, 6, 92, 24, 38);
-    // כף דקל: שדרה מרכזית משמאל לימין ועלעלים משני הצדדים
-    const cy = H + 256;
-    for (let i = 0; i < 74; i++) {
-      const f = i / 73, x = 14 + f * 470, len = 235 * Math.pow(Math.sin(Math.min(1, f * 1.35 + 0.16) * 1.57), 1) * (1 - 0.72 * f * f);
-      for (const s of [1, -1]) leaf(x, cy, s * (1.12 - 0.62 * f) + (r() - 0.5) * 0.1, len * (0.92 + r() * 0.1), 7.5, hsl(88 + (r() - 0.5) * 12, 38, 30 + r() * 14));
-    }
-    g.strokeStyle = '#9aa05a';
-    g.lineWidth = 7;
-    g.beginPath();
-    g.moveTo(0, cy);
-    g.lineTo(486, cy);
-    g.stroke();
-    // קליפת עץ
-    g.fillStyle = '#7a6750';
-    g.fillRect(512, 512, 128, 512);
-    for (let i = 0; i < 420; i++) {
-      g.fillStyle = r() < 0.5 ? 'rgba(48,36,24,.35)' : 'rgba(176,156,128,.25)';
-      g.fillRect(512 + r() * 128, 512 + r() * 512, 2 + r() * 4, 14 + r() * 60);
-    }
-    // קליפת דקל: טבעות
-    g.fillStyle = '#8d7a60';
-    g.fillRect(640, 512, 128, 512);
-    for (let y = 0; y < 512; y += 26) {
-      g.fillStyle = 'rgba(52,40,28,.55)';
-      g.fillRect(640, 512 + y, 128, 6);
-      g.fillStyle = 'rgba(205,186,150,.35)';
-      g.fillRect(640, 512 + y + 6, 128, 7);
-    }
-    // פרחים (לבנים — הצבע מגיע מהקודקודים)
-    for (let i = 0; i < 95; i++) {
-      const a = r() * 6.28, d = Math.sqrt(r()) * 100, x = 896 + Math.cos(a) * d, y = 640 + Math.sin(a) * d, s = 0.72 + 0.28 * (i / 95);
-      g.fillStyle = 'rgb(' + [255 * s, 255 * s, 255 * s].map((v) => v | 0).join(',') + ')';
-      for (let k = 0; k < 5; k++) {
-        g.beginPath();
-        g.ellipse(x + Math.cos(k * 1.256 + a) * 8, y + Math.sin(k * 1.256 + a) * 8, 8, 5.5, k * 1.256 + a, 0, 7);
-        g.fill();
-      }
-      g.fillStyle = '#f6e27a';
-      g.fillRect(x - 2.5, y - 2.5, 5, 5);
-    }
-    // שקוף = צבע עלים (בלי שוליים שחורים כשהטקסטורה קטנה מרחוק)
-    const d = g.getImageData(0, 0, S, S), p = d.data;
-    for (let i = 0; i < p.length; i += 4)
-      if (p[i + 3] < 12) {
-        const px = ((i / 4) % S) / S, py = ((i / 4 / S) | 0) / S, fl = px > 0.75 && py > 0.5;
-        p[i] = fl ? 235 : 72;
-        p[i + 1] = fl ? 235 : 94;
-        p[i + 2] = fl ? 235 : 42;
-      }
-    tex = new T.DataTexture(new Uint8Array(p.buffer), S, S, T.RGBAFormat);
-    tex.magFilter = T.LinearFilter;
-    tex.minFilter = T.LinearMipmapLinearFilter;
-    tex.generateMipmaps = true;
-    tex.anisotropy = 4;
-    tex.needsUpdate = true;
-    return tex;
+    im.onerror = () => ok(null);
+    im.src = src || '';
+  });
+  if (TX.col) {
+    Promise.all([pixels(TX.col, S), pixels(TX.a, S)]).then(([c, a]) => {
+      if (!c || !a) return;
+      const d = leafT.image.data;
+      for (let i = 0; i < d.length; i += 4) { d[i] = c[i]; d[i + 1] = c[i + 1]; d[i + 2] = c[i + 2]; d[i + 3] = a[i]; }
+      leafT.needsUpdate = true;
+      delete window.TREETEX;
+    });
+    for (const [k, t] of [['bark', barkT], ['palm', palmT]]) pixels(TX[k], 512).then((c) => { if (c) { t.image.data.set(c); t.needsUpdate = true; } });
   }
 
   // ---------- בונה גאומטריה ----------
@@ -114,6 +47,7 @@
     return { p: [], n: [], u: [], c: [], k: [] };
   }
   const V = (x, y, z) => new T.Vector3(x, y, z);
+  // paint: ‏1 עלים, 0 קליפה, ‎-1 קליפת דקל
   function vert(b, p, n, u, v, c, paint) {
     b.p.push(p.x, p.y, p.z);
     b.n.push(n.x, n.y, n.z);
@@ -121,11 +55,13 @@
     b.c.push(c.r, c.g, c.b);
     b.k.push(paint);
   }
-  // צינור לאורך נקודות; u0 = עמודת הקליפה באטלס
-  function tube(b, pts, rads, seg, u0, tint) {
+  // צינור לאורך נקודות; rep = כמה פעמים הקליפה מקיפה את הגזע
+  function tube(b, pts, rads, seg, tint, rep, paint) {
+    let s = V(1, 0, 0.01);
     const rings = pts.map((p, i) => {
       const d = V(0, 0, 0).subVectors(pts[Math.min(pts.length - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
-      const s = V(1, 0, 0.01).cross(d).normalize(), t = d.clone().cross(s), out = [];
+      s = s.clone().addScaledVector(d, -s.dot(d)).normalize();
+      const t = d.clone().cross(s), out = [];
       for (let k = 0; k <= seg; k++) {
         const a = (k / seg) * Math.PI * 2, n = s.clone().multiplyScalar(Math.cos(a)).addScaledVector(t, Math.sin(a));
         out.push({ n, p: p.clone().addScaledVector(n, rads[i]) });
@@ -134,26 +70,27 @@
     });
     let len = 0;
     for (let i = 0; i < pts.length - 1; i++) {
-      const L = pts[i].distanceTo(pts[i + 1]), v0 = 0.51 + ((len * 0.13) % 0.2), v1 = v0 + Math.min(0.27, L * 0.13);
-      len += L;
+      const v0 = len * 0.62, v1 = (len += pts[i].distanceTo(pts[i + 1])) * 0.62;
       for (let k = 0; k < seg; k++) {
         const q = [[rings[i][k], k, v0], [rings[i][k + 1], k + 1, v0], [rings[i + 1][k + 1], k + 1, v1], [rings[i + 1][k], k, v1]];
-        for (const o of [0, 2, 1, 0, 3, 2]) vert(b, q[o][0].p, q[o][0].n, u0 + 0.005 + (q[o][1] / seg) * 0.115, q[o][2], tint, 0);
+        for (const o of [0, 1, 2, 0, 2, 3]) vert(b, q[o][0].p, q[o][0].n, (q[o][1] / seg) * rep, q[o][2], tint, paint || 0);
       }
     }
   }
-  const TILE = { broad: [0, 0, 0.5], fine: [0.5, 0, 0.5], flower: [0.765, 0.515, 0.22] };
-  // כרטיס עלים: מישור מוטה, נורמלים כדוריים סביב מרכז הצמרת — תאורה רכה כמו של עץ מלא
-  function card(b, pos, out, size, tile, col, core, r) {
-    const nrm = out.clone().add(V(r() - 0.5, r() * 0.7 - 0.2, r() - 0.5).multiplyScalar(1.3)).normalize();
-    const s = V(0, 1, 0.02).cross(nrm).normalize(), t = nrm.clone().cross(s), a = r() * 6.28;
-    const ex = s.clone().multiplyScalar(Math.cos(a)).addScaledVector(t, Math.sin(a)), ey = nrm.clone().cross(ex);
-    const [tu, tv, ts] = TILE[tile], q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
-      const p = pos.clone().addScaledVector(ex, (x * size) / 2).addScaledVector(ey, (y * size) / 2);
-      const n = p.clone().sub(core).normalize().add(V(0, 0.35, 0)).normalize();
-      return [p, n, tu + ((x + 1) / 2) * ts, tv + ((y + 1) / 2) * ts];
-    });
-    for (const o of [0, 1, 2, 0, 2, 3]) vert(b, q[o][0], q[o][1], q[o][2], q[o][3], col, 1);
+  const TILE = { ficus: [0, 0, 0.5], ash: [0.5, 0, 0.5], olive: [0, 0.5, 0.5], flower: [0.5, 0.75, 0.25], spike: [0.75, 0.75, 0.25] };
+  // ענף עלים: משטח שיוצא מ־pos לכיוון dir, מתקפל מעט לאורך השדרה ונשמט בקצה
+  function spray(b, pos, dir, size, tile, col, core, r, flat) {
+    const up = V(r() - 0.5, 1 + r() * 0.6, r() - 0.5), side = dir.clone().cross(up).normalize(), nrm = side.clone().cross(dir).normalize();
+    const [tu, tv, ts] = TILE[tile], w = size * (tile === 'spike' ? 0.42 : 0.5), wu = tile === 'spike' ? 0.42 : 0.5, rows = flat ? 1 : 2, cols = flat ? [-1, 1] : [-1, 0, 1];
+    const at = (x, t) => {
+      const p = pos.clone().addScaledVector(dir, size * t).addScaledVector(side, x * w).addScaledVector(nrm, flat ? 0 : -0.16 * size * Math.abs(x) - 0.13 * size * t * t);
+      const n = p.clone().sub(core).normalize().multiplyScalar(0.72).addScaledVector(nrm, nrm.dot(p.clone().sub(core)) < 0 ? -0.3 : 0.3).add(V(0, 0.28, 0)).normalize();
+      return [p, n, tu + (0.5 + x * wu * 0.985) * ts, tv + (1 - t * 0.99 - 0.004) * ts];
+    };
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols.length - 1; i++) {
+      const q = [at(cols[i], j / rows), at(cols[i + 1], j / rows), at(cols[i + 1], (j + 1) / rows), at(cols[i], (j + 1) / rows)];
+      for (const o of [0, 1, 2, 0, 2, 3]) vert(b, q[o][0], q[o][1], q[o][2], q[o][3], col, 1);
+    }
   }
   function finish(b) {
     const g = new T.BufferGeometry();
@@ -165,55 +102,60 @@
     g.computeBoundingSphere();
     return g;
   }
-  // o: seed, h (גובה הגזע), R (רדיוס הצמרת), flat, tile, tint, flower
-  function tree(o) {
-    const r = G.rng(o.seed), b = Buf(), bark = new T.Color(o.bark || '#ffffff'), bend = (r() - 0.5) * 0.35, bz = (r() - 0.5) * 0.35;
-    const top = V(bend, o.h, bz), core = V(bend, o.h + o.R * o.flat * 0.75, bz);
-    tube(b, [V(0, -0.05, 0), V(bend * 0.1, 0.35, bz * 0.1), V(bend * 0.6, o.h * 0.6, bz * 0.6), top], [0.27, 0.18, 0.15, 0.13], 7, 0.5, bark);
-    const blobs = [];
-    const nb = o.blobs || 6;
-    for (let i = 0; i < nb; i++) {
-      const a = (i / nb) * 6.28 + r() * 0.7, d = o.R * (0.5 + r() * 0.12), y = core.y + (r() - 0.55) * o.R * o.flat * 0.7;
-      blobs.push([V(core.x + Math.cos(a) * d, y, core.z + Math.sin(a) * d), o.R * (0.5 + r() * 0.12)]);
+  // o: seed, h (גובה הגזע), R (רדיוס הצמרת), flat (גובה הצמרת ביחס לרוחב), tile, n (ענפי עלים), size, limbs, open (כמה פתוחה), flower/bloom
+  // lt: הדגם הדליל — אותו עץ, שליש מהענפים וגדולים יותר
+  function tree(o, lt) {
+    const r = G.rng(o.seed), b = Buf(), bark = new T.Color(o.bark || '#ffffff'), bend = (r() - 0.5) * 0.4, bz = (r() - 0.5) * 0.4, seg = lt ? 5 : low ? 8 : 11;
+    const top = V(bend, o.h, bz), H = o.R * o.flat, core = V(bend, o.h + H * 0.62, bz), tr = o.trunk || 0.17;
+    tube(b, lt ? [V(0, -0.05, 0), V(bend * 0.6, o.h * 0.6, bz * 0.6), top] : [V(0, -0.05, 0), V(bend * 0.04, 0.16, bz * 0.04), V(bend * 0.12, 0.5, bz * 0.1), V(bend * 0.7, o.h * 0.6, bz * 0.45), top], lt ? [tr * 1.25, tr * 0.95, tr * 0.8] : [tr * 1.75, tr * 1.28, tr * 1.05, tr * 0.92, tr * 0.86], seg, bark, 1);
+    // ענפים ראשיים, כל אחד נושא גוש צמרת משלו
+    const nl = o.limbs || 6, L = [];
+    for (let i = 0; i <= nl; i++) {
+      const lead = i === nl, a = (i / nl) * 6.28 + (r() - 0.5) * 0.7, d = lead ? 0.12 : 0.5 + r() * 0.14, y = lead ? 0.62 : -0.12 + r() * 0.42;
+      const e = V(core.x + Math.cos(a) * d * o.R, core.y + y * H, core.z + Math.sin(a) * d * o.R), s = top.clone().add(V(0, -0.1 - r() * o.h * 0.16, 0)), m = s.clone().lerp(e, 0.5).add(V((r() - 0.5) * 0.3, (lead ? 0 : -0.1) + r() * 0.16, (r() - 0.5) * 0.3));
+      if (!lt) tube(b, [s, s.clone().lerp(m, 0.55).add(V(0, -0.04, 0)), m, e], [tr * 0.62, tr * 0.5, tr * 0.36, tr * 0.16], low ? 4 : 6, bark, 0.5);
+      L.push({ e, m, k: 0.86 + r() * 0.3 });
     }
-    blobs.push([V(core.x, core.y + o.R * o.flat * 0.5, core.z), o.R * 0.6]);
-    blobs.forEach(([p], i) => {
-      if (i % 2 && i < nb) return;
-      const m = top.clone().lerp(p, 0.55).add(V(0, 0.12, 0));
-      tube(b, [top.clone().add(V(0, -0.12, 0)), m, p], [0.1, 0.065, 0.03], 4, 0.5, bark);
-    });
-    const per = o.cards || 13, col = new T.Color(), tint = new T.Color(o.tint || '#ffffff'), fl = new T.Color(o.flower || '#fff');
-    for (const [p, br] of blobs)
-      for (let i = 0; i < per; i++) {
-        const y = 1 - ((i + 0.5) / per) * 2, a = i * 2.39996 + r(), q = Math.sqrt(1 - y * y), out = V(Math.cos(a) * q, y * o.flat, Math.sin(a) * q);
-        const pos = p.clone().addScaledVector(out, br * (0.55 + r() * 0.3));
-        const lum = 0.62 + 0.5 * G.clamp((pos.y - (core.y - o.R * o.flat * 0.7)) / (o.R * o.flat * 1.6), 0, 1), blossom = o.flower && r() < (o.bloom || 0.4) && y > -0.4;
-        col.copy(blossom ? fl : tint).multiplyScalar(blossom ? 0.75 + lum * 0.25 : lum);
-        card(b, pos, out, br * (1.25 + r() * 0.35), blossom ? 'flower' : o.tile, col, core, r);
-      }
+    const n = lt ? o.n : Math.round(o.n * (low ? 0.62 : 1)), col = new T.Color(), tint = new T.Color(o.tint || '#ffffff'), fl = new T.Color(o.flower || '#fff'), big = lt ? 1.55 : low ? 1.2 : 1;
+    for (let i = 0; i < n; i++) {
+      // נקודות מפוזרות שווה על פני הצמרת; תחתית הצמרת פתוחה, והעומק משתנה
+      const y = 1 - ((i + 0.5) / n) * 1.62, a = i * 2.39996 + r() * 0.5, q = Math.sqrt(Math.max(0, 1 - y * y)), dep = i % 4 === 3 ? 0.42 + r() * 0.2 : 0.8 + r() * 0.24;
+      const out = V(Math.cos(a) * q, y, Math.sin(a) * q);
+      let best = L[0], bd = 1e9;
+      const p0 = V(core.x + out.x * o.R, core.y + out.y * H, core.z + out.z * o.R);
+      for (const l of L) { const d = l.e.distanceToSquared(p0); if (d < bd) { bd = d; best = l; } }
+      const sz = o.size * (0.84 + r() * 0.34) * big, tip = V(core.x + out.x * o.R * dep * best.k, core.y + out.y * H * dep * best.k, core.z + out.z * o.R * dep * best.k);
+      const dir = out.clone().multiply(V(1, 0.75, 1)).add(V((r() - 0.5) * 0.75, 0.34 - (o.droop || 0) + (r() - 0.5) * 0.4, (r() - 0.5) * 0.75)).normalize(), base = tip.clone().addScaledVector(dir, -sz * 0.72);
+      const bl = o.flower && dep > 0.7 && r() < o.bloom && y > -0.5, ht = G.clamp((tip.y - (core.y - H * 0.7)) / (H * 1.7), 0, 1), lum = (0.50 + 0.5 * ht) * (dep < 0.7 ? 0.62 : 1) * (0.88 + r() * 0.24);
+      const keep = !lt || i % 3 === 0;
+      if (keep) spray(b, base, dir, bl ? sz * 0.86 : sz, bl ? o.ft || 'flower' : o.tile, col.copy(bl ? fl : tint).multiplyScalar(bl ? 0.72 + lum * 0.4 : lum * 1.12), core, r, lt);
+      else r(), r(), r();
+      if (!lt && i % (low ? 4 : 2) === 0) { const s = best.m.clone().lerp(best.e, 0.25 + r() * 0.75); tube(b, [s, s.clone().lerp(base, 0.55).add(V(0, 0.06, 0)), base], [tr * 0.17, tr * 0.12, tr * 0.07], 3, bark, 0.2); }
+    }
     return finish(b);
   }
-  function palm(o) {
-    const r = G.rng(o.seed), b = Buf(), white = new T.Color(1, 1, 1), H = o.h, bx = o.bend;
+  function palm(o, lt) {
+    const r = G.rng(o.seed), b = Buf(), white = new T.Color(o.bark || '#e9dcc6'), H = o.h, bx = o.bend;
     const at = (f) => V(bx * f * f, H * f, bx * 0.4 * f * f);
-    tube(b, [at(0), at(0.06), at(0.35), at(0.7), at(1)], [0.34, 0.24, 0.2, 0.18, 0.2], 8, 0.625, white);
-    const top = at(1), c0 = new T.Color(), N = o.fronds;
+    if (lt) tube(b, [at(0), at(0.5), at(1)], [0.27, 0.2, 0.2], 5, white, 2, -1);
+    else tube(b, [at(0), at(0.03), at(0.1), at(0.35), at(0.7), at(0.94), at(1), at(1.035)], [0.4, 0.3, 0.235, 0.21, 0.195, 0.215, 0.27, 0.1], low ? 9 : 13, white, 2, -1);
+    const top = at(1), c0 = new T.Color(), N = lt ? Math.round(o.fronds * 0.5) : low ? Math.round(o.fronds * 0.72) : o.fronds, seg = lt ? 3 : low ? 4 : 6;
     for (let i = 0; i < N; i++) {
-      const a = i * 2.39996 + r() * 0.3, f = i / N, up = 1.15 - f * 1.75, L = o.L * (0.88 + r() * 0.2), w = 0.62, dx = Math.cos(a), dz = Math.sin(a), side = V(-dz, 0, dx);
-      c0.set(f > 0.9 ? '#c9a45e' : '#ffffff').multiplyScalar(1.18 - f * 0.4);
+      const f = i / N, a = i * 2.39996 + r() * 0.3, dead = f > 0.93, up = 1.32 - f * 1.85 + (r() - 0.5) * 0.16, Lf = o.L * (0.86 + r() * 0.22) * (dead ? 0.75 : 1), w = lt ? 0.95 : 0.74, dx = Math.cos(a), dz = Math.sin(a), side = V(-dz, 0, dx);
+      c0.set(dead ? '#d2a860' : '#ffffff').multiplyScalar((1.24 - f * 0.46) * (0.92 + r() * 0.16));
       const P = [];
       let p = top.clone(), ang = up;
-      const seg = 4;
       for (let k = 0; k <= seg; k++) {
         P.push([p.clone(), ang]);
-        p.add(V(dx * Math.cos(ang), Math.sin(ang), dz * Math.cos(ang)).multiplyScalar(L / seg));
-        ang -= 0.42 + 0.1 * k;
+        p.add(V(dx * Math.cos(ang), Math.sin(ang), dz * Math.cos(ang)).multiplyScalar(Lf / seg));
+        ang -= ((0.3 + 0.16 * (k / seg) * 4) * 4.6) / seg / 1.75;
       }
+      const fold = 0.3 + r() * 0.3;
       for (let k = 0; k < seg; k++)
         for (const s of [1, -1]) {
           const mk = (j, e) => {
             const [q, an] = P[j], n = V(-dx * Math.sin(an), Math.cos(an), -dz * Math.sin(an));
-            return [q.clone().addScaledVector(side, s * e * w).addScaledVector(n, -e * w * 0.38), n.clone().addScaledVector(side, s * 0.4).add(V(0, 0.4, 0)).normalize(), (j / seg) * 0.49, 0.75 + s * e * 0.24];
+            return [q.clone().addScaledVector(side, s * e * w).addScaledVector(n, -e * w * fold), n.clone().addScaledVector(side, s * 0.45).add(V(0, 0.3, 0)).normalize(), 0.5 + (j / seg) * 0.498, 0.625 + s * e * 0.123];
           };
           const q = [mk(k, 0), mk(k, 1), mk(k + 1, 1), mk(k + 1, 0)];
           for (const oo of [0, 1, 2, 0, 2, 3]) vert(b, q[oo][0], q[oo][1], q[oo][2], q[oo][3], c0, 1);
@@ -222,62 +164,40 @@
     return finish(b);
   }
   function bush(flower) {
-    const r = G.rng(flower ? 501 : 77), b = Buf(), col = new T.Color(), core = V(0, 0.15, 0), N = low ? 14 : 22;
+    const r = G.rng(flower ? 501 : 77), b = Buf(), col = new T.Color(), core = V(0, 0.05, 0), N = low ? 13 : 24;
     for (let i = 0; i < N; i++) {
-      const y = 1 - (i + 0.5) / N, a = i * 2.39996, q = Math.sqrt(1 - y * y), out = V(Math.cos(a) * q, y, Math.sin(a) * q), pos = V(out.x * 0.42, 0.22 + y * 0.42, out.z * 0.36);
-      const bl = flower && r() < 0.42;
-      col.set(bl ? flower : '#ffffff').multiplyScalar(0.62 + 0.5 * y);
-      card(b, pos, out, 0.62, bl ? 'flower' : i % 3 ? 'broad' : 'fine', col, core, r);
+      const y = 1 - ((i + 0.5) / N) * 0.95, a = i * 2.39996, q = Math.sqrt(1 - y * y), out = V(Math.cos(a) * q, y * 0.8, Math.sin(a) * q), dir = out.clone().add(V((r() - 0.5) * 0.5, 0.45, (r() - 0.5) * 0.5)).normalize();
+      const bl = flower && r() < 0.36, sz = (low ? 0.62 : 0.54) * (0.85 + r() * 0.3), tip = V(out.x * 0.72, 0.12 + out.y * 0.82, out.z * 0.66);
+      col.set(bl ? flower : '#ffffff').multiplyScalar((0.6 + 0.5 * y) * (0.88 + r() * 0.24));
+      spray(b, tip.addScaledVector(dir, -sz * 0.8), dir, sz, bl ? 'flower' : i % 4 ? 'ficus' : 'ash', col, core, r, low);
     }
     return finish(b);
   }
 
   const SPEC = {
-    ficusA: () => tree({ seed: 11, h: 2.3, R: 2.05, flat: 0.82, tile: 'broad', tint: '#e6f2dc' }),
-    ficusB: () => tree({ seed: 23, h: 2.6, R: 1.85, flat: 1.0, tile: 'broad', tint: '#f6ffe0', blobs: 5 }),
-    olive: () => tree({ seed: 37, h: 1.9, R: 1.8, flat: 0.8, tile: 'fine', tint: '#eef0e4', bark: '#cfc6b6' }),
-    carob: () => tree({ seed: 41, h: 2.2, R: 2.2, flat: 0.68, tile: 'fine', tint: '#cfe6b0', blobs: 7 }),
+    // פיקוס: צמרת מלאה וכהה
+    ficusA: (q) => tree({ seed: 11, h: 2.3, R: 2.25, flat: 0.92, tile: 'ficus', n: 156, size: 1.00, limbs: 6, trunk: 0.2, bark: '#d8d2c8', tint: '#f4f8ea' }, q),
+    ficusB: (q) => tree({ seed: 23, h: 2.6, R: 2.0, flat: 1.2, tile: 'ficus', n: 144, size: 0.96, limbs: 5, trunk: 0.17, bark: '#d8d2c8', tint: '#fffbe6' }, q),
+    olive: (q) => tree({ seed: 37, h: 1.7, R: 1.95, flat: 0.88, tile: 'olive', n: 138, size: 0.84, limbs: 7, trunk: 0.21, bark: '#dcd6ca', tint: '#ffffff' }, q),
+    carob: (q) => tree({ seed: 41, h: 2.2, R: 2.4, flat: 0.78, tile: 'ash', n: 156, size: 1.00, limbs: 7, trunk: 0.21, bark: '#c9b8a4', tint: '#c6d2b4' }, q),
+    // מכנף: ענפים נוטים מטה, ירוק בהיר
+    ash: (q) => tree({ seed: 47, h: 2.7, R: 2.15, flat: 1.02, tile: 'ash', n: 132, size: 1.08, limbs: 6, trunk: 0.18, bark: '#ddd6cc', tint: '#ffffff', droop: 0.42 }, q),
     // סיגלון: פריחה סגולה
-    sigalon: () => tree({ seed: 59, h: 2.5, R: 2.0, flat: 0.75, tile: 'fine', tint: '#e4f4c4', flower: '#a58be0', bloom: 0.55 }),
-    bougain: () => tree({ seed: 67, h: 2.0, R: 1.6, flat: 0.9, tile: 'broad', tint: '#eaf6d8', flower: '#f08ab4', bloom: 0.35, blobs: 5 }),
-    palmA: () => palm({ seed: 71, h: 5.8, bend: 0.35, fronds: 17, L: 2.7 }),
-    palmB: () => palm({ seed: 83, h: 6.6, bend: -0.5, fronds: 15, L: 2.4 }),
+    sigalon: (q) => tree({ seed: 59, h: 2.6, R: 2.2, flat: 0.86, tile: 'ash', n: 138, size: 0.96, limbs: 6, trunk: 0.16, bark: '#cfc6ba', tint: '#f4ffe0', flower: '#a48ae6', bloom: 0.55, ft: 'spike' }, q),
+    bougain: (q) => tree({ seed: 67, h: 1.9, R: 1.75, flat: 1.0, tile: 'ficus', n: 126, size: 0.84, limbs: 5, trunk: 0.13, bark: '#cbbca8', tint: '#f4f8ea', flower: '#ea4f9a', bloom: 0.5, droop: 0.2 }, q),
+    palmA: (q) => palm({ seed: 71, h: 5.8, bend: 0.35, fronds: 34, L: 2.9 }, q),
+    palmB: (q) => palm({ seed: 83, h: 6.6, bend: -0.5, fronds: 30, L: 2.6 }, q),
   };
-  const cache = {};
-  const raw = {}, rawGeo = (k) => raw[k] || (raw[k] = SPEC[k] ? SPEC[k]() : bush(k.slice(4)));
-  const geo = (k) => cache[k] || (cache[k] = G.GLSL.weld(rawGeo(k)));
+  const cache = {}, liteC = {};
+  const geo = (k) => cache[k] || (cache[k] = G.GLSL.weld(SPEC[k] ? SPEC[k](false) : bush(k.slice(4))));
+  // גרסה דלילה — לצל ולעצים רחוקים
+  const lite = (k) => liteC[k] || (liteC[k] = G.GLSL.weld(SPEC[k](true)));
 
   let mat = null;
-  // גרסה דלילה: שליש מכרטיסי העלים, גדולים יותר, ובלי ענפים — לצל ולעצים רחוקים
-  const liteC = {};
-  function lite(k) {
-    if (liteC[k]) return liteC[k];
-    const g = rawGeo(k), A = g.attributes, pal = /^palm/.test(k), out = {}, take = [];
-    let q = 0;
-    const n = A.position.count, trunk = pal ? 4 * 8 * 6 : 3 * 7 * 6;
-    for (let i = 0; i < n; ) {
-      if (A.aPaint.getX(i) < 0.5) { if (i < trunk) take.push([i, 0]); i += 1; continue; }
-      if (pal || q % 3 === 0) for (let j = 0; j < 6; j++) take.push([i + j, pal ? 0 : i]);
-      q++;
-      i += 6;
-    }
-    for (const a in A) out[a] = [];
-    for (const [i, base] of take) {
-      for (const a in A) for (let c = 0; c < A[a].itemSize; c++) out[a].push(A[a].getComponent(i, c));
-      if (base) for (let c = 0; c < 3; c++) {
-        const m = (A.position.getComponent(base, c) + A.position.getComponent(base + 2, c)) / 2, L = out.position.length - 3 + c;
-        out.position[L] = m + (out.position[L] - m) * 1.5;
-      }
-    }
-    const r = new T.BufferGeometry();
-    for (const a in A) r.setAttribute(a, new T.Float32BufferAttribute(out[a], A[a].itemSize));
-    r.computeBoundingSphere();
-    return (liteC[k] = G.GLSL.weld(r));
-  }
   G.NAT = {
     lite,
     wind,
-    trees: ['ficusA', 'ficusB', 'carob', 'olive', 'ficusA', 'sigalon', 'ficusB', 'bougain', 'carob'],
+    trees: ['ficusA', 'ficusB', 'carob', 'olive', 'ash', 'sigalon', 'ficusB', 'bougain', 'ash'],
     palms: ['palmA', 'palmB'],
     geo,
     bush: (flower) => geo('bush' + flower),
@@ -305,21 +225,23 @@
     },
     mat() {
       if (mat) return mat;
-      mat = new T.MeshLambertMaterial({ vertexColors: true, map: atlas(), alphaTest: 0.4, side: T.DoubleSide });
+      mat = new T.MeshLambertMaterial({ vertexColors: true, map: leafT, alphaTest: 0.4, side: T.DoubleSide });
       const U = G.STREET ? G.STREET.U : null;
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uWind = wind;
+        sh.uniforms.uBark = { value: barkT };
+        sh.uniforms.uBarkP = { value: palmT };
         if (U) Object.assign(sh.uniforms, { uSunV: U.uSunV, uSunC: U.uSunC });
-        sh.vertexShader = 'attribute float aPaint;\nuniform float uWind;\nvarying float vLeaf;\nvarying vec3 vTW;\n' + sh.vertexShader.replace(
+        sh.vertexShader = 'attribute float aPaint;\nuniform float uWind;\nvarying float vLeaf;\nvarying vec3 vTW;\nvarying vec2 vBU;\n' + sh.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          vLeaf = aPaint;
+          vLeaf = aPaint; vBU = uv; float lf = max(aPaint, 0.0);
           #ifdef USE_INSTANCING
             vec2 wp = vec2(instanceMatrix[3].x, instanceMatrix[3].z);
             float wh = max(position.y - 0.6, 0.0);
             float ws = sin(uWind * 1.3 + wp.x * 0.31 + wp.y * 0.17) + 0.45 * sin(uWind * 2.9 + wp.x * 0.07 - wp.y * 0.13);
             transformed.xz += vec2(1.0, 0.55) * ws * wh * wh * 0.004;
-            transformed.y += aPaint * 0.022 * sin(uWind * 3.7 + position.x * 3.1 + position.z * 2.3 + wp.x);
+            transformed.y += lf * 0.022 * sin(uWind * 3.7 + position.x * 3.1 + position.z * 2.3 + wp.x);
           #endif`
         ).replace('#include <project_vertex>', `#include <project_vertex>
           vec4 tw = vec4(transformed, 1.0);
@@ -334,20 +256,21 @@
             vColor.xyz *= color.xyz;
           #endif
           #ifdef USE_INSTANCING_COLOR
-            vColor.xyz *= mix( vec3( 1.0 ), instanceColor.xyz, aPaint );
+            vColor.xyz *= mix( vec3( 1.0 ), instanceColor.xyz, max(aPaint, 0.0) );
           #endif`
         );
-        sh.fragmentShader = 'vec3 stCam() { return -(vec4(viewMatrix[3].xyz, 0.0) * viewMatrix).xyz; }\n#define cameraPosition stCam()\n' + 'varying float vLeaf;\nvarying vec3 vTW;\n' + (U ? 'uniform vec3 uSunV, uSunC;\n' : '') + sh.fragmentShader
+        sh.fragmentShader = 'vec3 stCam() { return -(vec4(viewMatrix[3].xyz, 0.0) * viewMatrix).xyz; }\n#define cameraPosition stCam()\n' + 'varying float vLeaf;\nvarying vec3 vTW;\nvarying vec2 vBU;\nuniform sampler2D uBark, uBarkP;\n' + (U ? 'uniform vec3 uSunV, uSunC;\n' : '') + sh.fragmentShader
+          // גזע וענפים: קליפה מצולמת
+          .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 bkA = texture2D(uBark, vBU).rgb, bkB = texture2D(uBarkP, vBU).rgb;\nif (vLeaf < 0.5) diffuseColor = vec4(diffuse * (vLeaf < -0.5 ? bkB : bkA), 1.0);')
           // קצה עלה חד בכל מרחק, ועלווה שלא ״נעלמת״ מרחוק
-          .replace('#include <alphatest_fragment>', 'float aw = max(fwidth(diffuseColor.a), 0.001);\ndiffuseColor.a = clamp((diffuseColor.a - 0.38) / aw + 0.5, 0.0, 1.0);\n#include <alphatest_fragment>')
+          .replace('#include <alphatest_fragment>', 'float aw = max(fwidth(diffuseColor.a), 0.001);\nif (vLeaf > 0.5) {\n            // מרחוק הטקסטורה נמרחת: מרקם בגודל עלה שומר על צמרת מנומרת ועל רווחי שמיים\n            float lz = vn(vBU * 150.0) * 0.6 + vn(vBU * 310.0 + 7.0) * 0.4, far = smoothstep(0.02, 0.10, aw);\n            diffuseColor.a -= far * 0.42 * smoothstep(0.62, 0.30, lz); diffuseColor.rgb *= 0.72 + 0.62 * lz;\n          }\n          diffuseColor.a = clamp((diffuseColor.a - 0.42) / aw + 0.5, 0.0, 1.0);\n#include <alphatest_fragment>')
           // נורמל כדורי משני צדי הכרטיס
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
         // אור שעובר דרך העלים כשמסתכלים לכיוון השמש
-        if (U) sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `if (!isOrthographic) { vec3 tv = normalize(vTW - cameraPosition), tn = inverseTransformDirection(normal, viewMatrix); float sv = max(dot(tv, uSunV), 0.0), bl = pow(sv, 4.0) * 0.5 + 0.30 * max(-dot(tn, uSunV), 0.0) * (0.35 + 0.65 * sv);
+        if (U) sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `if (!isOrthographic) { vec3 tv = normalize(vTW - cameraPosition), tn = inverseTransformDirection(normal, viewMatrix); float sv = max(dot(tv, uSunV), 0.0), bl = pow(sv, 4.0) * 0.55 + 0.42 * max(-dot(tn, uSunV), 0.0) * (0.35 + 0.65 * sv);
           float lv = vn(vTW.xz * 1.9 + vTW.y * 1.3);
-          gl_FragColor.rgb *= mix(vec3(1.0), mix(vec3(0.80, 0.86, 0.78), vec3(1.16, 1.12, 0.86), lv), vLeaf);
-          if (vLeaf < 0.5) { float bk = vn(vec2(vTW.x * 9.0 + vTW.z * 7.0, vTW.y * 1.3)) * 0.6 + vn(vec2(vTW.x * 31.0 - vTW.z * 27.0, vTW.y * 5.0)) * 0.4; gl_FragColor.rgb *= 0.62 + 0.76 * bk; }
-          gl_FragColor.rgb += diffuseColor.rgb * vec3(1.05, 1.1, 0.38) * uSunC * bl * (0.55 + 0.9 * lv) * vLeaf; }
+          gl_FragColor.rgb *= mix(vec3(1.0), mix(vec3(0.80, 0.86, 0.78), vec3(1.16, 1.12, 0.86), lv), max(vLeaf, 0.0));
+          gl_FragColor.rgb += diffuseColor.rgb * vec3(1.05, 1.1, 0.38) * uSunC * bl * (0.55 + 0.9 * lv) * max(vLeaf, 0.0); }
 #include <fog_fragment>`);
       };
       mat.customProgramCacheKey = () => 'natLeaf';
