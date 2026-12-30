@@ -547,7 +547,7 @@
   };
   const isFirst = () => (drv && drv.bus ? drv.inside && S.settings.cam !== 'iso' : S.settings.cam === 'first') && (mode !== 'title' || peek > 0) && !camShot;
   let tfCam = false; // תקריב של הנחת תפילין, גם במבט מלמעלה
-  const mallC = new T.Color(0xfff0d8);
+  const mallC = new T.Color(0xfff7ec);
   let mallK = 0;
   let inMall = false; // בתוך הקניון יש תקרה: גם מי שמשחק במבט מלמעלה רואה שם מאחורי השליח
   const isThird = () => tfCam || inMall || S.settings.cam !== 'iso' && (mode !== 'title' || peek > 0);
