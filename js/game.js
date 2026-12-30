@@ -546,7 +546,10 @@
   };
   const isFirst = () => (drv && drv.bus ? drv.inside && S.settings.cam !== 'iso' : S.settings.cam === 'first') && (mode !== 'title' || peek > 0) && !camShot;
   let tfCam = false; // תקריב של הנחת תפילין, גם במבט מלמעלה
-  const isThird = () => tfCam || S.settings.cam !== 'iso' && (mode !== 'title' || peek > 0);
+  const mallC = new T.Color(0xfff0d8);
+  let mallK = 0;
+  let inMall = false; // בתוך הקניון יש תקרה: גם מי שמשחק במבט מלמעלה רואה שם מאחורי השליח
+  const isThird = () => tfCam || inMall || S.settings.cam !== 'iso' && (mode !== 'title' || peek > 0);
   let lastPixMode = null;
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -565,7 +568,8 @@
     if (isTouch) return;
     const on = phoneUI(), z = on ? G.clamp(Math.min(window.innerWidth / 857, window.innerHeight / 386), 1, 4) : 1;
     document.body.classList.toggle('touch', on);
-    document.documentElement.style.setProperty('--z', z.toFixed(3));
+    document.documentElement.style.setProperty('--z', Math.max(1, z * 0.78).toFixed(3));
+    document.documentElement.style.setProperty('--zt', Math.max(0.8, z * 0.56).toFixed(3)); // כפתורי המגע: במחשב לוחצים בעכבר, ולכן קטנים יותר
     show(ui.touch, on && document.body.classList.contains('playing'));
     if (on && document.pointerLockElement) document.exitPointerLock();
   }
@@ -1929,7 +1933,7 @@
     let best = 99;
     if (M)
       for (const q of M.interactables()) {
-        const d = Math.hypot(player.x - q.x, player.z - q.z);
+        const d = Math.hypot(player.x - q.x, player.z - q.z) - (q.prio ? 2 : 0);
         if (d < (q.r || 2) && d < best) {
           best = d;
           cur = { kind: 'quest', label: q.label, run: q.run, x: q.x, z: q.z };
@@ -2204,7 +2208,7 @@
     const m = S.mission, o = m.targets[n.id];
     if (!(n.id in m.targets)) return { a: { s: 'npc', t: 'שלום, שליח!' } };
     if (m.status === 'idle') return { a: { s: 'npc', t: IDLE[n.id], go: 'b' }, b: { s: 'narr', t: 'כדאי לדבר קודם עם משה, ליד הדלת של בית חב״ד.' } };
-    if (o === 'accepted') return { a: { s: 'npc', t: AFTER_OK[n.id] } };
+    if (o === 'accepted') return { a: { s: 'npc', t: ((S.tef || {})[n.id] === (S.day || 0) ? 'כבר הנחנו תפילין היום, זוכר? ' : '') + AFTER_OK[n.id] } };
     if (o === 'declined') return { a: { s: 'npc', t: AFTER_NO[n.id] } };
     if (m.status === 'complete') return { a: { s: 'npc', t: 'נתראה בשכונה! אולי בפעם הבאה.' } };
     return DLG[n.id]();
@@ -2330,6 +2334,7 @@
     m.elapsed = 0;
     // מבצע תפילין רק באור יום: אם כבר מאוחר — מתחילים בבוקר חדש, והמשימה נגמרת בשקיעה
     if (S.time < 7 || S.time > 12) {
+      if (S.time > 12) S.day = (S.day || 0) + 1;
       S.time = 8;
       setTimeout(() => toast('☀ בוקר חדש בהוד השרון — יש זמן עד השקיעה'), 1500);
     }
@@ -2398,7 +2403,16 @@
     const dx = q0[1][0] - q0[0][0], dz = q0[1][2] - q0[0][2], sh = asp > 1.2 ? Math.min(asp, 2.2) * 0.155 : 0, dn = sh ? 0 : 0.16, hk = tf.rc.height / 1.74, mv = (p) => [(p[0] - dz * sh) * hk, (p[1] - dn) * hk, (p[2] + dx * sh) * hk], q = [mv(q0[0]), mv(q0[1]), asp < 1 ? 52 : q0[2]];
     // אחרי של ראש חוזרים אל היד, ואחרי האצבע — ״שמע ישראל״
     if (tf.next && (tf.nextT -= dt) <= 0) { tf.st.pose = tf.next; tf.next = null; tf.rc.tefillin(tf.st); }
-    if (tf.w < tf.wraps) { tf.w = Math.min(tf.wraps, tf.w + dt * 2.4); tf.st.wraps = tf.w; tf.rc.tefillin(tf.st); }
+    // סיום: מורידים הכול בסדר הפוך — אצבע, של ראש, פותחים את הכריכות, ולבסוף של יד
+    if (tf.off) {
+      const st = tf.st, t = (tf.offT += dt);
+      if (t < 0.9) { st.hand = 0; st.pose = 'head'; }
+      else if (t < 1.5) { st.head = 0; }
+      else if (st.wraps > 0) { st.pose = 'arm'; st.wraps = tf.w = Math.max(0, 7 - Math.max(0, t - 2) * 4); }
+      else if (!tf.boxT) tf.boxT = t + 0.45;
+      else if (t > tf.boxT) return endTefillin();
+      tf.rc.tefillin(st);
+    } else if (tf.w < tf.wraps) { tf.w = Math.min(tf.wraps, tf.w + dt * 2.4); tf.st.wraps = tf.w; tf.rc.tefillin(tf.st); }
     if (n.after) { if (n.shot) n.shot(q, dt); return; }
     const s = Math.sin(n.rot), c = Math.cos(n.rot), y0 = n.sit ? -0.42 : 0, k = tf.k;
     if (!tf.shot) tf.shot = { pos: new T.Vector3(), look: new T.Vector3(), fov: q[2] };
@@ -2430,20 +2444,31 @@
       show($('tf-btn'), false);
       show($('tf-shema'), true);
       A.success();
+      const me = tf;
       setTimeout(() => {
-        show($('tefillin'), false);
-        document.body.classList.remove('tf-live');
-        const { npc, rc } = tf;
-        // נשאר עוד רגע עם התפילין: בחוץ מתפלל מסידור, ומאחורי הדלפק חוזר לעמוד
-        if (rc) { st.pose = npc.after ? null : 'read'; rc.tefillin(st); npc.tefT = 45; }
-        if (camShot === tf.shot) camShot = null;
-        tfCam = false;
-        tf = null;
-        mode = npc.after ? 'shop' : 'play';
-        if (npc.after) npc.after();
-        else acceptTefillin(npc);
-      }, tf.rc ? 5400 : 2200);
+        if (tf !== me) return;
+        if (!tf.rc) return endTefillin();
+        tf.next = null;
+        tf.off = true;
+        tf.offT = 0;
+        show($('tf-shema'), false);
+        $('tf-text').textContent = 'סיימנו, תזכו למצוות! מורידים את התפילין: קודם של ראש, ואחר כך של יד';
+      }, tf.rc ? 5000 : 2200);
     }
+  }
+  function endTefillin() {
+    const { npc, rc, shot } = tf;
+    show($('tefillin'), false);
+    document.body.classList.remove('tf-live');
+    if (rc) rc.tefillin(null);
+    if (camShot === shot) camShot = null;
+    tfCam = false;
+    tf = null;
+    mode = npc.after ? 'shop' : 'play';
+    if (npc.after) return npc.after();
+    (S.tef || (S.tef = {}))[npc.id] = S.day || 0;
+    acceptTefillin(npc);
+    save();
   }
   $('tf-btn').addEventListener('click', wrapTefillin);
 
@@ -3103,7 +3128,7 @@
       const a = M.activeQuest(), q = a && S.quests && S.quests[a];
       return S.mission.status === 'active' || !!(q && q.timeLeft !== undefined);
     },
-    clock: (sec) => { S.time = (S.time + (sec * M.timeRate()) / 60) % 24; },
+    clock: passTime,
     view: () => ({ x: Math.sin(tp.yaw), z: Math.cos(tp.yaw) }),
     first: () => isFirst() && isThird(),
   }) : null;
@@ -3509,7 +3534,6 @@
       nst.look = mine || (nearCam < 7 && !drv) ? player.p.look3 : null;
       nst.bop = n.id === 'roi' && !S.flags.roiAttention;
       nst.phoneUp = n.id === 'daniel' && !n.ctrl && !mine && m.targets.daniel !== 'accepted' && !(m.targets.daniel === 'later' && m.elapsed >= m.laterAt);
-      if (n.tefT > 0 && ((n.tefT -= animDt) <= 0 || moving)) { n.tefT = 0; if (n.rc) n.rc.tefillin(null); }
       stepRC(n, nearCam, 40, nst);
       const k = iconFor(n);
       if (k !== n.iconKind) {
@@ -4200,8 +4224,15 @@
     }
   }
   const SUNSET = 18.3;
+  // השעון, וספירת הימים (S.day): מי שהניח תפילין היום — זוכרים עד הבוקר הבא
+  function passTime(sec) {
+    S.time += (sec * M.timeRate()) / 60;
+    if (S.time >= 24) { S.time %= 24; S.day = (S.day || 0) + 1; }
+  }
   function updatePlay(dt, t) {
-    S.time = (S.time + (dt * M.timeRate()) / 60) % 24;
+    const ML = W.indoor && G.LANDMARKS && G.LANDMARKS.mall;
+    inMall = !!(ML && !drv && ML.inside(player.x, player.z));
+    passTime(dt);
     // במשימת התפילין השעון צמוד לטיימר: הוא מגיע לשקיעה בדיוק כשהזמן נגמר
     if (S.mission.status === 'active') {
       const t0 = S.mission.t0 || 8;
@@ -4279,6 +4310,9 @@
     hemi.color.copy(e.hs);
     hemi.groundColor.copy(e.hg);
     hemi.intensity = e.hi;
+    // בתוך הקניון דולק אור חם, ביום ובלילה
+    mallK += ((inMall ? 1 : 0) - mallK) * Math.min(1, dt * 3);
+    if (mallK > 0.01) { hemi.color.lerp(mallC, mallK * 0.55); hemi.groundColor.lerp(mallC, mallK * 0.3); hemi.intensity += (G.lerp(e.hi * 1.18, 0.85, night) - e.hi) * mallK; }
     sun.color.copy(e.sun);
     sun.intensity = e.si;
     if (post) post.mat.uniforms.warm.value.setRGB(1 + 0.05 * e.gold, 1, 1 - 0.07 * e.gold);

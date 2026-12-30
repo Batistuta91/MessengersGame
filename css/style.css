@@ -579,7 +579,8 @@ body.touch .fb-btns { display: block; }
 
 /* ---------- מסך הטלפון גם במחשב ---------- */
 /* --z נקבע ב־js/game.js (applyUI); המידות הן של הטלפון (כמו ב־max-height: 560px) ומוגדלות יחד */
-body.desk.touch #hud, body.desk.touch #touch, body.desk.touch #fb, body.desk.touch #dialog, body.desk.touch #bus-bar { zoom: var(--z, 1); }
+body.desk.touch #touch { zoom: var(--zt, 1); }
+body.desk.touch #hud, body.desk.touch #fb, body.desk.touch #dialog, body.desk.touch #bus-bar { zoom: var(--z, 1); }
 body.desk.touch #bigmap { zoom: calc(1 / var(--z, 1)); }
 body.desk.touch .controls.desk { display: table; }
 body.desk.touch .controls.mob { display: none; }

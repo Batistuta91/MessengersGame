@@ -660,7 +660,7 @@
     }
 
     // ================= השוק המקורה: מוכרים מאחורי הדלפקים וקונים במעבר =================
-    const MK = W.indoor && G.LANDMARKS ? G.LANDMARKS.market : null, MF = MK && MK.f, mk = [];
+    const ML = W.indoor && G.LANDMARKS && G.LANDMARKS.mall, MK = W.indoor && !ML && G.LANDMARKS ? G.LANDMARKS.market : null, MF = MK && MK.f, mk = [];
     let mkOn = false;
     if (MK) for (let i = 0; i < (isTouch ? 11 : 24); i++) mk.push(CROWD.extra({ solid: false }));
     const mkAt = (p, x, z) => { p.x = MF.x + MF.ux * x + MF.nx * z; p.z = MF.z + MF.uz * x + MF.nz * z; };
@@ -712,6 +712,39 @@
       mkOn = true;
     }
 
+    // ================= קניון שרונים: קונים שמטיילים משני צדי האולם, ומוכרים בחנויות =================
+    const mlP = [];
+    let mlOn = false;
+    if (ML) for (let i = 0; i < (isTouch ? 12 : 22); i++) mlP.push(CROWD.extra({ solid: false }));
+    function updateMall(dt, o) {
+      if (!ML) return;
+      const [lx, lz] = ML.loc(o.x, o.z), on = Math.abs(lx) < 30 && lz > -26 && lz < ML.L + 26;
+      if (!on) { if (mlOn) for (const p of mlP) p.on = false; mlOn = false; return; }
+      const nv = isTouch ? 4 : 8, L = ML.L, at = (p, x, z) => { const q = ML.wld(x, z); p.x = q[0]; p.z = q[1]; };
+      mlP.forEach((p, i) => {
+        if (!mlOn) {
+          CROWD.dress(p, ['modest', 'man', 'dati', 'woman', 'haredi', 'modest', 'man'][(R() * 7) | 0]);
+          Object.assign(p, { on: true, y: 0, roll: 0, v: 0, amp: 0, sd: i & 1 ? 1 : -1, wait: R() * 5, seat: i * 1.7 });
+          p.d[3] &= ~B.PACK;
+          if (i < nv) { p.d[3] &= ~(B.BAG | B.HANDBAG); at(p, p.sd * 13.3, 4.5 + (((i >> 1) * 1.5 + 0.75) % 6) * ((L - 7) / 6)); p.hh = p.h = Math.atan2(-p.sd * ML.I.ux, -p.sd * ML.I.uz); }
+          else { p.lx = p.sd * (4.6 + R() * 2); p.lz = 5 + R() * (L - 8); at(p, p.lx, p.lz); p.gx = p.x; p.gz = p.z; }
+        }
+        const d = Math.hypot(o.x - p.x, o.z - p.z);
+        if (i < nv) return head(p, d < 6 ? G.clamp(G.wrapAngle(Math.atan2(o.x - p.x, o.z - p.z) - p.h), -1.2, 1.2) : Math.sin(o.t * 0.4 + p.seat) * 0.6, dt, o, 0);
+        if (p.wait > 0) {
+          p.wait -= dt; p.v = 0; gait(p, dt);
+          p.h = G.lerpAngle(p.h, Math.atan2(p.sd * ML.I.ux, p.sd * ML.I.uz), 1 - Math.exp(-4 * dt));
+          head(p, Math.sin(o.t * 0.7 + i) * 0.5, dt, o, -0.1);
+          if (p.wait <= 0) { p.lz = G.clamp(p.lz + (R() < 0.5 ? -1 : 1) * (5 + R() * 16), 4.5, L - 3); p.lx = p.sd * (4.6 + R() * 2); const q = ML.wld(p.lx, p.lz); p.gx = q[0]; p.gz = q[1]; }
+        } else {
+          if (d < 0.9) { p.v = 0; gait(p, dt); p.wait = 0.8; return; }
+          if (go(p, p.gx, p.gz, 1.1, dt) < 0.25) p.wait = 2 + R() * 7;
+          head(p, 0, dt, o, 0);
+        }
+      });
+      mlOn = true;
+    }
+
     // ================= לולאה =================
     const dir = new T.Vector3();
     return {
@@ -746,6 +779,7 @@
         updatePlay(dt, o);
         updateBalconies(dt, o);
         updateMarket(dt, o);
+        updateMall(dt, o);
         wheelM.castShadow = cycleM.castShadow;
         first = false;
         lastX = o.x;

@@ -353,7 +353,7 @@
       if (k === 8) L.push(['🎩 כובע או כיפה', hats], ['🕯️ נרות שבת לבית חב״ד' + NIS(PRICE.candles), () => gift('candles', 'נרות שבת', '🕯️')]);
       if (k === 10) L.push(['👓 לבחור משקפיים', glasses]);
       if (k > 11) special(L);
-      L.push(room.woman ? ['🕯️ להציע נרות שבת', candles] : ['✡️ להציע תפילין', tef]);
+      L.push(room.woman ? ['🕯️ להציע נרות שבת', candles] : tefToday() ? ['✓ הניח תפילין היום', tef, { dim: true }] : ['✡️ להציע תפילין', tef]);
       if (!room.salon) L.push(['🪙 צדקה' + NIS(5), coin], mine() ? ['✖ לבטל את המשלוח', drop, { dim: true }] : ['📦 לעשות משלוח', offer]);
       menu(L);
       if (t) say(t);
@@ -426,7 +426,9 @@
       };
       next();
     }
-    const key = () => api.city + '_' + D.indexOf(cur);
+    // לפי שם ומקום, ולא לפי מספר סידורי: ככה זוכרים גם כשנוספות חנויות לעיר
+    const key = () => api.city + '_' + cur.name + '_' + Math.round(cur.x) + '_' + Math.round(cur.z);
+    const tefToday = () => (S().tef || {})[key()] === (S().day || 0);
     function once(what) {
       const o = S().shopDone || (S().shopDone = {}), id = key() + '_' + what;
       if (o[id]) return false;
@@ -469,14 +471,19 @@
     function coin() { if (!buyFor(5)) return; joy(1); if (A.bell) A.bell(); say('תזכו למצוות! כל מטבע נחשב.'); }
     function candles() { if (once('mitz')) { joy(3); api.addCommunity(1); say('נרות שבת? תודה! אדליק ביום שישי, לפני השקיעה.'); } else say('הנרות כבר מחכים אצלי ליום שישי.'); }
     function tef() {
-      if ((S().shopDone || {})[key() + '_mitz']) return say('כבר הנחנו יחד. עשית לי את היום!');
+      if (tefToday()) return say('כבר הנחנו תפילין היום, זוכר? ניפגש מחר!');
+      const id = key(), T0 = S().tef || (S().tef = {}), first = T0[id] === undefined;
       root.classList.add('off');
       api.tefillin({ id: 'shop', def: { name: room.who }, rc: room.keeperRC, shot: room.shot, after() {
         room.shot(null);
         root.classList.remove('off');
         openAt = performance.now();
-        if (once('mitz')) { api.addJoy(8); api.addCommunity(1); toast(room.who + ' הניח תפילין! +8 שמחה', 'gold'); }
-        home('תודה, שליח. זה עשה לי את היום.');
+        T0[id] = S().day || 0;
+        api.addJoy(first ? 8 : 3);
+        if (first) api.addCommunity(1);
+        toast(room.who + ' הניח תפילין! +' + (first ? 8 : 3) + ' שמחה', 'gold');
+        api.save();
+        home(first ? 'תודה, שליח. זה עשה לי את היום.' : 'שוב ביחד! תודה שאתה לא שוכח אותי.');
       } });
     }
     // שינוי מראה: מראים מיד על השליח שבחדר, ובעיר מתעדכן ביציאה
@@ -605,6 +612,7 @@
     function close() {
       if (!cur || (room && room.cutting)) return;
       cur = null;
+      if (room.keeperRC) room.keeperRC.tefillin(null);
       root.classList.add('hidden');
       document.body.classList.remove('in-shop');
       room.serve(null);

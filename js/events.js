@@ -110,8 +110,8 @@
         a: {
           s: 'npc', t: 'סליחה, אתה במקרה... רציתי להתפלל מנחה, ושכחתי את הסידור בבית. יש לך אולי?',
           c: [
-            { t: 'יש לי סידורים בטנק המבצעים — אני מביא לך!', fx: () => { ev.state = 'fetch'; api.toast('קחו סידור מהטנק (גשו לטנק ולחצו ' + ACT + ')'); } },
-            { t: 'בית הכנסת קרוב — אבל אביא לך מהטנק, יותר מהר.', fx: () => { ev.state = 'fetch'; } },
+            { t: 'יש לי סידורים בטנק המבצעים — אני מביא לך!', fx: () => { ev.state = 'fetch'; api.toast('גשו לטנק מכל צד, רדו ממנו אם אתם בפנים, ולחצו ' + ACT + ' כדי לקחת סידור'); } },
+            { t: 'בית הכנסת קרוב — אבל אביא לך מהטנק, יותר מהר.', fx: () => { ev.state = 'fetch'; api.toast('גשו לטנק מכל צד ולחצו ' + ACT + ' כדי לקחת סידור'); } },
           ],
         },
       };
@@ -748,7 +748,7 @@
         const out = [];
         if (!ev) return out;
         if (ev.type === 'siddur' && ev.state === 'fetch')
-          out.push({ x: van.x - Math.sin(van.h) * 2.9, z: van.z - Math.cos(van.h) * 2.9, r: 2.2, prio: true, label: 'לקחת סידור מתא המטען של הטנק', run: () => { ev.state = 'have'; A.load(); api.toast('יש סידור! חזרה ליעקב'); NP.yaakov.nodes = { a: { s: 'npc', t: 'וואו, הבאת! תודה, תודה. עכשיו אני יכול להתפלל.', end: () => reward(6, 1, 'יעקב התפלל מנחה!') } }; } });
+          out.push({ x: van.x, z: van.z, r: 2.8, prio: true, label: '📖 לקחת סידור מהטנק', run: () => { ev.state = 'have'; A.load(); api.toast('יש סידור! חזרה ליעקב'); NP.yaakov.nodes = { a: { s: 'npc', t: 'וואו, הבאת! תודה, תודה. עכשיו אני יכול להתפלל.', end: () => reward(6, 1, 'יעקב התפלל מנחה!') } }; } });
         // בתחנה: השליח ירד מהניידת — מציעים מצוות לאנשים בקהל
         if (ev.type === 'breslev' && ev.state === 'dance' && api.drv !== ev.bv && crowds)
           crowds[ev.i].forEach((p, k) => {
@@ -759,7 +759,7 @@
         if (ev.type === 'breslev' && ev.state === 'ask')
           out.push({ x: ev.bv.x, z: ev.bv.z, r: 3.6, prio: true, label: 'לעלות לניידת של ברסלב', run: () => { api.toast('נחמן: ״נ נח נחמ נחמן מאומן! עולים — יוצאים לשמח!״', 'gold'); boardBreslev(); } });
         if (ev.type === 'mezuzah' && ev.state === 'fetch')
-          out.push({ x: van.x - Math.sin(van.h) * 3.4, z: van.z - Math.cos(van.h) * 3.4, r: 2.4, prio: true, label: 'לקחת מזוזה מתא המטען של הטנק', run: () => { ev.state = 'have'; A.load(); api.toast('יש מזוזה! קבעו אותה בפתח החנות של דוד, בצד ימין'); } });
+          out.push({ x: van.x, z: van.z, r: 2.8, prio: true, label: 'לקחת מזוזה מהטנק', run: () => { ev.state = 'have'; A.load(); api.toast('יש מזוזה! קבעו אותה בפתח החנות של דוד, בצד ימין'); } });
         if (ev.type === 'mezuzah' && ev.state === 'have')
           out.push({ x: ev.door.x, z: ev.door.z, r: 2.2, prio: true, label: 'לקבוע את המזוזה (״ברוך... לקבוע מזוזה״)', run: () => { mezMesh.visible = true; A.success(); reward(7, 1, 'דוד: ״עכשיו זאת חנות אמיתית!״'); NP.david.nodes = { a: { s: 'npc', t: 'הלקוח הראשון כבר נכנס! אמא שלי תהיה גאה. תבוא לקפה מתי שתרצה.' } }; } });
         if (ev.type === 'boxes' && ev.state === 'carry')

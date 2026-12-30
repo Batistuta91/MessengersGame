@@ -641,8 +641,7 @@
     function interactables() {
       const a = activeId(), out = [];
       if (a === 'pt1' && !q('pt1').bag) {
-        const tr = trunk();
-        out.push({ x: tr.x, z: tr.z, r: 2.4, label: 'לקחת את ערכת המבצעים מתא המטען', run: () => { q('pt1').bag = true; A.load && A.load(); api.toast('יש ערכה: מזוזה, תפילין, קופת צדקה ונרות שבת — לשוק!', 'gold'); } });
+        out.push({ x: van.x, z: van.z, r: 2.8, prio: true, label: 'לקחת את ערכת המבצעים מהטנק', run: () => { q('pt1').bag = true; A.load && A.load(); api.toast('יש ערכה: מזוזה, תפילין, קופת צדקה ונרות שבת — לשוק!', 'gold'); } });
       }
       if (a === 'pt2' && q('pt2').step === 'load')
         out.push({
