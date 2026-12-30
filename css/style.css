@@ -616,3 +616,32 @@ body.tf-live #hud, body.tf-live #touch { visibility: hidden; }
   #tefillin.live p { margin: 6px 0 8px; font-size: 15px; }
 }
 body.desk #tefillin.live .card { zoom: calc(var(--z, 1) * 0.8); }
+
+/* ---------- ניווט: הוראת הפנייה הבאה (js/nav.js) ---------- */
+#nav { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; background: rgba(12, 74, 48, .94); color: #fff; border: 2px solid #ffd23f; border-radius: 12px; padding: 6px 8px 6px 10px; box-shadow: 0 5px 14px rgba(0,0,0,.45); max-width: min(520px, 46vw); pointer-events: none; }
+#nav .nv-in { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#nav i { font-style: normal; font-size: 30px; line-height: 1; color: #ffd23f; flex-shrink: 0; }
+#nav span { min-width: 0; }
+#nav b { display: block; font-size: 19px; line-height: 1.15; }
+#nav small { display: block; font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#nav .nv-x { pointer-events: auto; border: 0; background: rgba(0,0,0,.28); color: #fff; width: 30px; height: 30px; border-radius: 50%; font-size: 14px; flex-shrink: 0; }
+body.touch #nav { top: 6px; left: 58%; max-width: 330px; padding: 4px 6px 4px 8px; }
+body.touch #nav i { font-size: 24px; }
+body.touch #nav b { font-size: 14px; }
+body.touch #nav small { font-size: 11px; }
+body.touch #nav:not(.hidden) ~ #toasts { top: 112px; }
+#minimap { pointer-events: auto; cursor: pointer; }
+#bm-card { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: rgba(15,25,40,.93); color: #fff; border: 2px solid #ffd23f; border-radius: 12px; padding: 8px 12px; font-size: 16px; max-width: calc(100vw - 20px); }
+#bm-info b { color: #ffd23f; }
+#bigmap #bm-go { background: #1f9d57; color: #fff; font-size: 17px; white-space: nowrap; }
+#bigmap #bm-off { font-size: 14px; white-space: nowrap; }
+#bm-card.empty .btn { display: none; }
+#bigmap #bm-places { white-space: nowrap; font-size: 15px; }
+#bm-list { position: absolute; top: 62px; right: 10px; bottom: 74px; width: min(300px, 60vw); overflow-y: auto; background: rgba(15,25,40,.94); border: 2px solid #ffd23f; border-radius: 12px; padding: 6px; }
+#bm-list button { display: flex; justify-content: space-between; gap: 10px; width: 100%; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,.14); color: #fff; padding: 9px 8px; font-size: 15px; text-align: right; }
+#bm-list small { opacity: .75; white-space: nowrap; }
+body.dialog-open #nav, body.in-shop #nav { display: none; }
+#bm-title, #bm-info { white-space: nowrap; }
+#bm-info { overflow: hidden; text-overflow: ellipsis; }
+#bm-list b { display: block; color: #ffd23f; font-size: 14px; padding: 8px 8px 4px; }
+@media (max-height: 560px) { #bigmap .btn { padding: 3px 9px; font-size: 16px; min-width: 36px; } #bigmap .bm-bar b { font-size: 16px; } #bigmap .bm-bar { gap: 6px; padding: 5px 9px; } #bm-list { top: 58px; } }
