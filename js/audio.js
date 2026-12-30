@@ -289,6 +289,12 @@
     noise(t, 0.34, bus ? 260 : 520, 0.8, 0.2 * k);
     noise(t + 0.05, 0.3, bus ? 700 : 1500, 0.9, 0.07 * k);
   };
+  // רעם רחוק: גלגול נמוך וארוך
+  A.thunder = function (k) {
+    if (!A.live()) return;
+    const t = ctx.currentTime;
+    for (const [d, l, f, g] of [[0, 0.9, 90, 0.3], [0.25, 0.95, 62, 0.34], [0.8, 0.95, 80, 0.2], [1.5, 0.95, 55, 0.14]]) noise(t + d, l, f, 0.6, g * k, 'lowpass');
+  };
   A.door = function (type) {
     if (!A.live()) return;
     const t = ctx.currentTime;

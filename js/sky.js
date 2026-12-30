@@ -95,8 +95,8 @@
   // top/hor/horS: שמיים למעלה, אופק, אופק בצד השמש. sun: צבע ועוצמה. hs/hg/hi: אור סביבה — שמיים, קרקע, עוצמה.
   // ca/cb: ענן מואר ומוצל. n: לילה (חלונות, פנסים). ex: חשיפה. cv: כיסוי עננים
   const K = [
-    { h: 0, top: 0x060a1c, hor: 0x2a2a42, horS: 0x33303f, sun: 0xa8bcff, si: 0.2, hs: 0x6880bc, hg: 0x2c2a34, hi: 0.7, ca: 0x2b2f48, cb: 0x11152a, n: 1, ex: 1, cv: 0.56 },
-    { h: 4.9, top: 0x0a1230, hor: 0x343450, horS: 0x4a4358, sun: 0xa8bcff, si: 0.16, hs: 0x6880bc, hg: 0x2c2a34, hi: 0.7, ca: 0x343850, cb: 0x161a32, n: 1, ex: 1, cv: 0.56 },
+    { h: 0, top: 0x060a1c, hor: 0x2a2a42, horS: 0x33303f, sun: 0xa8bcff, si: 0.2, hs: 0x6880bc, hg: 0x54432f, hi: 0.76, ca: 0x2b2f48, cb: 0x11152a, n: 1, ex: 1, cv: 0.56 },
+    { h: 4.9, top: 0x0a1230, hor: 0x343450, horS: 0x4a4358, sun: 0xa8bcff, si: 0.16, hs: 0x6880bc, hg: 0x54432f, hi: 0.76, ca: 0x343850, cb: 0x161a32, n: 1, ex: 1, cv: 0.56 },
     { h: 5.7, top: 0x2b4482, hor: 0x9b8fb0, horS: 0xf5a878, sun: 0xff9a60, si: 0, hs: 0x8a9ad0, hg: 0x5c5058, hi: 0.66, ca: 0xf2a890, cb: 0x5e5a86, n: 0.55, ex: 1, cv: 0.54 },
     { h: 6.35, top: 0x4b80c8, hor: 0xd9ccd2, horS: 0xffcf98, sun: 0xffb878, si: 0.72, hs: 0xa6bdec, hg: 0x867262, hi: 0.7, ca: 0xffe0c0, cb: 0x9a9cc0, n: 0.1, ex: 1, cv: 0.56 },
     { h: 7.1, top: 0x3f86dc, hor: 0xc9dff2, horS: 0xffe9c8, sun: 0xffdca8, si: 0.98, hs: 0xb0cbf6, hg: 0x907f68, hi: 0.74, ca: 0xfff4e4, cb: 0xa9b9d6, n: 0, ex: 1, cv: 0.55 },
@@ -106,15 +106,15 @@
     { h: 17.5, top: 0x3e74c0, hor: 0xe4c4a8, horS: 0xffc06c, sun: 0xffb765, si: 1.2, hs: 0xd2bfc6, hg: 0xa67c58, hi: 0.94, ca: 0xffdcaa, cb: 0x9a8fae, n: 0.12, ex: 1.08, cv: 0.55 },
     { h: 18.15, top: 0x38549e, hor: 0xc794a6, horS: 0xff9048, sun: 0xff8d48, si: 0.86, hs: 0xc6a6bc, hg: 0xa87452, hi: 1.04, ca: 0xffab78, cb: 0x725a88, n: 0.42, ex: 1.14, cv: 0.53 },
     { h: 18.65, top: 0x243a80, hor: 0x82688e, horS: 0xf07c50, sun: 0xff7a50, si: 0, hs: 0x9c92cc, hg: 0x5e4c5c, hi: 1, ca: 0xd87a78, cb: 0x3e3a68, n: 0.66, ex: 1.12, cv: 0.53 },
-    { h: 19.2, top: 0x132258, hor: 0x44446e, horS: 0x9c5a62, sun: 0xa8bcff, si: 0, hs: 0x7084c8, hg: 0x3a3644, hi: 0.8, ca: 0x6a5074, cb: 0x20244c, n: 0.9, ex: 1.04, cv: 0.54 },
-    { h: 20.1, top: 0x080e26, hor: 0x2c2d48, horS: 0x3c3648, sun: 0xa8bcff, si: 0.18, hs: 0x6880bc, hg: 0x2c2a34, hi: 0.71, ca: 0x30344e, cb: 0x13172e, n: 1, ex: 1, cv: 0.56 },
-    { h: 24, top: 0x060a1c, hor: 0x2a2a42, horS: 0x33303f, sun: 0xa8bcff, si: 0.2, hs: 0x6880bc, hg: 0x2c2a34, hi: 0.7, ca: 0x2b2f48, cb: 0x11152a, n: 1, ex: 1, cv: 0.56 },
+    { h: 19.2, top: 0x132258, hor: 0x44446e, horS: 0x9c5a62, sun: 0xa8bcff, si: 0, hs: 0x7084c8, hg: 0x5a4838, hi: 0.84, ca: 0x6a5074, cb: 0x20244c, n: 0.9, ex: 1.04, cv: 0.54 },
+    { h: 20.1, top: 0x080e26, hor: 0x2c2d48, horS: 0x3c3648, sun: 0xa8bcff, si: 0.18, hs: 0x6880bc, hg: 0x54432f, hi: 0.77, ca: 0x30344e, cb: 0x13172e, n: 1, ex: 1, cv: 0.56 },
+    { h: 24, top: 0x060a1c, hor: 0x2a2a42, horS: 0x33303f, sun: 0xa8bcff, si: 0.2, hs: 0x6880bc, hg: 0x54432f, hi: 0.76, ca: 0x2b2f48, cb: 0x11152a, n: 1, ex: 1, cv: 0.56 },
   ];
   const COLS = ['top', 'hor', 'horS', 'sun', 'hs', 'hg', 'ca', 'cb'], NUMS = ['si', 'hi', 'n', 'ex', 'cv'];
   for (const k of K) for (const c of COLS) k[c] = new T.Color(k[c]);
   // גשם: כיפה אפורה ואחידה, כמעט בלי שמש ישירה
   const RAIN_DAY = { top: 0x7f8b99, hor: 0xb3bcc4, horS: 0xb8bfc4, sun: 0xe4e8ee, hs: 0xc3ccd8, hg: 0x7c7a76, ca: 0xaab3bd, cb: 0x6b7582 };
-  const RAIN_NIGHT = { top: 0x141722, hor: 0x35323c, horS: 0x3a363e, sun: 0x93a4d0, hs: 0x6a7898, hg: 0x302e34, ca: 0x3e3c48, cb: 0x1d1f2a };
+  const RAIN_NIGHT = { top: 0x141722, hor: 0x35323c, horS: 0x3a363e, sun: 0x93a4d0, hs: 0x6a7898, hg: 0x574634, ca: 0x3e3c48, cb: 0x1d1f2a };
   for (const o of [RAIN_DAY, RAIN_NIGHT]) for (const c in o) o[c] = new T.Color(o[c]);
   const E = (S.env = {}), rc = new T.Color();
   for (const c of COLS) E[c] = new T.Color();
@@ -194,12 +194,12 @@
     const mat = new T.ShaderMaterial({
       uniforms: {
         top: { value: E.top }, hor: { value: E.hor }, horS: { value: E.horS }, sunC: { value: new T.Color() }, ca: { value: E.ca }, cb: { value: E.cb },
-        sunV: { value: E.sunV }, moonV: { value: moonV }, noise: { value: noiseTex() }, time: { value: 0 }, cover: { value: 0.5 }, night: { value: 0 }, rain: { value: 0 },
+        sunV: { value: E.sunV }, moonV: { value: moonV }, noise: { value: noiseTex() }, time: { value: 0 }, cover: { value: 0.5 }, night: { value: 0 }, rain: { value: 0 }, bow: { value: 0 }, flash: { value: 0 },
       },
       // תמיד בקצה העומק: מצויר אחרי העיר, ורק היכן שהשמיים באמת נראים
       vertexShader: 'varying vec3 vP; void main(){ vP = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = vec4(p.xy, p.w * 0.999999, p.w); }',
       fragmentShader: `
-        uniform vec3 top, hor, horS, sunC, ca, cb, sunV, moonV; uniform sampler2D noise; uniform float time, cover, night, rain; varying vec3 vP;
+        uniform vec3 top, hor, horS, sunC, ca, cb, sunV, moonV; uniform sampler2D noise; uniform float time, cover, night, rain, bow, flash; varying vec3 vP;
         float dens(vec2 p) { return texture2D(noise, p * 0.105 + vec2(time * 0.0009, time * 0.0004)).r * 0.72 + texture2D(noise, p * 0.37 - vec2(time * 0.0013, 0.0)).r * 0.28; }
         void main() {
           vec3 d = normalize(vP); float h = max(d.y, 0.0);
@@ -235,6 +235,13 @@
             c = mix(c, cc, cm * 0.94);
           }
           c += disc * (1.0 - cm);
+          // קשת בענן: אחרי הגשם, בצד שמול השמש
+          if (bow > 0.01) {
+            float q = (dot(d, -sunV) - 0.738) / 0.03, b = smoothstep(0.0, 0.18, q) * (1.0 - smoothstep(0.82, 1.0, q));
+            vec3 hu = clamp(vec3(1.3 - abs(q - 0.1) * 3.4 + smoothstep(0.8, 1.0, q) * 0.5, 1.15 - abs(q - 0.48) * 3.2, 1.2 - abs(q - 0.82) * 3.0), 0.0, 1.0);
+            c += (hu * b * 0.6 + 0.05 * smoothstep(0.9, 1.1, q)) * bow * smoothstep(0.0, 0.1, d.y);
+          }
+          c += vec3(0.62, 0.66, 0.85) * flash * (0.35 + 0.65 * texture2D(noise, d.xz / (h + 0.3) * 0.12).r);
           if (d.y < 0.0) c = mix(hc, hc * 0.8, min(1.0, -d.y * 4.0));
           gl_FragColor = vec4(c, 1.0);
         }`,
@@ -355,9 +362,9 @@
     const halo = mk(new T.PlaneGeometry(1, 1),
       `attribute vec3 iP, iC; uniform float on, wet, rmax; varying vec2 vUv; varying vec3 vC;
        void main() { vUv = uv; vec4 mv = viewMatrix * vec4(iP, 1.0); float d = length(mv.xyz);
-         vC = iC * on * (1.0 - smoothstep(rmax * 0.75, rmax, d)); mv.xyz *= 1.0 - 0.35 / max(d, 1.0);
-         mv.xy += position.xy * (1.9 + 1.1 * wet + d * 0.018); gl_Position = projectionMatrix * mv; }`,
-      'varying vec2 vUv; varying vec3 vC; void main() { float d = min(1.0, length(vUv - 0.5) * 2.0), a = 1.0 - d; gl_FragColor = vec4(vC * (a * a * a * 0.42 + 1.3 * smoothstep(0.86, 1.0, a)), 1.0); }');
+         vC = iC * on * (0.3 + 0.7 * smoothstep(3.0, 14.0, d)) * (1.0 - smoothstep(rmax * 0.75, rmax, d)); mv.xyz *= 1.0 - 0.35 / max(d, 1.0);
+         mv.xy += position.xy * (3.0 + 2.2 * wet + d * 0.03); gl_Position = projectionMatrix * mv; }`,
+      'varying vec2 vUv; varying vec3 vC; void main() { float d = min(1.0, length(vUv - 0.5) * 2.0), a = 1.0 - d; gl_FragColor = vec4(vC * (a * a * a * 0.34 + pow(a, 9.0) * 0.8 + 1.3 * smoothstep(0.92, 1.0, a)), 1.0); }');
     const cone = touch ? null : mk(new T.CylinderGeometry(0.16, 3.1, 1, 20, 1, true),
       `attribute vec3 iP, iC; uniform float on, wet, rmax; varying float vY; varying vec3 vC;
        void main() { vY = position.y + 0.5; vec3 p = vec3(position.x + iP.x, vY * iP.y, position.z + iP.z); vec4 mv = viewMatrix * vec4(p, 1.0);
@@ -365,9 +372,11 @@
          vC = iC * on * f * f * smoothstep(2.5, 9.0, d) * (1.0 - smoothstep(rmax * 0.4, rmax * 0.7, d)) * (0.2 + 0.2 * wet); gl_Position = projectionMatrix * mv; }`,
       'varying float vY; varying vec3 vC; void main() { gl_FragColor = vec4(vC * vY * vY * (0.35 + 0.65 * vY), 1.0); }');
     let t = 0, near = [];
-    const tipX = (l) => l[0] + Math.sin(l[2] || 0) * arm, tipZ = (l) => l[1] + Math.cos(l[2] || 0) * arm;
+    const tipX = (l) => l[0] + Math.sin(l[2] || 0) * (l[3] || arm), tipZ = (l) => l[1] + Math.cos(l[2] || 0) * (l[3] || arm), tipY = (l) => l[4] || ly;
     return {
       lights,
+      // הפנסים הקרובים (מיקום הנורה וצבע) — להשתקפויות ב־js/weather.js
+      heads: () => near.map((q) => [tipX(q[1]), tipY(q[1]), tipZ(q[1]), S.lampTint(q[1][0], q[1][1])]),
       update(dt, x, z, fx, fz, night, wet) {
         const on = G.clamp((night - 0.25) / 0.5, 0, 1);
         halo.visible = on > 0.01;
@@ -389,7 +398,7 @@
           const n = Math.min(H, near.length);
           for (let i = 0; i < n; i++) {
             const l = near[i][1], c = S.lampTint(l[0], l[1]);
-            pos.setXYZ(i, tipX(l), ly - 0.02, tipZ(l));
+            pos.setXYZ(i, tipX(l), tipY(l) - 0.02, tipZ(l));
             colA.setXYZ(i, c[0], c[1], c[2]);
           }
           pos.needsUpdate = colA.needsUpdate = true;
@@ -420,10 +429,11 @@
             const c = take.shift(), l = c[1], tc = S.lampTint(l[0], l[1]);
             q.userData.lp = l;
             q.userData.w = Math.min(1, (edge - c[0]) / 14);
-            q.position.set(tipX(l), ly - 0.1, tipZ(l));
+            q.position.set(tipX(l), tipY(l) - 0.1, tipZ(l));
+            q.userData.up = tipY(l) > 6 ? 1.35 : 1; // פנס גבוה חזק יותר
             q.color.setRGB(tc[0], tc[1], tc[2]);
           }
-          q.intensity = on * q.userData.w * 1.75;
+          q.intensity = on * q.userData.w * 1.75 * (q.userData.up || 1);
         }
       },
     };
@@ -485,10 +495,11 @@
   // ================= מצב מזג האוויר =================
   // רטיבות: נרטב תוך כמה שניות, ומתייבש לאט אחרי שהגשם פוסק
   let wet = 0, over = 0;
-  S.weather = function (dt, rain) {
+  S.weather = function (dt, rain, cloud) {
     if (S.forceWet !== undefined) return (wet = over = S.forceWet);
     wet = rain > wet ? Math.min(rain, wet + dt * 0.14) : Math.max(rain, wet - dt * 0.011);
-    over = G.moveToward ? G.moveToward(over, rain, dt * 0.3) : rain;
+    const c = Math.max(rain, cloud || 0);
+    over = G.moveToward ? G.moveToward(over, c, dt * 0.3) : c;
     return wet;
   };
   S.over = () => over;

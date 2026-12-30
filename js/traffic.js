@@ -150,6 +150,8 @@
       const e0 = inc.find((e) => e.speed > 9) || inc[0];
       const dx = (e0.to.x - e0.from.x) / e0.len, dz = (e0.to.z - e0.from.z) / e0.len;
       const px = n.x - dz * (e0.w / 2 + 1.0) - dx * (e0.w / 2 + 1.5), pz = n.z + dx * (e0.w / 2 + 1.0) - dz * (e0.w / 2 + 1.5);
+      sig.px = px;
+      sig.pz = pz;
       const pole = new T.Mesh(new T.CylinderGeometry(0.09, 0.11, 4.2, 6), new T.MeshLambertMaterial({ color: 0x3a3f46 }));
       pole.position.set(px, 2.1, pz);
       pole.castShadow = true;
@@ -1080,6 +1082,7 @@
     glows.renderOrder = 7;
     glows.visible = false;
     scene.add(glows);
+    if (G.WX) G.WX.cars(scene, glowGeo);
     function setLights(c, on) {
       if (c.bike) on *= 0.4;
       const i = c.id, f = c.info, hl = (f && f.hl) || [0.62, 0.7, c.len / 2], tl = (f && f.tl) || [0.62, 0.8, -c.len / 2], dx = c.dx, dz = c.dz, b = c.brk;
@@ -1657,6 +1660,8 @@
         free(c) { c.goal = c.plan = null; c.keep = c.rider = false; },
       },
       update,
+      // רמזורים דולקים סביב נקודה: [x, גובה, z, צבע] של הראש שפונה אליה
+      sigNow: (x, z, r) => signals.filter((s) => s.grp.visible && Math.hypot(s.px - x, s.pz - z) < r).map((s) => { const k = stateOf(s, Math.abs(s.pz - z) >= Math.abs(s.px - x) ? 0 : 1); return [s.px, 3.4 + (k === 'r' ? 0.3 : k === 'y' ? 0 : -0.3), s.pz, k]; }),
       signals: signals.map((s) => ({ x: s.n.x, z: s.n.z })),
       // אדום להולך רגל: ליד רמזור, והכביש שהוא עומד לחצות (בכיוון dx,dz) עדיין לא באדום
       pedRed(x, z, dx, dz) {

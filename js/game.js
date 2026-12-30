@@ -101,12 +101,13 @@
               float a = t - st / 1.3, b = t;
               for (int k = 0; k < 4; k++) { float m = (a + b) * 0.5; vec3 qm = v + rv * m; vec2 um = qm.xy / (-qm.z * pj) * 0.5 + 0.5; if (-qm.z > Z(um)) { b = m; uv = um; } else a = m; }
               vec2 e = smoothstep(vec2(0.0), vec2(0.06, 0.3), vec2(min(uv.x, 1.0 - uv.x), 1.0 - uv.y));
-              hit = min(texture2D(tColor, uv).rgb, vec3(1.6)); ok = e.x * e.y; break;
+              hit = min(texture2D(tColor, uv).rgb, vec3(1.6)) * (1.0 + 0.5 * night); ok = e.x * e.y; break;
             }
             t += st; st *= 1.3;
           }
           // דשא רטוב לא משקף
-          float gr = smoothstep(1.02, 1.25, c.g / (max(c.r, c.b) + 0.004));
+          float gr = max(smoothstep(1.02, 1.25, c.g / (max(c.r, c.b) + 0.004)), 1.0 - smoothstep(-0.008, 0.012, w.y));
+          fr = min(fr * (1.0 + 0.9 * night), 0.85);
           return mix(c, hit, ok * fr * wet * (1.0 - 0.9 * gr) * (1.0 - smoothstep(55.0, 90.0, z)));
         }
         #endif
@@ -587,6 +588,9 @@
     R.uSunV.value = SKY.env.litV;
   }
   const lampRig = SKY.makeLamps(scene, W, isTouch), rainRig = SKY.makeRain(scene, isTouch);
+  const WX = G.WX, glint = WX && WX.make(scene, W, isTouch, lampRig.heads);
+  // כמה גשם יורד עכשיו: מהמשימה או ממזג האוויר של היום
+  const rainAmt = () => Math.max((M && M.rain) || 0, WX ? WX.rain : 0);
   // ציפורים, אבק מהגלגלים וניצוצות (js/fx.js)
   const FX = G.makeFX ? G.makeFX(scene, isTouch) : null;
   // סימני צמיגים, עשן ורוח (js/skid.js)
@@ -705,6 +709,9 @@
     S.ride = null;
     if (S.mission.status !== 'active' && (S.time < 8 || S.time > 16.5)) S.time = 13; // באור יום
   }
+  // ‎?hour=20 — פותחים בשעה מסוימת (להראות ערב, שקיעה)
+  const hr0 = parseFloat((/[?&]hour=([\d.]+)/.exec(location.search) || [])[1]);
+  if (hr0 >= 0 && hr0 < 24 && S.mission.status !== 'active') S.time = hr0;
   S.flags.roadIn = S.flags.roadFrom = null;
   S.posCity = CITY;
   S.city = CITY;
@@ -1655,7 +1662,7 @@
     const mods = M ? M.driveMods(v) : { max: 1, grip: 1 };
     const MAX = P.max * mods.max, REV = v.type === 'bike' ? -3 : -7, ACC = P.acc * (1.22 - 0.72 * quick * quick); // דחיפה חזקה בהתחלה, שנחלשת לקראת המהירות המרבית
     // בלימה תוך כדי פנייה במהירות: הזנב בורח והרכב מחליק הצידה (בטלפון: כפתור הבלם עם הטיית הג׳ויסטיק)
-    const braking = brake || (throttle < -0.05 && v.v > 0.3), dry = 1 - 0.35 * ((M && M.rain) || 0);
+    const braking = brake || (throttle < -0.05 && v.v > 0.3), dry = 1 - 0.35 * (rainAmt());
     v.drift = !v.auto && braking && v.v > (v.drift ? 5 : DRIFT_MIN) && Math.abs(steer) > (v.drift ? 0.2 : 0.45);
     // הבלם ננעץ בהדרגה (כחמישית שנייה), אחרת העצירה מרגישה כמו קיר
     v.brkS = braking ? Math.min(1, (v.brkS || 0.45) + dt * 3) : 0;
@@ -2751,6 +2758,7 @@
     $('p-voice').textContent = 'קולות דמויות: ' + (S.settings.voice !== false ? 'פועלים' : 'כבויים');
     $('p-vibrate').textContent = 'רטט: ' + (S.settings.vibrate !== false ? 'פועל' : 'כבוי');
     $('p-quality').textContent = 'איכות: ' + { auto: 'אוטומטית', high: 'גבוהה', mid: 'בינונית', low: 'חסכונית' }[S.settings.quality || 'auto'];
+    $('p-weather').textContent = 'מזג אוויר: ' + { auto: 'טבעי', rain: 'גשם', clear: 'תמיד בהיר' }[S.settings.weather || 'auto'];
     $('p-ui').textContent = 'מסך: ' + (phoneUI() ? 'כמו בטלפון' : 'רגיל (מקלדת ועכבר)');
     show($('p-ui'), !isTouch);
     show($('p-vibrate'), isTouch && !!navigator.vibrate);
@@ -2848,6 +2856,12 @@
     refreshSettingsLabels();
     save();
   });
+  $('p-weather').addEventListener('click', () => {
+    S.settings.weather = { auto: 'rain', rain: 'clear', clear: 'auto' }[S.settings.weather || 'auto'];
+    refreshSettingsLabels();
+    save();
+  });
+  if (WX) WX.say = (t) => toast(t);
   // החלפת מראה: הטקסטורות נבנות בטעינה, אז טוענים מחדש
   $('p-ui').addEventListener('click', () => {
     S.settings.phoneUI = !phoneUI();
@@ -3575,7 +3589,7 @@
   function updateCrowd(dt) {
     if (!CROWD) return;
     const h = drv ? drv.h : player.rot, g = drv && drv.v < 0 ? -1 : 1;
-    CROWD.update(dt, { cam: camera, x: drv ? drv.x : player.x, z: drv ? drv.z : player.z, driving: !!drv, speed: drv ? Math.abs(drv.v) : 0, fx: Math.sin(h) * g, fz: Math.cos(h) * g, hour: mode === 'title' ? 18.9 : S.time, rain: (M && M.rain) || 0 });
+    CROWD.update(dt, { cam: camera, x: drv ? drv.x : player.x, z: drv ? drv.z : player.z, driving: !!drv, speed: drv ? Math.abs(drv.v) : 0, fx: Math.sin(h) * g, fz: Math.cos(h) * g, hour: mode === 'title' ? 18.9 : S.time, rain: rainAmt() });
   }
   const wst = { talk: false, look: null, sit: false };
   function updateWalkers(dt) {
@@ -4035,7 +4049,7 @@
     sndSt.first = isFirst();
     sndSt.hour = S.time;
     sndSt.night = Math.max(0, lastNight);
-    sndSt.rain = (M && M.rain) || 0;
+    sndSt.rain = rainAmt();
     sndSt.radio = !!(S.radio && drv);
     sndSt.phone = !!call;
     sndSt.TR = TR;
@@ -4359,6 +4373,7 @@
     camera.getWorldDirection(_fw);
     const l = Math.hypot(_fw.x, _fw.z) || 1, k = camera === camP ? 1 / l : 0;
     lampRig.update(dt, camTarget.x, camTarget.z, _fw.x * k, _fw.z * k, night, wet);
+    if (glint) glint.update(dt, camTarget.x, camTarget.z, _fw.x * k, _fw.z * k, night, wet, TR, camera.position);
     const v = drv, li = G.clamp((Math.max(night, SKY.over() * 0.6) - 0.3) / 0.7, 0, 1);
     headL.intensity = v && v.type !== 'bike' ? li * 1.15 : v ? li * 0.7 : 0;
     if (v) {
@@ -4369,7 +4384,11 @@
   }
   function updateEnv(dt) {
     const h = mode === 'title' && !(peek > 0) ? 18.5 : S.time;
-    const wet = SKY.weather(dt, (M && M.rain) || 0), rain = SKY.over();
+    if (WX) {
+      WX.mode = S.settings.weather || 'auto';
+      WX.update(dt, { hour: h, day: mode === 'title' ? -1 : S.day || 0, city: { hod: 0, pt: 1, rh: 2 }[CITY] || 0, busy: mode === 'title' || !!(M && M.timeRate && M.timeRate() < 1), play: mode === 'play', inside: !!(W.indoor && W.indoor(player.x, player.z)) });
+    }
+    const wet = SKY.weather(dt, rainAmt(), WX ? WX.cloud : 0), rain = SKY.over();
     const e = SKY.evalEnv(h, rain), night = e.n;
     scene.background.copy(e.hor);
     scene.fog.color.copy(e.hor);
@@ -4379,6 +4398,7 @@
     // בתוך הקניון דולק אור חם, ביום ובלילה
     mallK += ((inMall ? 1 : 0) - mallK) * Math.min(1, dt * 3);
     if (mallK > 0.01) { hemi.color.lerp(mallC, mallK * 0.55); hemi.groundColor.lerp(mallC, mallK * 0.3); hemi.intensity += (G.lerp(e.hi * 1.18, 0.85, night) - e.hi) * mallK; }
+    if (WX && WX.flash > 0) hemi.intensity += WX.flash * 1.1;
     sun.color.copy(e.sun);
     sun.intensity = e.si;
     if (post) post.mat.uniforms.warm.value.setRGB(1 + 0.05 * e.gold, 1, 1 - 0.07 * e.gold);
@@ -4400,12 +4420,16 @@
     // מפות הצל: לפני המצלמה, לא סביב השחקן
     const persp = camera === camP;
     sunRig.update({ x: persp ? camP.position.x : camTarget.x, z: persp ? camP.position.z : camTarget.z, fx: _fw.x / (Math.hypot(_fw.x, _fw.z) || 1), fz: _fw.z / (Math.hypot(_fw.x, _fw.z) || 1), iso: !persp, csm: Q.csm });
-    rainRig.update(dt, persp ? camP.position : camTarget, W.indoor && W.indoor(player.x, player.z) ? 0 : (M && M.rain) || 0, night, Q.rain, persp && isFirst() && drv ? (drv.bus ? 5.5 : drv.m.cabin ? drv.m.cabin.dry : 0) : 0);
+    rainRig.update(dt, persp ? camP.position : camTarget, W.indoor && W.indoor(player.x, player.z) ? 0 : rainAmt(), night, Q.rain, persp && isFirst() && drv ? (drv.bus ? 5.5 : drv.m.cabin ? drv.m.cabin.dry : 0) : 0);
+    if (WX) WX.drive(dt, W.indoor && W.indoor(player.x, player.z) ? 0 : rainAmt(), night, e.hor);
     if (persp) {
       skyU.time.value = clock;
       skyU.cover.value = e.cv;
       skyU.night.value = night;
       skyU.rain.value = rain;
+      // קשת: עדיין רטוב, הגשם נחלש והשמש חזרה
+      skyU.bow.value = G.clamp(wet * 1.4 - 0.2, 0, 1) * G.clamp(1 - rain * 1.5, 0, 1) * (1 - night) * G.clamp((0.72 - e.sunV.y) * 4, 0, 1) * (e.sunV.y > 0.02 ? 1 : 0);
+      skyU.flash.value = WX ? WX.flash : 0;
       skyU.sunC.value.copy(e.sun).multiplyScalar(h > 5 && h < 19.2 ? 1 : 0);
       // ערפל טבעי שמסתיר בדיוק את קצה האופק (W.R_FAR); בגשם סמיך יותר
       scene.fog.density = (W.R_FAR ? 1.95 / W.R_FAR : 0.0085) * (1 + rain * 0.6);
@@ -4801,7 +4825,7 @@
       lifeO.h = drv ? drv.h : player.rot;
       lifeO.driving = !!drv;
       lifeO.hour = mode === 'title' ? 18.9 : S.time;
-      lifeO.rain = (M && M.rain) || 0;
+      lifeO.rain = rainAmt();
       lifeO.cam = camera;
       LIFE.update(dt, clock, lifeO);
     }
@@ -4809,7 +4833,7 @@
     if (CROWD) CROWD.draw(mode === 'play' || mode === 'title' ? dt : 0, !realOnSet());
     loadNextRC();
     // רוח בעצים (חזקה יותר בגשם), ציפורים ביום, אבק מהגלגלים
-    const rainNow = (M && M.rain) || 0;
+    const rainNow = rainAmt();
     windT += dt * (1 + rainNow * 1.5);
     if (G.NAT) G.NAT.wind.value = windT;
     if (CR && (mode === 'play' || mode === 'title')) {
@@ -4826,7 +4850,7 @@
       A.whoosh(k, bus);
       G.FEEL.kick(drv, 0, 0, side * 0.35 * k * (bus ? 1.6 : 1));
     });
-    if (FX) FX.update(dt, clock, { cx: camTarget.x, cz: camTarget.z, day: lastNight < 0.3 && rainNow < 0.3, drv: mode === 'play' ? drv : null, night: Math.max(0, lastNight) });
+    if (FX) FX.update(dt, clock, { cx: camTarget.x, cz: camTarget.z, day: lastNight < 0.3 && rainNow < 0.3, drv: mode === 'play' ? drv : null, night: Math.max(0, lastNight), wet: G.STREET ? G.STREET.U.uWet.value : 0, cars: TR && TR.cars });
 
     // סמנים
     const target = mode === 'play' ? gpsTarget() : null;

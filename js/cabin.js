@@ -170,6 +170,7 @@
     // קטע גליל בין שתי נקודות
     const link = (m, a, b, r) => { v3.copy(b).sub(a); const l = v3.length() || 1e-3; m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(UP, v3.multiplyScalar(1 / l)); m.scale.set(r, l, r); };
     let turn = 0, sp = 0, rp = 0;
+    if (G.WX) group.add(G.WX.glass(S.base, S.top, S.w, S.wt));
     group.visible = false;
     return {
       group, eye: new T.Vector3(E[0], E[1], E[2]), mirrors: mu, dry: S.van ? 2.4 : 1.7,

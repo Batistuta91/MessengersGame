@@ -3607,7 +3607,7 @@
       wallRes.emissiveIntensity = wallStone.emissiveIntensity = wallOff.emissiveIntensity = n * 0.9;
       for (const s of shopFronts) s.emissiveIntensity = n * 0.8;
       bulbMat.color.copy(dayBulb).lerp(nightBulb, n);
-      glowMat.opacity = n * 0.5;
+      glowMat.opacity = n * 0.62;
       if (W.landmarks) W.landmarks.night(n);
       cloudMat.opacity = 0.15 * (1 - n);
       for (const m of W.litSigns) m.emissiveIntensity = 0.3 + n * 0.7;
@@ -3650,7 +3650,7 @@
             if (tall) continue;
             if (t.pk) t.pk = out(t.pk.filter((q) => q.x !== undefined), 'x', 'z').concat(t.pk.filter((q) => q.x === undefined));
             if (t.pkB) t.pkB = t.pkB.filter((q) => Math.hypot(q[0] - x, q[1] - z) > r);
-            W.lamps = lamps.filter((q) => Math.hypot(q[0] - x, q[1] - z) > r);
+            W.lamps = W.lamps.filter((q) => q[3] || Math.hypot(q[0] - x, q[1] - z) > r);
           }
         },
       });

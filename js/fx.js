@@ -145,13 +145,34 @@
       emit('smoke', x, 0.42, z, vx + (Math.random() - 0.5) * 1.4, 0.5 + Math.random() * 0.7, vz + (Math.random() - 0.5) * 1.4, 0.7 + Math.random() * 0.5, 0.5, 2.8, 0.26 + 0.36 * k, 0);
     }
 
+    // רסס מים מאחורי הגלגלים בכביש רטוב: של השחקן ושל רכבים קרובים
+    let sprT = 0, sprI = 0;
+    function spray(dt, o) {
+      if (!(o.wet > 0.3) || (sprT -= dt) > 0) return;
+      sprT = isTouch ? 0.1 : 0.05;
+      const one = (x, z, h, v, half, back) => {
+        const s = Math.abs(v);
+        if (s < 5) return;
+        const fx = Math.sin(h), fz = Math.cos(h), sd = (Math.random() < 0.5 ? -1 : 1) * half, k = G.clamp((s - 4) / 12, 0, 1) * Math.min(1, o.wet * 1.3) * (1 - 0.55 * o.night);
+        emit('smoke', x - fx * back + fz * sd, 0.3, z - fz * back - fx * sd, fx * v * 0.5 + fz * sd * 0.7, 1.1 + Math.random() * 0.9, fz * v * 0.5 - fx * sd * 0.7, 0.55 + Math.random() * 0.3, 0.45, 1.9 + k, 0.34 * k, 2.4);
+      };
+      const d = o.drv;
+      if (d && !api.offRoad && ++sprI % 2) return one(d.x, d.z, d.h, d.v, d.type === 'bike' ? 0.05 : 0.8, d.type === 'bike' ? 0.6 : 2);
+      const c = o.cars && o.cars[(Math.random() * o.cars.length) | 0], L = o.cars || [];
+      for (let i = 0, j = c ? L.indexOf(c) : 0; i < L.length; i++) {
+        const q = L[(i + j) % L.length];
+        if (q.e && !q.bike && q.v > 5 && Math.abs(q.x - o.cx) + Math.abs(q.z - o.cz) < 45) return one(q.x, q.z, Math.atan2(q.dx, q.dz), q.v, q.hw * 0.85, q.len * 0.35);
+      }
+    }
+
     const api = {
       offRoad: false,
       sparkle,
       smoke,
       update(dt, t, o) {
         updateBirds(dt, t, o.cx, o.cz, o.day);
-        dust(dt, o.drv, o.night);
+        if (o.wet > 0.3) spray(dt, o);
+        else dust(dt, o.drv, o.night);
         updateParticles(dt);
       },
     };

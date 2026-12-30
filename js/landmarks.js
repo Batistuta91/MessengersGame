@@ -918,7 +918,8 @@
         for (let z = a + 1; z < b; z += 4) { const m = RS(z), p = rp(m, 0); C.hard([rp(m, -m.h, -2), rp(m, m.h, -2), rp(m, m.h, 2), rp(m, -m.h, 2)].flat()); void p; }
       }
       for (const m of palms) { C.tree(m.x, m.z, (m.z > 128 ? 1.62 : 1.4) + r() * 0.25, true); o.circle(m.x, m.z, 0.35); }
-      for (const m of posts) { W.lamps.push([m.x, m.z, Math.atan2(m.dz, -m.dx)]); o.circle(m.x, m.z, 0.16); }
+      // עמוד כפול: אור אמיתי בקצה של כל זרוע [x, z, כיוון, אורך זרוע, גובה]
+      for (const m of posts) { const nh = NORTH(m.z) || m.z > 128; for (const s of [-1, 1]) { const p = rp(m, s); W.lamps.push([m.x, m.z, Math.atan2(p[0] - m.x, p[1] - m.z), nh ? 2.8 : 2.5, nh ? 8.2 : 10]); } o.circle(m.x, m.z, 0.16); }
       // עצי השדרה
       const atStop = (p) => (W.busStops || []).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 4.6);
       for (const e of [-1, 1]) {
@@ -1392,7 +1393,7 @@
       if (o.dry && open) for (const s of [-1, 1]) { const P = (x) => [f.x + f.ux * x + f.nx * 1.9, f.z + f.uz * x + f.nz * 1.9]; o.C.addSeg(...P(m + s * 4.05), ...P(m + s * W2)); }
       o.step(() => {
         const g = FR(f.x + f.nx * D, f.z + f.nz * D, f.nx, f.nz);
-        cells(o.w, g, m - w / 2, m + w / 2, -0.35, 4.1, T0 - 1, { k: PANEL, c: rgb('#39434b'), cw: 2.6, r: rowsOf(R.CURTAIN), fh: 2.6, lit: 0.35, seed: 61, acc: BL.packC('#1f2a31') });
+        cells(o.w, g, m - w / 2, m + w / 2, -0.35, 4.1, T0 - 1, { k: PANEL, c: rgb('#39434b'), cw: 2.6, r: rowsOf(R.CURTAIN), fh: 2.6, lit: 0.88, seed: 61, acc: BL.packC('#1f2a31') });
         for (let x = m - w / 2; x <= m + w / 2 + 0.01; x += w / Math.round(w / 2.6)) bx(o.d, g, x, (4.1 + T0 - 1) / 2, -0.28, 0.1, T0 - 5.1, 0.16, AL, 15);
         for (let y = 4.1; y < T0 - 1; y += 2.6) bx(o.d, g, m, y, -0.28, w, 0.12, 0.18, AL, 63);
         for (const s of [-1, 1]) { solid(o.w, new T.BoxGeometry(1.3, T0, D + 0.5), f, m + s * (w / 2 + 0.6), T0 / 2, D / 2 + 0.1, GR, PANEL, { seed: 3 }); bx(o.d, f, m + s * (w / 2 + 0.6), T0 / 2 + 1, D + 0.37, 0.42, T0 - 3, 0.06, RED, 15); }
