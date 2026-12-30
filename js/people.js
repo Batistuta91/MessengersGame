@@ -57,8 +57,10 @@
   // api: scene, CROWD, isTouch, busy(v?) — נעילה משותפת לטעינת דמויות, ready() — אפשר לטעון, ver
   G.makePeople = function (api) {
     const { scene, CROWD, isTouch } = api, MAX = isTouch ? 4 : 12, R_IN = isTouch ? 13 : 24, R_OUT = R_IN + 4;
-    const actors = [], look = { x: 0, y: 1.6, z: 0 }, st = {}, HL = [0, 0, 0], HR = [0, 0, 0], hands = [null, null];
-    let N = MAX, tick = 0, loading = 0;
+    const actors = [], look = { x: 0, y: 1.6, z: 0 }, st = {}, HL = [0, 0, 0], HR = [0, 0, 0], HW = [0, 0, 0, 0, 0, 0, 0], HT = [0, 0, 0, 0, 0, 0, 0], hands = [null, null];
+    const GT = { arm: 1, sway: 0, lean: 0 }, s0 = (p) => p.woman;
+    let N = MAX, tick = 0, loading = 0, wt = 0;
+    const phG = new T.BoxGeometry(0.074, 0.155, 0.01), phM = new T.MeshLambertMaterial({ color: 0x15171b, emissive: 0x27405f });
     const free = (a) => { if (a.p) { a.p.act = null; a.p = null; } a.g.visible = false; };
     const drop = (a) => { free(a); scene.remove(a.g); a.rc.dispose(); actors.splice(actors.indexOf(a), 1); };
     function wear(a, p) {
@@ -88,7 +90,7 @@
         setTimeout(() => (loading = 0), 20000);
       });
     }
-    const can = (p) => p.on && p.sh && !(p.y > 0.6) && !p.roll && (p.d[27] === 0 || p.prop === 'stroller') && !(p.rider || p.ride);
+    const can = (p) => p.on && p.sh && !(p.y > 0.6) && !p.roll && (p.d[27] === 0 || p.prop === 'stroller' || p.att !== undefined) && !(p.rider || p.ride);
     const cand = [];
     function assign(cam, fx, fz) {
       cand.length = 0;
@@ -127,6 +129,7 @@
       setScale(k) { N = Math.max(isTouch ? 2 : 4, Math.round(MAX * Math.min(1, k + (isTouch ? 0.3 : 0)))); },
       update(dt, cam, fx, fz, on) {
         if (!on) { for (const a of actors) if (a.p) free(a); return; }
+        wt += dt;
         if (tick++ % 6 === 0) assign(cam, fx, fz);
         for (const a of actors) {
           const p = a.p;
@@ -144,6 +147,13 @@
           st.sit = sit;
           st.talk = d[20] > 0.3;
           st.phoneUp = p.phone && !sit;
+          st.listen = !!p.listen;
+          // אופי ההליכה קבוע לכל אדם: תנופת ידיים, נענוע ונטיית הגוף
+          const q = d[19];
+          GT.arm = 0.55 + 0.6 * ((q * 7.31) % 1);
+          GT.sway = (s0(p) ? 0.05 : 0.02) + 0.035 * ((q * 5.3) % 1);
+          GT.lean = -0.03 + 0.1 * ((q * 3.7) % 1);
+          st.gait = GT;
           look.x = p.x + Math.sin(w) * 4;
           look.z = p.z + Math.cos(w) * 4;
           look.y = 1.62 + d[23] * 4;
@@ -156,7 +166,16 @@
           } else if (p.open) {
             HR[0] = p.woman ? -0.13 : -0.15; HR[1] = 1.34; HR[2] = 0.27;
             hands[0] = null; hands[1] = HR; st.hands = hands;
+          } else if (p.wave > 0.15) {
+            // נפנוף שלום
+            HW[0] = -0.3 + Math.sin(wt * 10) * 0.07; HW[1] = p.woman ? 1.55 : 1.66; HW[2] = 0.2; HW[3] = 0.05; HW[4] = Math.sin(wt * 10) * 0.3; HW[5] = 1; HW[6] = 0.08;
+            hands[0] = null; hands[1] = HW; st.hands = hands;
+          } else if (p.text && !sit) {
+            HT[0] = -0.07; HT[1] = p.woman ? 1.13 : 1.2; HT[2] = 0.3; HT[3] = 0.6; HT[4] = 0.3; HT[5] = 0.55; HT[6] = 0.75;
+            hands[0] = null; hands[1] = HT; st.hands = hands;
           }
+          if (p.text && !a.ph) { a.ph = new T.Mesh(phG, phM); a.g.add(a.ph); }
+          if (a.ph) { a.ph.visible = !!p.text && st.hands === hands && hands[1] === HT; a.ph.position.set(HT[0] + 0.012, HT[1] + 0.05, HT[2] + 0.035); a.ph.rotation.set(-0.75, 0, 0.1); }
           a.rc.update(Math.min(0.2, a.dt), st);
           a.dt = 0;
           a.fresh = false;

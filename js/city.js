@@ -2710,6 +2710,18 @@
           }
         };
         if (tr.length) plant(tr, N.trees, 1);
+        // עלים (ומתחת לסיגלון ולבוגנוויליה — פרחים) שנשרו על המדרכה והדשא
+        if (tr.length && !narrow && N.litter) {
+          const LC = { sigalon: [0.66, 0.5, 0.95], bougain: [0.98, 0.42, 0.62] }, LB = [[0.72, 0.5, 0.26], [0.8, 0.66, 0.3], [0.56, 0.44, 0.27]];
+          inst(t.grp, N.litter(), N.litterMat(), tr.length, (im, i) => {
+            const p = tr[i], h = Math.abs(Math.sin(p[0] * 12.99 + p[1] * 78.2) * 43758.5) % 1, s = p[2] * (3.6 + h * 1.6), k = N.trees[Math.abs(Math.round(p[0] * 3 + p[1] * 5)) % N.trees.length], c = LC[k] || LB[(h * 3) | 0];
+            setM(im, i, p[0] + Math.sin(h * 40) * 0.5, 0.085 + h * 0.012, p[1] + Math.cos(h * 40) * 0.5, h * 6.28, s, 1, s);
+            im.setColorAt(i, col.setRGB(c[0], c[1], c[2]));
+          }, false);
+          const li = t.grp.children[t.grp.children.length - 1];
+          li.receiveShadow = true;
+          li.renderOrder = 4.6;
+        }
         if (pa.length) plant(pa, N.palms, 1);
       } else if (tr.length) {
         const rr = tr.map(() => [r() * 6, 0.22 + r() * 0.09, 0.27 + r() * 0.08]);
@@ -3095,6 +3107,7 @@
             // מרזב בפינת הבניין וציוד על הגג (אקראיות לפי מספר הבניין)
             const rb = G.rng(b.idx * 31 + 7), pn = S.vols.length && S.vols[0].pent ? S.vols[0].p : null, on = { h: S.H };
             if (S.fam !== 'tower' && S.fam !== 'office') for (const e of b.edges) if (e.L > 5 && (e === S.front ? rb() < 0.5 : rb() < 0.3)) SX.pipe(t.sx, e, S.H, rb(), rb() < 0.5);
+            if (!narrow && SX.cable && S.H > 4 && S.H < 24 && !b.shop) { const rc = G.rng(b.idx * 53 + 11); if (rc() < 0.45) for (const e of b.edges) if (e.L > 7 && e.L < 40 && rc() < 0.4) SX.cable(t.sx, e, S.H, rc); }
             for (let k = 0, n = b.area < 200 ? 1 : b.area < 500 ? 3 : 5; k < n; k++) {
               const x = b.minx + 1.2 + rb() * (b.maxx - b.minx - 2.4), z = b.minz + 1.2 + rb() * (b.maxz - b.minz - 2.4);
               if (S.rb && Math.hypot(x - S.rb[0], z - S.rb[1]) < S.rb[2] + 0.8) continue;

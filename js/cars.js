@@ -49,6 +49,14 @@
     // משאית חלוקה: תא נהג + ארגז
     r_truck: { L: 6.4, W: 2.3, H: 3.0, wr: 0.42, wz: [2.2, -1.75], sill: 0.42, crown: 0, rim: 4, nose: 0.16, tail: 0.03, truck: 1, tw: 0.26, bodyL: 1.95, bodyZ: 2.225, bodyH: 2.35,
       belt: [[-1, 1.38], [1, 1.34]], cab: { wb: 0.94, wt: 0.68, rb: -0.95, rt: -0.93, bp: -0.35, cb: -0.35, ct: -0.35, tum: 0.1 } },
+    r_mini: { L: 3.6, W: 1.64, H: 1.5, wr: 0.28, wz: [1.16, -1.12], sill: 0.19, crown: 0.07, rim: 3, nose: 0.2, tail: 0.13,
+      belt: [[-1.8, 1.0], [-1, 0.98], [0.5, 0.92], [1.0, 0.88], [1.45, 0.8], [1.8, 0.71]], cab: { wb: 1.16, wt: 0.5, rb: -1.76, rt: -1.56, bp: -0.02, cb: -1.02, ct: -0.96, tum: 0.13 } },
+    r_wagon: { L: 4.65, W: 1.82, H: 1.5, wr: 0.32, wz: [1.38, -1.36], sill: 0.2, crown: 0.05, rim: 1, nose: 0.17, tail: 0.1, rails: 1,
+      belt: [[-2.32, 1.0], [-1.4, 0.99], [0.6, 0.95], [1.2, 0.9], [1.8, 0.82], [2.32, 0.74]], cab: { wb: 1.16, wt: 0.36, rb: -2.24, rt: -1.92, bp: -0.12, cb: -1.3, ct: -1.12, tum: 0.16 } },
+    r_mpv: { L: 4.75, W: 1.87, H: 1.74, wr: 0.33, wz: [1.44, -1.42], sill: 0.21, crown: 0.06, rim: 2, nose: 0.18, tail: 0.09,
+      belt: [[-2.37, 1.06], [-1.3, 1.05], [0.6, 1.0], [1.3, 0.97], [1.9, 0.88], [2.37, 0.78]], cab: { wb: 1.52, wt: 0.56, rb: -2.3, rt: -2.02, bp: 0.04, cb: -1.3, ct: -1.18, tum: 0.15 } },
+    r_cross: { L: 4.25, W: 1.82, H: 1.6, wr: 0.34, wz: [1.3, -1.28], sill: 0.25, crown: 0.06, rim: 0, nose: 0.17, tail: 0.1, clad: 1,
+      belt: [[-2.12, 1.08], [-1.2, 1.05], [0.6, 0.99], [1.1, 0.96], [1.65, 0.89], [2.12, 0.8]], cab: { wb: 1.16, wt: 0.46, rb: -2.04, rt: -1.66, bp: -0.08, cb: -1.2, ct: -1.02, tum: 0.16 } },
   };
   const KEYS = Object.keys(SPEC);
   const beltAt = (s, z) => {
@@ -66,7 +74,7 @@
   };
 
   // ---------- אטלס ----------
-  const AW = 2048, AH = 2048, RS = 520, RF = 252, RH = 176;
+  const AW = 2048, AH = 2456, RS = 520, RF = 252, RH = 176;
   const REG = {};
   KEYS.forEach((k, i) => {
     const s = SPEC[k], r = (REG[k] = {});
@@ -77,14 +85,14 @@
       r.R = [280, 1334, 268, 330];
     } else {
       const x = (i % 2) * 1024, y = ((i / 2) | 0) * RH;
-      const X = s.truck ? 0 : x, Y = s.truck ? 5 * RH : y;
+      const X = s.truck ? 0 : x, Y = s.truck ? 5 * RH : i > 11 ? 2048 + (((i - 12) / 2) | 0) * RH : y;
       r.S = [X + 2, Y + 2, RS - 8, RH - 4];
       r.F = [X + RS, Y + 2, RF - 4, RH - 4];
       r.R = [X + RS + RF, Y + 2, RF - 4, RH - 4];
     }
   });
   const WHEEL = (n) => [560 + n * 292, 1340, 280, 280];
-  const PLATE = (n) => [1040 + (n % 4) * 250, 900 + ((n / 4) | 0) * 52, 240, 46];
+  const PLATE = (n) => n > 11 ? [4 + (n - 12) * 250, 2404, 240, 46] : [1040 + (n % 4) * 250, 900 + ((n / 4) | 0) * 52, 240, 46];
   const SIGNR = [4, 1690, 520, 90], SIGN2 = [540, 1690, 200, 90], TAXIR = [760, 1690, 240, 90];
   // קווי האוטובוס לפי עיר: יעד → מספרי קווים, מהרשימה שדודו שלח. קו עירוני מציג את שם העיר.
   // בהוד השרון רק שני קווים ברשימה מתחילים בעיר, ולכן נוספו קווים שמסתיימים בכפר סבא השכנה (מוצגים רק לכיוונה)
@@ -1100,21 +1108,31 @@
       if (sig) sh.uniforms.uSig = sig;
       const src = mode === 'traffic' ? 'aSig' : mode === 'drive' ? 'uSig' : 'vec4(0.0)';
       sh.vertexShader = 'attribute float aPaint; attribute float aKind; attribute vec3 aWh;\n' + (mode === 'traffic' ? 'attribute vec4 aSig;\n' : mode === 'drive' ? 'uniform vec4 uSig;\n' : '') +
-        'varying float vKind; varying float vPnt; varying vec3 vSig;\n' + sh.vertexShader
+        'varying float vKind; varying float vPnt; varying vec3 vSig; varying vec3 vDst;\n' + sh.vertexShader
         .replace('#include <color_vertex>', '#if defined( USE_COLOR )\nvColor = color;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvColor.xyz = mix( vColor.xyz, instanceColor.xyz, aPaint );\n#endif\n' +
-          'vKind = aKind; vPnt = aPaint; { vec4 sg = ' + src + '; vSig = vec3(sg.x, max(0.0, sg.y * sign(position.x)), ' + (mode === 'static' ? '0.0' : mode === 'drive' ? 'sg.z' : '1.0') + '); }')
+          // vDst: גובה ומיקום על הרכב, וכמה הוא מאובק (קבוע לכל רכב חונה)
+          'vKind = aKind; vPnt = aPaint; vDst = vec3(position.y, position.z + position.x * 0.7, ' + (mode === 'static' ? '\n#ifdef USE_INSTANCING\n0.12 + 0.88 * pow(fract(sin(dot(instanceMatrix[3].xz, vec2(12.99, 78.23))) * 437.58), 1.6)\n#else\n0.3\n#endif\n' : mode === 'drive' ? '0.12' : '0.3') + '); { vec4 sg = ' + src + '; vSig = vec3(sg.x, max(0.0, sg.y * sign(position.x)), ' + (mode === 'static' ? '0.0' : mode === 'drive' ? 'sg.z' : '1.0') + '); }')
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + (mode === 'traffic' ?
           'mat2 rl = mat2(1.0), se = mat2(1.0);\nif (aWh.y > 0.0) { float c1 = cos(aSig.z), s1 = sin(aSig.z); rl = mat2(c1, s1, -s1, c1); objectNormal.yz = rl * objectNormal.yz;\n' +
           'if (aWh.z > 0.5) { float c2 = cos(aSig.w), s2 = sin(aSig.w); se = mat2(c2, -s2, s2, c2); objectNormal.xz = se * objectNormal.xz; } }' : ''))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (mode === 'traffic' ? 'if (aWh.y > 0.0) { vec3 q = transformed - aWh; q.yz = rl * q.yz; q.xz = se * q.xz; transformed = q + aWh; }' : ''));
-      sh.fragmentShader = 'uniform float uNight, uBlink; varying float vKind; varying float vPnt; varying vec3 vSig;\n' + sh.fragmentShader.replace('#include <fog_fragment>',
+      sh.fragmentShader = 'uniform float uNight, uBlink; varying float vKind; varying float vPnt; varying vec3 vSig; varying vec3 vDst;\n' + (st ? G.STREET.NOISE : '') + sh.fragmentShader.replace('#include <fog_fragment>',
         '{ float tx = texture2D(map, vUv).r, k = floor(vKind + 0.5);\n' +
         (st ? 'vec3 cV = normalize(cameraPosition - vWPos); if (isOrthographic) cV = vec3(0.577);\n' +
-        'vec3 cN = inverseTransformDirection(normal, viewMatrix), cR = skyAt(reflect(-cV, cN)); float cF = 1.0 - max(dot(cV, cN), 0.0);\n' +
+        'vec3 cN = inverseTransformDirection(normal, viewMatrix), cQ = reflect(-cV, cN), cR = skyAt(cQ); float cF = 1.0 - max(dot(cV, cN), 0.0);\n' +
+        // הרחוב שמשתקף בפח: בתים בגוונים שונים, עצים, חלונות מוארים בלילה, ולמטה האספלט
+        '{ float az = atan(cQ.x, cQ.z) * 5.0 + dot(vWPos.xz, vec2(0.05, 0.037)), bi = floor(az), bf = fract(az), bh = fract(sin(bi * 78.23) * 437.5), dyl = clamp(dot(uHor, vec3(0.33)), 0.04, 1.0), rf = 0.13 + 0.24 * bh;\n' +
+        'vec3 bc = bh < 0.3 ? vec3(0.20, 0.30, 0.12) : mix(vec3(0.62, 0.55, 0.45), vec3(0.42, 0.44, 0.48), fract(bh * 7.3)); if (bh < 0.3) rf *= 0.6 + 0.5 * sin(bf * 3.14159);\n' +
+        'bc *= dyl * 0.8; float wn = step(0.3, bh) * step(0.35, fract(bf * 4.0)) * step(0.45, fract(cQ.y * 26.0)); bc = mix(bc, bc * 0.4 + uNight * vec3(0.55, 0.40, 0.18) * step(0.5, fract(sin(dot(vec2(floor(az * 4.0), floor(cQ.y * 26.0)), vec2(12.9, 78.2))) * 4375.5)), wn);\n' +
+        'cR = mix(bc, cR, smoothstep(rf - 0.02, rf + 0.02, cQ.y)); cR = mix(vec3(0.17, 0.17, 0.18) * dyl, cR, smoothstep(-0.10, 0.015, cQ.y)); }\n' +
+        // אבק וכתמי בוץ: בתחתית הדלתות, על הגג ומכסה המנוע, פחות אחרי גשם
+        'float dn = vn(vDst.yx * 2.3 + vDst.z * 9.0) * 0.6 + vn(vDst.yx * 9.0) * 0.4, dst = vDst.z * (0.85 * (1.0 - smoothstep(0.22, 0.62 + 0.3 * dn, vDst.x)) + 0.55 * smoothstep(0.55, 0.95, cN.y) * dn + 0.10 * dn) * (1.0 - 0.75 * uWet);\n' +
+        'if (k > 2.5 && k < 9.0) dst *= 0.35; if (vKind < -0.5) dst = 0.0;\n' +
+        'float dl = dot(gl_FragColor.rgb, vec3(0.33)) / max(dot(diffuseColor.rgb, vec3(0.33)), 0.05); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.50, 0.44, 0.35) * min(dl, 1.6), clamp(dst, 0.0, 0.7)); cR *= 1.0;\n' +
         // זכוכית: כהה במבט ישר, מראה בזווית; כרום; לכה שקופה עם ברק שמש על הצבע
         'if (k == 2.0 || k == 7.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, cR, (0.13 + 0.62 * pow(cF, 3.0)) * smoothstep(0.1, 0.5, tx));\n' +
         'else if (k == 3.0 || k == 4.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, cR, k == 3.0 ? 0.6 : 0.3);\n' +
-        'else if (k == 1.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, cR, (0.13 + 0.37 * cF * cF) * smoothstep(0.2, 0.6, tx) * vPnt * smoothstep(-0.05, 0.25, reflect(-cV, cN).y));\n' : '') +
+        'else if (k == 1.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, cR, (0.13 + 0.42 * cF * cF) * (1.0 - 0.85 * clamp(dst * 1.4, 0.0, 1.0)) * smoothstep(0.2, 0.6, tx) * vPnt * (0.55 + 0.45 * smoothstep(-0.05, 0.25, cQ.y)));\n' : '') +
         // אורות: נהיגה בלילה, בלם, איתות, חלונות מוארים ושלטים
         'float on = vSig.z, nt = uNight;\n' +
         'if (k == 4.0) gl_FragColor.rgb += on * nt * vec3(1.5, 1.4, 1.2);\n' +

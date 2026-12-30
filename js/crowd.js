@@ -249,7 +249,8 @@
         p.yz = mix(r, q, k); n.yz = mix(nr, nq, k);
       } else if (limb > 2.5 && limb < 4.5) {
         float R = limb > 3.5 ? 1.0 : 0.0, sg = R > 0.5 ? -1.0 : 1.0;
-        float sw = cos(TAU * ph) * A, carry = R * hasB(m, 128.0);
+        // לכל אחד תנופת ידיים משלו: מי שמנופף חזק ומי שכמעט לא
+        float sw = cos(TAU * ph) * A * (0.62 + 0.62 * fract(sd * 7.31)) * (R > 0.5 ? 1.0 : 0.86 + 0.28 * fract(sd * 3.7)), carry = R * hasB(m, 128.0);
         float sh = -sg * 0.40 * sw - 0.02, el = 0.20 + 0.18 * A + 0.14 * A * max(0.0, -sg * cos(TAU * ph)), yw = 0.0, ab = 0.05;
         sh *= 1.0 - 0.72 * carry; el *= 1.0 - 0.85 * carry;
         sh = mix(sh, 0.25, sit); el = mix(el, 0.88, sit); yw = mix(yw, 0.35, sit);
@@ -280,7 +281,10 @@
         p.z += (p.y - 0.95) * up * (0.03 * A - 0.05 * sit + 0.33 * cyc);
         if (limb < 0.5) p.z += 0.004 * sin(uTime * 1.6 + sd * 30.0) * up * step(0.0, p.z);
       }
-      p.x += 0.016 * A * sin(TAU * ph) * clamp(ry0 / 0.9, 0.0, 1.0);
+      p.x += (0.012 + 0.012 * fract(sd * 5.3)) * A * sin(TAU * ph) * clamp(ry0 / 0.9, 0.0, 1.0);
+      // עמידה: המשקל עובר לאט מרגל לרגל, והכתפיים מאזנות
+      float ws = (1.0 - min(A * 3.0, 1.0)) * (1.0 - sit) * sin(uTime * (0.22 + 0.2 * fract(sd * 9.1)) + sd * 60.0); ws *= 1.6 - 0.6 * abs(ws);
+      p.x += 0.034 * ws * smoothstep(0.05, 0.95, ry0) * (1.0 - 0.75 * smoothstep(1.0, 1.55, ry0));
       p.y += dy;
     }
   `;
@@ -723,7 +727,9 @@
       p.scale = l.scale;
       p.kid = kind === 'boy' || kind === 'girl';
       p.umb = rnd() < 0.7 && !p.kid && !(p.d[3] & B.BAG);
-      p.phone = false;
+      p.phone = p.text = p.call = false;
+      p.att = p.wave = 0;
+      p.attCd = 2 + rnd() * 6;
       p.ph = rnd();
       p.v = p.amp = p.wait = p.stuck = p.cross = p.vx = p.vz = 0;
       p.d[20] = p.d[21] = p.d[22] = p.d[23] = p.d[24] = p.d[25] = p.d[26] = p.d[27] = 0;
@@ -816,13 +822,15 @@
       u.st = 'walk';
       u.bench = null;
       u.talk = pair && rnd() < 0.6;
+      // הולכים עם הטלפון: מסתכלים במסך או מדברים
+      if (!pair && !a.kid && !(a.d[3] & (B.BAG | B.HAT))) { const v = rnd(); if (v < 0.13) a.text = true; else if (v < 0.24) a.call = true; if (a.text) a.sp *= 0.82; }
       // עגלת תינוק או כלב ברצועה (הציור ב־js/streetlife.js)
       if (G.makeStreetLife && !a.kid && (!pair || fam)) {
         const v = rnd();
         if (v < (fam ? 0.4 : 0.045)) a.prop = 'stroller';
         else if (!fam && v < 0.16 && !(a.d[3] & B.HAT)) a.prop = 'dog';
         if (a.prop) {
-          a.umb = false;
+          a.umb = a.text = a.call = false;
           a.d[3] &= ~(B.BAG | (a.prop === 'dog' ? 0 : B.HANDBAG));
           a.sp = Math.min(a.sp, 1.15);
           if (a.prop === 'stroller') { a.d[24] = a.d[25] = 0.5; a.d[26] = 0.03; a.d[27] = 1; }
@@ -848,7 +856,7 @@
         p.s = best.s + dir * 2;
         p.dir = dir;
         p.lane = u.m.length > 1 ? (i ? 0.95 : 0.22) : 0.5;
-        p.phone = false;
+        p.phone = p.text = p.call = false;
       });
       u.st = 'walk';
       u.bench = null;
@@ -917,7 +925,11 @@
         u.m.forEach((p, i) => {
           p.v = 0;
           const o = u.m[1 - i];
-          p.d[20] = u.talk ? Math.max(0, Math.sin(clock * 0.45 + p.d[19] * 3 + i * Math.PI)) : 0;
+          // שיחה: מדברים בתורות באורך משתנה; השני מקשיב ומהנהן
+          if (u.talk && !i && (u.turnT = (u.turnT || 0) - dt) < 0) { u.turnT = 1.8 + rnd() * 5; u.turn = u.turn ? 0 : 1; }
+          const on = u.talk && u.turn === i;
+          p.d[20] += ((on ? 1 : 0) - p.d[20]) * Math.min(1, dt * 5);
+          p.listen = u.talk && !on;
           p.yaw = u.talk && o && u.st === 'sit' ? (i ? -0.55 : 0.55) : u.talk ? Math.sin(clock * 0.37 + p.d[19] * 20) * 0.2 : p.phone ? 0 : Math.sin(clock * 0.3 + p.d[19] * 30) * 0.7;
           for (const c of env.veh) if (Math.hypot(c.x - p.x, c.z - p.z) < c.r + 1 && c.v > 1) scare = true;
           if (!env.driving && Math.hypot(player.x - p.x, player.z - p.z) < 0.6) scare = u.st === 'stand' || scare;
@@ -927,6 +939,8 @@
       }
       for (let i = 0; i < u.m.length; i++) {
         const p = u.m[i], q = p.q;
+        p.listen = false;
+        if (p.call && p.wait <= 0) p.phone = !p.open;
         // ---------- יעד: נקודה על המדרכה, צמוד לימין ----------
         const g = at(q, p.s), dx = g[2] * p.dir, dz = g[3] * p.dir;
         let tx = g[0] - dz * p.lane, tz = g[1] + dx * p.lane;
@@ -957,7 +971,7 @@
         // הפסקה קצרה באמצע הדרך (רק הולכים לבד, ורק על המדרכה)
         if (p.wait > 0) {
           p.wait -= dt;
-          if (p.wait <= 0) p.phone = false;
+          if (p.wait <= 0) p.phone = !!p.call;
           sp = 0;
         } else if (!pair && !p.road && (p.nextStop -= dt) < 0) {
           p.nextStop = 25 + rnd() * 60;
@@ -1260,13 +1274,34 @@
           d[7] = p.ph;
           d[11] = p.amp;
           d[15] = p.sit;
-          d[21] = umb ? 2 : p.phone ? 1 : 0;
-          d[3] = p.phone ? d[3] | B.PHONE : d[3] & ~B.PHONE;
+          d[21] = umb ? 2 : p.phone || p.text ? 1 : 0;
+          d[3] = p.phone || p.text ? d[3] | B.PHONE : d[3] & ~B.PHONE;
           const e = 1 - Math.exp(-3 * dt);
           // צפירה קרובה: מסובבים את הראש אל הרכב
           if (honk > -0.8 && Math.abs(p.x - px) < 18 && Math.abs(p.z - pz) < 18) d[22] += (G.clamp(G.wrapAngle(Math.atan2(px - p.x, pz - p.z) - p.h), -1.2, 1.2) - d[22]) * Math.min(1, 7 * dt);
-          else d[22] += (p.yaw - d[22]) * e;
-          d[23] += ((p.phone ? -0.42 : 0) - d[23]) * e;
+          else {
+            // השליח מתקרב: מרימים אליו מבט לרגע, חלק גם מנופפים או מהנהנים. טנק שעובר עם מוזיקה מושך עוד מבטים
+            const dx = px - p.x, dz = pz - p.z, dd = Math.hypot(dx, dz), an = G.wrapAngle(Math.atan2(dx, dz) - p.h);
+            p.attCd -= dt;
+            if (p.att > 0) p.att -= dt;
+            else if (p.attCd < 0 && dd < (c.driving ? 13 : 5.5) && Math.abs(an) < 1.35) {
+              const go = rnd() < (c.driving ? 0.45 : 0.8);
+              p.att = go ? 1.1 + rnd() * 1.8 : 0;
+              p.attCd = 9 + rnd() * 16;
+              if (go && !p.woman && !p.phone && !p.text && !p.prop && !umb && !(d[3] & B.BAG) && Math.abs(an) < 1 && rnd() < (p.kid ? 0.6 : 0.24)) p.wave = 1.7;
+            }
+            const see = p.att > 0 && Math.abs(an) < 1.5;
+            d[22] += ((see ? G.clamp(an, -1.15, 1.15) : p.yaw) - d[22]) * (see ? 1 - Math.exp(-6 * dt) : e);
+          }
+          p.wave = Math.max(0, (p.wave || 0) - dt);
+          if (!p.prop) {
+            d[24] = 0.05;
+            d[25] = 2.35 + Math.sin(clock * 11) * 0.16;
+            d[26] = 0.16;
+            d[27] += ((p.wave > 0.15 ? 1 : 0) - d[27]) * Math.min(1, dt * 7);
+            if (d[27] < 0.01) d[27] = 0;
+          }
+          d[23] += ((p.text && p.att <= 0 ? -0.42 : p.listen ? Math.max(0, Math.sin(clock * 0.9 + d[19] * 20)) * Math.sin(clock * 6.5) * 0.09 : 0) - d[23]) * (p.listen ? Math.min(1, dt * 14) : e);
         }
       }
       C0 = c;

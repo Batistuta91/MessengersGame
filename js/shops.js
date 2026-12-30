@@ -1156,6 +1156,20 @@
     bx(o.far, f, x, h / 2 + 0.1, 0.075, 0.09, h - 0.2, 0.09, c);
     o.late.push((q) => { for (let y = 1.4; y < h; y += 3.2) bx(q.near, f, x, y, 0.07, 0.14, 0.05, 0.12, '#8f8a80'); bx(q.near, f, x, 0.13, 0.14, 0.09, 0.09, 0.2, c); });
   };
+  // כבלי תקשורת שנמתחו לאורך החזית, עם שקיעה קלה בין התפסים וירידה בפינה
+  X.cable = (o, e, h, r) => o.late.push((q) => {
+    const f = frameAt((e.ax + e.bx) / 2, (e.az + e.bz) / 2, e.nx, e.nz), y = h > 7.5 ? 6.62 : h - 0.32, n = Math.max(2, Math.round(e.L / 2.4)), w = (e.L - 0.3) / n, sd = r() < 0.5 ? -1 : 1, two = r() < 0.6;
+    for (let i = 0; i < n; i++) {
+      const x = -e.L / 2 + 0.15 + (i + 0.5) * w, s = 0.03 + r() * 0.05;
+      bx(q.near, f, x - w / 3, y, 0.05, w / 3, 0.022, 0.022, '#1c1d20');
+      bx(q.near, f, x, y - s, 0.055, w / 3, 0.022, 0.022, '#1c1d20');
+      bx(q.near, f, x + w / 3, y, 0.05, w / 3, 0.022, 0.022, '#1c1d20');
+      if (two) bx(q.near, f, x, y - 0.09, 0.05, w, 0.016, 0.016, '#d8d4ca');
+    }
+    const X0 = sd * (e.L / 2 - 0.5);
+    bx(q.near, f, X0, (y + 1.5) / 2, 0.05, 0.03, y - 1.5, 0.025, '#1c1d20');
+    bx(q.near, f, X0, 1.5, 0.1, 0.34, 0.44, 0.16, '#c6c8c4');
+  });
   X.roof = function (o, b, x, z, r) {
     const f = frameA(x, z, ((r() * 4) | 0) * (Math.PI / 2) + 0.1), u = r();
     o.late.push((q) => stamp(q.near, u < 0.45 ? TPL.ac() : u < 0.65 ? TPL.dish() : u < 0.85 ? TPL.tank() : TPL.antenna(), f, 0, b.h, 0));

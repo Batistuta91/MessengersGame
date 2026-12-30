@@ -1228,6 +1228,14 @@
         const k = wm * (w.walk > 0.5 ? amp : 1);
         for (let i = 0; i < N; i++) { const kk = FING[i] ? k * 0.35 : k; if (kk < 0.999) qmix(LR, i * 4, STAND, i * 4, 1 - kk); }
         px *= k; py *= k; pz *= k;
+        // הליכה אישית: פחות או יותר תנופת ידיים, נענוע אגן ונטיית גוף
+        const g1 = st.gait;
+        if (g1 && w.walk > 0.5) {
+          if (g1.arm < 1) for (let i = 0; i < N; i++) if (ARMB[i] && !FING[i]) qmix(LR, i * 4, STAND, i * 4, (1 - g1.arm) * 0.8 * wm);
+          const sn = Math.sin(ph * 6.2832) * g1.sway * wm;
+          turnL(LR, IX.pelvis * 4, 0, 0, sn);
+          turnL(LR, IX.spine_02 * 4, g1.lean * 0.6 * wm, 0, -sn * 1.1);
+        }
       }
       clipT += dt;
       if (w.air > 0.02) { const c = CLIPS.Jump_Loop, q = sample(c, clipT / c.dur, w.air); py = G.lerp(py, q[1], w.air); }

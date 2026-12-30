@@ -281,6 +281,28 @@
     palms: ['palmA', 'palmB'],
     geo,
     bush: (flower) => geo('bush' + flower),
+    litter: () => cache.litter || (cache.litter = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
+    litterMat() {
+      if (cache.litterMat) return cache.litterMat;
+      const tx = G.canvasTex(512, 512, (g) => {
+        const r = G.rng(4242);
+        g.clearRect(0, 0, 512, 512);
+        for (let i = 0; i < 300; i++) {
+          const a = r() * 6.28, d = Math.pow(r(), 0.7) * 238, l = 2.8 + r() * 2.6, w = 1.1 + r() * 1.1, k = 120 + r() * 135;
+          g.save();
+          g.translate(256 + Math.cos(a) * d, 256 + Math.sin(a) * d);
+          g.rotate(r() * 6.28);
+          g.fillStyle = 'rgb(' + [k, k * (0.86 + r() * 0.14), k * (0.72 + r() * 0.28)].map((v) => v | 0).join(',') + ')';
+          g.beginPath();
+          g.moveTo(-l, 0);
+          g.quadraticCurveTo(0, -w * 1.6, l, 0);
+          g.quadraticCurveTo(0, w * 1.6, -l, 0);
+          g.fill();
+          g.restore();
+        }
+      }, false, true);
+      return (cache.litterMat = new T.MeshLambertMaterial({ map: tx, alphaTest: 0.35, transparent: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+    },
     mat() {
       if (mat) return mat;
       mat = new T.MeshLambertMaterial({ vertexColors: true, map: atlas(), alphaTest: 0.4, side: T.DoubleSide });
@@ -321,7 +343,12 @@
           // נורמל כדורי משני צדי הכרטיס
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
         // אור שעובר דרך העלים כשמסתכלים לכיוון השמש
-        if (U) sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', 'if (!isOrthographic) { float bl = pow(max(dot(normalize(vTW - cameraPosition), uSunV), 0.0), 4.0); gl_FragColor.rgb += diffuseColor.rgb * vec3(1.0, 1.05, 0.45) * uSunC * bl * 0.45 * vLeaf; }\n#include <fog_fragment>');
+        if (U) sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `if (!isOrthographic) { vec3 tv = normalize(vTW - cameraPosition), tn = inverseTransformDirection(normal, viewMatrix); float sv = max(dot(tv, uSunV), 0.0), bl = pow(sv, 4.0) * 0.5 + 0.30 * max(-dot(tn, uSunV), 0.0) * (0.35 + 0.65 * sv);
+          float lv = vn(vTW.xz * 1.9 + vTW.y * 1.3);
+          gl_FragColor.rgb *= mix(vec3(1.0), mix(vec3(0.80, 0.86, 0.78), vec3(1.16, 1.12, 0.86), lv), vLeaf);
+          if (vLeaf < 0.5) { float bk = vn(vec2(vTW.x * 9.0 + vTW.z * 7.0, vTW.y * 1.3)) * 0.6 + vn(vec2(vTW.x * 31.0 - vTW.z * 27.0, vTW.y * 5.0)) * 0.4; gl_FragColor.rgb *= 0.62 + 0.76 * bk; }
+          gl_FragColor.rgb += diffuseColor.rgb * vec3(1.05, 1.1, 0.38) * uSunC * bl * (0.55 + 0.9 * lv) * vLeaf; }
+#include <fog_fragment>`);
       };
       mat.customProgramCacheKey = () => 'natLeaf';
       return mat;

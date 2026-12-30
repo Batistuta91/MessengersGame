@@ -312,6 +312,19 @@
           '  if (row == 14 || row == 12) litOn = inWin * (jamb > 0.5 ? 0.3 : 0.75);\n' +
           '  if (row == 6 || row == 7) litC = vec3(0.86, 0.93, 1.0); else { float h4 = fract(h1 * 313.1); litC = h4 < 0.22 ? vec3(0.95, 0.95, 0.9) : h4 < 0.3 ? vec3(0.55, 0.7, 1.0) : mix(vec3(1.0, 0.68, 0.32), vec3(1.0, 0.86, 0.6), h4); }\n' +
           '}\n' +
+          // ---- גיל הקיר: סימני מים מתחת לאדני חלונות ולגג, לחות ליד המדרכה, טיח דהוי וטלאים. כל בניין בגיל אחר ----
+          'if (wDist < 160.0 && inWin < 0.5 && row != 6 && row != 7) {\n' +
+          '  float ag = (0.25 + 0.95 * hs(vec2(seed, 11.0))) * (kind == 4 ? 0.3 : kind == 3 || kind == 2 ? 0.45 : 1.0) * (1.0 - smoothstep(90.0, 160.0, wDist));\n' +
+          '  float sk = smoothstep(0.47, 0.66, texture2D(uWal, vec2(wm.x * 0.83 + seed * 0.17, wm.y * 0.021 + seed * 0.3)).r), st = 0.0;\n' +
+          '  if (row < 6) { vec4 rs = uRc[row]; float d = (rs.y - cp.y) * m2.y, e = min(cp.x - rs.x, rs.z - cp.x) * m2.x;\n' +
+          '    if (d > 0.0) st = smoothstep(-0.10, 0.02, e) * (0.35 + 0.65 * (1.0 - smoothstep(0.0, 0.28, e))) * exp(-d * 1.5) * (0.35 + 0.9 * sk); }\n' +
+          '  if (top < 40) st = max(st, exp(-max(float(top) * 3.2 + 0.5 - wm.y, 0.0) * 0.75) * sk * 0.85);\n' +
+          '  float n1 = texture2D(uWal, wm * 0.031 + seed * 0.7).b, dm = 1.0 - smoothstep(0.15, 0.35 + 1.1 * n1, wm.y);\n' +
+          '  wc *= mix(vec3(1.0), vec3(0.50, 0.46, 0.40), clamp(st * ag * 0.85, 0.0, 0.75));\n' +
+          '  wc *= mix(vec3(1.0), vec3(0.70, 0.66, 0.55), dm * ag * 0.7);\n' +
+          '  wc = mix(wc, vec3(dot(wc, vec3(0.34))) * vec3(1.06, 1.02, 0.95), 0.30 * ag * smoothstep(0.42, 0.62, n1));\n' +
+          '  if (kind == 0 && ag > 0.7) { float pm = smoothstep(0.50, 0.62, n1) * (ag - 0.7) * 2.0, pa = texture2D(uWal, wm * 0.057 + seed * 1.3).g; wc *= 1.0 + pm * 0.12 * smoothstep(0.585, 0.60, pa) - pm * 0.10 * smoothstep(0.60, 0.585, pa) * smoothstep(0.57, 0.585, pa); }\n' +
+          '}\n' +
           'diffuseColor.rgb = (wc * (1.0 - tc.a) + tc.rgb) * wShade;')
           .replace('#include <color_fragment>', '')
           .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= litC * litOn * (row == 12 ? 0.5 * diffuseColor.rgb : (0.12 + 0.75 * dot(diffuseColor.rgb, vec3(0.33))) * vec3(tc.a) + 0.18 * diffuseColor.rgb);');

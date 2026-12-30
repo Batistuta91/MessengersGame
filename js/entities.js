@@ -244,7 +244,7 @@
   };
 
   // מכוניות פרטיות לחניה ולתנועה (מודלים אמיתיים)
-  G.CAR_MODELS = ['q_car1', 'q_car2', 'q_suv', 'q_sport', 'r_hatch', 'r_sedan', 'r_suv', 'r_pickup', 'r_van'];
+  G.CAR_MODELS = ['q_car1', 'q_car2', 'q_suv', 'q_sport', 'r_hatch', 'r_sedan', 'r_suv', 'r_pickup', 'r_van', 'r_mini', 'r_wagon', 'r_cross', 'r_mpv', 'r_mini', 'r_cross'];
   G.makeCar = function (color, model) {
     const g = new T.Group();
     if (G.VEH) {
