@@ -18,6 +18,9 @@
     };
     return mat;
   }
+  // צילומים עם גובה באלפא (data/roadtex.js); עד שנטענו או בלעדיהם נשארת הטקסטורה המצוירת
+  const PH = !!(window.WALLTEX && window.WALLTEX.asph), ph = (k) => G.BLDG.photo(k); // js/buildings.js נטען אחרינו, לכן רק בזמן הבנייה
+  const FIXA = PH ? 'diffuseColor.a /= max(sampledDiffuseColor.a, 0.004);\n' : '';
   const NEAR = 'float wDist = isOrthographic ? 60.0 : distance(cameraPosition, vWPos);\nfloat nearK = 1.0 - smoothstep(8.0, 32.0, wDist);\nvec2 bump = vec2(0.0);\n';
   const WETTAIL = 'if (uWet > 0.01) { ' + S.VIEW +
     'float g = 1.0 - max(wV.y, 0.0);\nfloat fr = mix(0.02 + 0.30 * pow(g, 6.0), 0.08 + 0.58 * pow(g, 3.0), pud);\n' +
@@ -26,10 +29,10 @@
 
   // ---------- אספלט ----------
   // vHW = חצי רוחב הכביש במטרים (0 = קצה עגול או פינה, בלי עקבות גלגלים)
-  R.asphalt = (mat) => noisy(S.hook(mat, 'rdAsphalt', NEAR +
+  R.asphalt = (mat) => noisy(S.hook(PH ? Object.assign(mat, { map: ph('asph') }) : mat, 'rdAsphalt', NEAR + FIXA +
     'vec2 P = vWPos.xz;\nvec3 a1 = texture2D(map, P / 3.1).rgb, a2 = texture2D(map, vec2(P.y, -P.x) / 7.7 + 0.37).rgb;\n' +
     'diffuseColor.rgb = mix(a1, a2, 0.42) * vec3(1.02, 1.0, 0.97);\n' +
-    (S.low ? '' : 'if (nearK > 0.01) { float e = 0.012, l0 = a1.g; bump = vec2(texture2D(map, (P + vec2(e, 0.0)) / 3.1).g - l0, texture2D(map, (P + vec2(0.0, e)) / 3.1).g - l0) * -2.6; }\n') +
+    (S.low ? '' : PH ? 'if (nearK > 0.01) { float e = 0.006, l0 = texture2D(map, P / 3.1).a; bump = vec2(texture2D(map, (P + vec2(e, 0.0)) / 3.1).a - l0, texture2D(map, (P + vec2(0.0, e)) / 3.1).a - l0) * -0.55; }\n' : 'if (nearK > 0.01) { float e = 0.012, l0 = a1.g; bump = vec2(texture2D(map, (P + vec2(e, 0.0)) / 3.1).g - l0, texture2D(map, (P + vec2(0.0, e)) / 3.1).g - l0) * -2.6; }\n') +
     'float big = vn(P * 0.045) * 0.6 + vn(P * 0.17) * 0.4;\nfloat tone = 1.06 + 0.4 * big;\n' +
     'if (vHW > 0.1) {\n' +
     '  float ac = (vRUv.x - 0.5) * 2.0 * vHW, al = vRUv.y * 2.0 * vHW, lw = vHW > 5.5 ? vHW * 0.5 : vHW;\n' +
@@ -53,6 +56,7 @@
   // ---------- מדרכה: אבנים משתלבות ----------
   // u=0 בצד הכביש; טקסטורה אחת = 2.8 מטר רוחב × 2 מטר אורך
   R.paveTex = () => {
+    if (PH) return ph('pave');
     const t = G.canvasTex(512, 512, (g) => {
       const r = G.rng(3301), K = 512 / (G.SMOOTH ? 1 : 1), cols = 14, rows = 20, w = K / cols, h = K / rows;
       g.fillStyle = '#8d877c';
@@ -83,6 +87,7 @@
   };
   // מרצפות גדולות לרחבות שלפני חנויות (2×2 מטר)
   R.slabTex = () => {
+    if (PH) return ph('slab');
     const t = G.canvasTex(256, 256, (g) => {
       const r = G.rng(515), N = 5, w = 256 / N;
       g.fillStyle = '#857e72';
@@ -101,8 +106,11 @@
     t.anisotropy = 8;
     return t;
   };
-  R.pave = (mat) => noisy(S.hook(mat, 'rdPave', NEAR +
-    (S.low ? '' : 'if (nearK > 0.01) { float l0 = sampledDiffuseColor.g; vec2 dx = dFdx(vWPos.xz), dy = dFdy(vWPos.xz); float gx = dFdx(l0), gy = dFdy(l0), det = dx.x * dy.y - dx.y * dy.x; if (abs(det) > 1e-9) bump = clamp(vec2(gx * dy.y - gy * dx.y, gy * dx.x - gx * dy.x) / det * -0.012, -0.35, 0.35); }\n') +
+  R.pave = (mat) => noisy(S.hook(mat, 'rdPave', NEAR + FIXA +
+    // תבליט האבנים: שיפוע הגובה בטקסטורה, מתורגם לכיווני העולם דרך הנגזרות של הקואורדינטות
+    (S.low ? '' : PH ? '{ vec2 dx = dFdx(vWPos.xz), dy = dFdy(vWPos.xz), ux = dFdx(vRUv), uy = dFdy(vRUv); float det = dx.x * dy.y - dx.y * dy.x, e = 0.0014, l0 = texture2DGradEXT(map, vRUv, ux, uy).a;\n' +
+      'float hu = (texture2DGradEXT(map, vRUv + vec2(e, 0.0), ux, uy).a - l0) / e, hv = (texture2DGradEXT(map, vRUv + vec2(0.0, e), ux, uy).a - l0) / e, gx = hu * ux.x + hv * ux.y, gy = hu * uy.x + hv * uy.y;\n' +
+      'if (abs(det) > 1e-10) bump = clamp(vec2(gx * dy.y - gy * dx.y, gy * dx.x - gx * dy.x) / det * -0.006, -0.55, 0.55); }\n' : 'if (nearK > 0.01) { float l0 = sampledDiffuseColor.g; vec2 dx = dFdx(vWPos.xz), dy = dFdy(vWPos.xz); float gx = dFdx(l0), gy = dFdy(l0), det = dx.x * dy.y - dx.y * dy.x; if (abs(det) > 1e-9) bump = clamp(vec2(gx * dy.y - gy * dx.y, gy * dx.x - gx * dy.x) / det * -0.012, -0.35, 0.35); }\n') +
     'vec2 P = vWPos.xz;\nfloat st = vn(P * 0.35) * 0.55 + vn(P * 1.9) * 0.45;\ndiffuseColor.rgb *= 0.80 + 0.32 * st;\n' +
     // כתמי מסטיק ושמן
     'vec2 gi = floor(P * 1.4), gp = fract(P * 1.4) - 0.2 - 0.6 * vec2(h2(gi), h2(gi + 7.0)); if (h2(gi + 3.0) > 0.72) diffuseColor.rgb *= 1.0 - 0.38 * (1.0 - smoothstep(0.025, 0.045, length(gp))) * nearK;\n' +
@@ -110,10 +118,39 @@
 
   // צבע סימון שחוק
   const markMat = () => {
+    const at = PH ? ph('asph') : null;
     const m = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
-    S.hook(m, 'rdMark', 'vec2 P = vWPos.xz; float wn = vn(P * 2.1) * 0.5 + vn(P * 9.0) * 0.35 + vn(P * 0.3) * 0.15;\ndiffuseColor.a *= 0.93 * smoothstep(0.16, 0.42, wn);\ndiffuseColor.rgb *= (0.84 + 0.2 * vn(P * 0.8)) * (1.0 - 0.3 * uWet);', '');
+    S.hook(m, 'rdMark', 'vec2 P = vWPos.xz; float wn = vn(P * 2.1) * 0.5 + vn(P * 9.0) * 0.35 + vn(P * 0.3) * 0.15' + (at ? ' + (texture2D(uAsp, P / 3.1).a - 0.44) * 0.55' : '') + ';\ndiffuseColor.a *= 0.93 * smoothstep(0.16, 0.42, wn);\ndiffuseColor.rgb *= (0.84 + 0.2 * vn(P * 0.8)) * (1.0 - 0.3 * uWet);', '');
     const b = m.onBeforeCompile;
-    m.onBeforeCompile = (sh) => { b(sh); sh.fragmentShader = S.NOISE + sh.fragmentShader; };
+    m.onBeforeCompile = (sh) => { b(sh); if (at) sh.uniforms.uAsp = { value: at }; sh.fragmentShader = (at ? 'uniform sampler2D uAsp;\n' : '') + S.NOISE + sh.fragmentShader; };
+    return m;
+  };
+
+  // אבן שפה מבטון עם צבע שמתקלף. aCU: x = מטרים לאורך (מישק בכל מטר), y = לרוחב: שלילי בפאה שמול הכביש, 0 בקצה, מעל 0.16 שיפוע המדרכה
+  const curbMatOf = () => {
+    const m = new T.MeshLambertMaterial({ vertexColors: true });
+    if (!PH) return m;
+    S.hook(m, 'rdCurb', 'float wDist = isOrthographic ? 60.0 : distance(cameraPosition, vWPos), nk = 1.0 - smoothstep(10.0, 36.0, wDist);\nvec2 P = vWPos.xz, cu = vCU.xy, bump = vec2(0.0); vec4 cb = texture2D(uCb, cu + vec2(0.0, floor(cu.x) * 0.37));\n' +
+      'vec3 pc = vColor.rgb; float mx = max(pc.r, max(pc.g, pc.b)), mn = min(pc.r, min(pc.g, pc.b)), pt = clamp(step(0.2, mx - mn) + step(0.78, mx) + step(mx, 0.3), 0.0, 1.0);\n' +
+      'float edge = 1.0 - smoothstep(0.0, 0.03, abs(cu.y)), id = fract(sin(floor(cu.x) * 12.99) * 437.5);\n' +
+      'float we = smoothstep(0.60, 0.80, vn(P * 1.7 + 5.0) * 0.38 + vn(P * 8.0) * 0.22 + vn(P * 31.0) * 0.12 + (1.0 - cb.a) * 0.30 + edge * 0.10 + id * 0.12);\n' +
+      'vec3 co = vec3(0.60, 0.585, 0.55) * (0.88 + 0.2 * id) * cb.rgb * 2.0, col = mix(co, pc * (0.62 + 0.72 * cb.g), pt * (1.0 - 0.88 * we));\n' +
+      // לכלוך למטה, סימני צמיגים על הפאה, ומישק בין האבנים
+      'float fc = 1.0 - step(-0.002, cu.y); col *= 1.0 - fc * (0.42 * (1.0 - smoothstep(-0.115, -0.05, cu.y)) + 0.30 * smoothstep(0.55, 0.75, vn(vec2(cu.x * 1.3, cu.y * 30.0))));\n' +
+      'float jd = min(fract(cu.x), 1.0 - fract(cu.x)), jw = fwidth(cu.x); col *= 1.0 - 0.62 * (1.0 - smoothstep(0.004, 0.010 + jw, jd)) * (1.0 - smoothstep(0.03, 0.12, jw));\n' +
+      'vec4 pv = texture2D(uPv, vec2((cu.y - 0.16) / 2.8, cu.x * 0.5)); float sl = smoothstep(0.158, 0.164, cu.y); col = mix(col, pv.rgb * (0.80 + 0.32 * (vn(P * 0.35) * 0.55 + vn(P * 1.9) * 0.45)), sl);\n' +
+      'diffuseColor.rgb = col / max(pc, vec3(0.02)) * mix(1.0, 0.62, uWet);', '');
+    const b = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => {
+      b(sh);
+      sh.uniforms.uCb = { value: ph('curb') };
+      sh.uniforms.uPv = { value: ph('pave') };
+      sh.vertexShader = 'attribute vec3 aCU;\nvarying vec3 vCU;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCU = aCU;');
+      sh.fragmentShader = 'uniform sampler2D uCb, uPv;\nvarying vec3 vCU;\n' + S.NOISE + sh.fragmentShader
+        // הקצה העליון של האבן מעוגל, ופני הבטון מחוספסים מקרוב
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * 0.8 * smoothstep(-0.03, 0.0, vCU.y) * (1.0 - step(0.0, vCU.y)));' +
+          (S.low ? '' : '\nif (nk > 0.01) normal = normalize(normal + (viewMatrix * vec4((texture2D(uCb, cu + vec2(0.006, floor(cu.x) * 0.37)).a - cb.a), 0.0, (texture2D(uCb, cu + vec2(0.0, 0.006 + floor(cu.x) * 0.37)).a - cb.a), 0.0)).xyz * -0.7 * nk * (1.0 - sl));'));
+    };
     return m;
   };
 
@@ -199,7 +236,7 @@
         G.makeTraffic = mk0;
         return t;
       };
-    const curbMat = new T.MeshLambertMaterial({ vertexColors: true }), marks = markMat();
+    const curbMat = curbMatOf(), marks = markMat();
     const C = (h) => new T.Color(h);
     const RED = C('#b5332a'), WHT = C('#dedad0'), BLU = C('#2b62ae'), PAVE = C('#aaa498'), GREYS = ['#a7a59e', '#9d9b94', '#b1aea6', '#a19f98'].map(C), MW = C('#ecebe4'), MY = C('#e9b92e');
 
@@ -208,7 +245,7 @@
       const mine = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1;
       const segs = [];
       near(x0 - 8, z0 - 8, x1 + 8, z1 + 8, (o) => { if (o.t === 4 && o.drive) segs.push(o); });
-      const cb = { p: [], n: [], c: [] }, mb = { p: [], c: [] }, fb = { p: [] };
+      const cb = { p: [], n: [], c: [], u: [] }, mb = { p: [], c: [] }, fb = { p: [] };
       const inOther = (x, z, rd, list) => {
         for (const o of list || segs) {
           if (o.rd === rd) continue;
@@ -221,7 +258,7 @@
       // ---------- אבן שפה ----------
       const Y0 = 0.03, CW = 0.16, SL = 0.34;
       const V3 = (b, a) => b.push(a[0], a[1], a[2]);
-      const quad = (A, B, D, E, nx, ny, nz, c) => {
+      const quad = (A, B, D, E, nx, ny, nz, c, sa, sb, v0, v1) => {
         // לפי הנורמל הרצוי
         const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = D[0] - A[0], vy = D[1] - A[1], vz = D[2] - A[2];
         const ok = (uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz > 0;
@@ -229,16 +266,17 @@
           V3(cb.p, q);
           cb.n.push(nx, ny, nz);
           cb.c.push(c.r, c.g, c.b);
+          cb.u.push(q === A || q === E ? sa : sb, q === A || q === B ? v0 : v1, 0);
         }
       };
       // n0,n1 = כיוון החוצה מהכביש בכל קצה
-      const curb = (ax, az, bx, bz, n0, n1, c, hA, hB) => {
+      const curb = (ax, az, bx, bz, n0, n1, c, hA, hB, sa, sb) => {
         const at = (x, z, n, o, y) => [x + n[0] * o, y, z + n[1] * o], ya = Y0 + hA, yb = Y0 + hB;
         const nx = (n0[0] + n1[0]) / 2, nz = (n0[1] + n1[1]) / 2;
-        quad(at(ax, az, n0, 0, Y0), at(bx, bz, n1, 0, Y0), at(bx, bz, n1, 0.02, yb), at(ax, az, n0, 0.02, ya), -nx, 0.15, -nz, c);
-        quad(at(ax, az, n0, 0.02, ya), at(bx, bz, n1, 0.02, yb), at(bx, bz, n1, CW, yb), at(ax, az, n0, CW, ya), 0, 1, 0, c);
+        quad(at(ax, az, n0, 0, Y0), at(bx, bz, n1, 0, Y0), at(bx, bz, n1, 0.02, yb), at(ax, az, n0, 0.02, ya), -nx, 0.15, -nz, c, sa, sb, -CH, 0);
+        quad(at(ax, az, n0, 0.02, ya), at(bx, bz, n1, 0.02, yb), at(bx, bz, n1, CW, yb), at(ax, az, n0, CW, ya), 0, 1, 0, c, sa, sb, 0, CW);
         // המדרכה יורדת בעדינות מגובה האבן
-        quad(at(ax, az, n0, CW, ya), at(bx, bz, n1, CW, yb), at(bx, bz, n1, CW + SL, Y0 + 0.004), at(ax, az, n0, CW + SL, Y0 + 0.004), nx * 0.2, 0.98, nz * 0.2, PAVE);
+        quad(at(ax, az, n0, CW, ya), at(bx, bz, n1, CW, yb), at(bx, bz, n1, CW + SL, Y0 + 0.004), at(ax, az, n0, CW + SL, Y0 + 0.004), nx * 0.2, 0.98, nz * 0.2, PAVE, sa, sb, CW, CW + SL);
       };
       const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
       const CH = 0.115;
@@ -277,7 +315,7 @@
             const m = (a + e) / 2, mx = o.ax + ux * m + N[0] * h, mz = o.az + uz * m + N[1] * h;
             if (!mine(mx, mz) || inOther(mx + N[0] * 0.05, mz + N[1] * 0.05, rd, close)) continue;
             const edge = Math.min(J0 ? m - s0 : 99, J1 ? s1 - m : 99);
-            curb(o.ax + ux * a + N[0] * h, o.az + uz * a + N[1] * h, o.ax + ux * e + N[0] * h, o.az + uz * e + N[1] * h, N, N, colorAt(rd, k, edge, (rd.split || rd.isl) && side < 0), CH, CH);
+            curb(o.ax + ux * a + N[0] * h, o.az + uz * a + N[1] * h, o.ax + ux * e + N[0] * h, o.az + uz * e + N[1] * h, N, N, colorAt(rd, k, edge, (rd.split || rd.isl) && side < 0), CH, CH, a + S0, e + S0);
           }
         }
         // פס בין s0..s1 לאורך, בין l0..l1 לרוחב
@@ -377,7 +415,7 @@
             let blocked = false;
             // לא בתוך כביש אחר (כולל שתי הזרועות עצמן, אם הפינה צפופה)
             if (inOther(mx + Math.cos(m) * q.out * 0.25, mz + Math.sin(m) * q.out * 0.25, null)) blocked = true;
-            if (!blocked) curb(p[0], p[1], e[0], e[1], [Math.cos(A) * q.out, Math.sin(A) * q.out], [Math.cos(B) * q.out, Math.sin(B) * q.out], nd.real ? (k % 2 ? WHT : RED) : GREYS[k % 4], CH, CH);
+            if (!blocked) curb(p[0], p[1], e[0], e[1], [Math.cos(A) * q.out, Math.sin(A) * q.out], [Math.cos(B) * q.out, Math.sin(B) * q.out], nd.real ? (k % 2 ? WHT : RED) : GREYS[k % 4], CH, CH, k, k + 1);
           }
         }
       const geo = (p, extra) => {
@@ -393,7 +431,7 @@
         return g;
       };
       if (cb.p.length) {
-        const m = new T.Mesh(geo(cb.p, { normal: cb.n, color: cb.c }), curbMat);
+        const m = new T.Mesh(geo(cb.p, { normal: cb.n, color: cb.c, aCU: cb.u }), curbMat);
         m.receiveShadow = true;
         add(m);
       }

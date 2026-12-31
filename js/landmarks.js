@@ -884,6 +884,7 @@
   const FIC = { '-1': [[-630, 2], [-617, 2.1], [-605, 1.8], [-579, 1.9], [-549, 2], [-536, 1.7], [-385, 1.9], [-367, 1.9], [-349, 1.8], [-332, 1.7], [-299, 2.1], [-286, 1.8], [-228, 1.9], [-207, 2], [-196, 1.8], [-186, 1.8], [-168, 1.2], [-160, 1.2]], 1: [[-624, 2], [-612, 1.7], [-598, 1.2], [-578, 1.2], [-549, 1.2], [-517, 1.6], [-488, 1.2], [-455, 1.7], [-433, 1.9], [-346, 1.7], [-327, 1.6], [-307, 1.8], [-289, 1.6], [-271, 2.2], [-256, 1.8], [-238, 1.7], [-213, 2.1], [-198, 2]] };
   // שורת התמרים של נווה נאמן, מזרחית לכביש
   const EPALM = [[489, 1751], [501, 1765], [508, 1778], [518, 1795], [526, 1806], [639, 1934], [655, 1964], [666, 1977], [675, 1990], [690, 2013], [694, 2024], [703, 2034], [732, 2058], [753, 2116], [760, 2130], [772, 2150], [785, 2184], [789, 2193], [798, 2206], [810, 2235], [831, 2254], [841, 2271]];
+  const planted = new Set(); // עצים שבאמת נשתלו: רק להם יש אגן במדרכה
   const ramS = (z0, z1) => site('hod', 'ram' + z0, RS((z0 + z1) / 2).x, (z0 + z1) / 2, 75, (o) => {
     const C = o.C, W = C.W, dry = !!o.palm, r = G.rng(6100 + z0), few = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     const GREEN = rgb('#2c6a55'), SOIL = rgb('#5b4130'), GREY = rgb('#6f767b'), BRICK = rgb('#93614c'), SLAB = rgb('#b5aa95'), MULCH = rgb('#5a4433'), PEB = rgb('#a39c8f'), TUFF = rgb('#7d4b3a'), gaps = CROSS.map((z) => [z, 2.5]);
@@ -923,7 +924,7 @@
       // עצי השדרה
       const atStop = (p) => (W.busStops || []).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 4.6);
       for (const e of [-1, 1]) {
-        for (const [z, s] of FIC[e]) if (inR(z)) { const m = RS(z), p = rp(m, e * ((e < 0 ? m.wo : m.eo) + 1.15)); C.clearZone(p[0], p[1], 5.5, true); if (!C.free(p[0], p[1], 0.5) || atStop(p)) continue; C.tree(p[0], p[1], s, false); o.circle(p[0], p[1], 0.42); }
+        for (const [z, s] of FIC[e]) if (inR(z)) { const m = RS(z), p = rp(m, e * ((e < 0 ? m.wo : m.eo) + 1.15)); C.clearZone(p[0], p[1], 5.5, true); if (!C.free(p[0], p[1], 0.5) || atStop(p)) continue; C.tree(p[0], p[1], s, false); planted.add(e + ':' + z); o.circle(p[0], p[1], 0.42); }
       }
       // דרומה: טור עצים צעירים על המדרכה הרחבה, צפוף במערב ודליל במזרח
       for (let z = z0 + 4; z < z1; z += few ? 14 : 9.5) for (const e of [-1, 1]) {
@@ -955,7 +956,7 @@
         for (let i = 0; i < (few ? 14 : 46); i++) { const a = r() * TAU, q = 0.36 + r() * 0.62, t = 0.78 + r() * 0.2; plain(o.d, peb, FR(m.x + Math.sin(a) * q, m.z + Math.cos(a) * q, Math.sin(a * 3), Math.cos(a * 3)), 0, 0.18, 0, [t, t * 0.98, t * 0.93]); }
       }
       // אגני עצים במדרכה
-      if (!few) for (const e of [-1, 1]) for (const [z, s] of FIC[e]) if (inR(z) && s > 1.3) { const m = RS(z), p = rp(m, e * ((e < 0 ? m.wo : m.eo) + 1.15)), f = FR(p[0], p[1], m.dz, -m.dx); bx(o.d, f, 0, 0.1, 0, 1.5, 0.05, 1.5, SOIL, 8); for (const q of [-0.78, 0.78]) { bx(o.d, f, q, 0.11, 0, 0.1, 0.08, 1.66, SLAB, 63); bx(o.d, f, 0, 0.11, q, 1.66, 0.08, 0.1, SLAB, 63); } }
+      if (!few) for (const e of [-1, 1]) for (const [z, s] of FIC[e]) if (inR(z) && s > 1.3 && planted.has(e + ':' + z)) { const m = RS(z), p = rp(m, e * ((e < 0 ? m.wo : m.eo) + 1.15)), f = FR(p[0], p[1], m.dz, -m.dx); bx(o.d, f, 0, 0.1, 0, 1.5, 0.05, 1.5, SOIL, 8); for (const q of [-0.78, 0.78]) { bx(o.d, f, q, 0.11, 0, 0.1, 0.08, 1.66, SLAB, 63); bx(o.d, f, 0, 0.11, q, 1.66, 0.08, 0.1, SLAB, 63); } }
     });
     o.step(() => {
       const arm = new T.TubeGeometry(new T.CubicBezierCurve3(new T.Vector3(0, 0, 0), new T.Vector3(0.5, -0.35, 0), new T.Vector3(1.2, 0.35, 0), new T.Vector3(2.5, 0.25, 0)), 10, 0.055, 6), arm2 = arm.clone().rotateY(Math.PI);

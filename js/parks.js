@@ -22,9 +22,10 @@
     ground.onBeforeCompile = (sh) => {
       b0(sh);
       sh.vertexShader = 'attribute float aK;\nvarying float vK;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK;');
-      sh.fragmentShader = 'varying float vK;\n' + ST.NOISE + sh.fragmentShader.replace('#include <map_fragment>',
-        '{ vec2 p = vWPos.xz; float n = vn(p * 0.35) * 0.5 + vn(p * 1.9) * 0.3 + vn(p * 9.0) * 0.2, fw = length(fwidth(p)), k = floor(vK + 0.5), v = 0.86 + 0.28 * n;\n' +
-        'if (k == 1.0) { vec2 q = p * vec2(5.0, 10.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q); float j = max(step(f.x, 0.07), step(f.y, 0.13)), nr = 1.0 - smoothstep(0.02, 0.07, fw); v *= mix(1.0, (0.90 + 0.2 * h2(floor(q))) * (1.0 - 0.34 * j), nr); }\n' +
+      if (PVT) sh.uniforms.uPv = { value: PVT };
+      sh.fragmentShader = 'varying float vK;\n' + ST.NOISE + PVF + sh.fragmentShader.replace('#include <map_fragment>',
+        '{ vec2 p = vWPos.xz; float n = vn(p * 0.35) * 0.5 + vn(p * 1.9) * 0.3 + vn(p * 9.0) * 0.2, fw = length(fwidth(p)), k = floor(vK + 0.5), v = 0.86 + 0.28 * n; vec2 gdx = dFdx(p), gdy = dFdy(p);\n' +
+        (PVT ? 'if (k == 1.0) diffuseColor.rgb *= pvTex(p, gdx, gdy);\n' : 'if (k == 1.0) { vec2 q = p * vec2(5.0, 10.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q); float j = max(step(f.x, 0.07), step(f.y, 0.13)), nr = 1.0 - smoothstep(0.02, 0.07, fw); v *= mix(1.0, (0.90 + 0.2 * h2(floor(q))) * (1.0 - 0.34 * j), nr); }\n') +
         'else if (k == 2.0) v *= 0.93 + 0.14 * h2(floor(p * 40.0)) * (1.0 - smoothstep(0.01, 0.04, fw));\n' +
         'else if (k == 3.0) v = 0.62 + 0.76 * (vn(p * 7.0) * 0.6 + vn(p * 23.0) * 0.4);\n' +
         'else if (k == 4.0) v = 0.84 + 0.2 * vn(p * 6.0);\n' +
@@ -34,13 +35,16 @@
     return C.decal(ground);
   }
   // שטחי הדשא והשדות: גוונים, כתמים יבשים ופסי כיסוח; בשדות — חלקות בכיוונים שונים עם תלמים
-  const PAV = // אבן משתלבת קטנה, עם גוונים גדולים ורכים
+  // ריצוף מצולם (data/roadtex.js): שני המטרים הראשונים של מרקם המדרכה, בלי הפס האדום. מחזיר יחס לגוון הממוצע
+  const PVT = window.WALLTEX && window.WALLTEX.pave && G.BLDG && G.BLDG.photo ? G.BLDG.photo('pave') : null;
+  const PVF = PVT ? 'uniform sampler2D uPv;\nvec3 pvTex(vec2 p, vec2 dx, vec2 dy) { vec2 k = vec2(0.35714, 0.5); return texture2DGradEXT(uPv, vec2(fract(p.x * 0.5) * 0.71428, p.y * 0.5), dx * k, dy * k).rgb / vec3(0.668, 0.640, 0.592); }\n' : '';
+  const PAV = PVT ? PVF + 'vec3 paver(vec2 p) { return pvTex(p, dFdx(p), dFdy(p)) * (0.80 + 0.2 * vn(p * 0.35) + 0.12 * vn(p * 1.9)); }\n' : // אבן משתלבת קטנה, עם גוונים גדולים ורכים
     'float paver(vec2 p) { float fw = length(fwidth(p)); vec2 q = p * vec2(5.0, 10.0); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q); float j = max(step(f.x, 0.07), step(f.y, 0.13)), nr = 1.0 - smoothstep(0.02, 0.07, fw);\n' +
     ' return (0.84 + 0.2 * vn(p * 0.35) + 0.1 * vn(p * 1.9)) * mix(1.0, (0.90 + 0.2 * h2(floor(q))) * (1.0 - 0.34 * j), nr); }\n';
   function hookN(mat, key, body, pre) {
     ST.hook(mat, key, body, '');
     const b0 = mat.onBeforeCompile;
-    mat.onBeforeCompile = (sh) => { b0(sh); sh.fragmentShader = ST.NOISE + (pre || '') + sh.fragmentShader; };
+    mat.onBeforeCompile = (sh) => { b0(sh); if (PVT) sh.uniforms.uPv = { value: PVT }; sh.fragmentShader = ST.NOISE + (pre || '') + sh.fragmentShader; };
     return mat;
   }
   const vec = (c) => 'vec3(' + rgb(c).map((v) => v.toFixed(3)).join(',') + ')';

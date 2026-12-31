@@ -2,3 +2,6 @@ data/walltex.js is built by tools/walltex.py from CC0 1.0 photo textures (no cre
 Poly Haven: plaster_grey_04, coast_sand_01, rock_face_03, large_floor_tiles_02 (https://polyhaven.com)
 ambientCG: Concrete008, Concrete034 (https://ambientcg.com)
 Files taken from the npm package com.mavrodiev.asset-library@1.4.0.
+
+data/roadtex.js is built by tools/roadtex.py from the same package (CC0 1.0):
+Poly Haven: clean_asphalt, concrete_pavement_02, coast_sand_01; ambientCG: Concrete034, and the asphalt photo already in data/ground.js.
