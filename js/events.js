@@ -724,7 +724,8 @@
           // השעון לא רץ כשהשחקן כבר קרוב לאירוע, או באמצע עזרה — שהאדם לא ייעלם רגע לפני שמגיעים אליו
           // (אחרי שהסכמנו לעזור — נגמר רק אם השחקן ממש נטש ונסע רחוק)
           const dEv = Math.min(Math.hypot(player.x - ev.x, player.z - ev.z), Math.hypot(van.x - ev.x, van.z - ev.z));
-          if (ev.state === 'done' || dEv > (ev.state === 'ask' ? 50 : 150)) ev.ttl -= dt;
+          // וגם לא בזמן ניווט: מי שביקש עזרה מחכה
+          if (ev.state === 'done' || (!api.navigating && dEv > (ev.state === 'ask' ? 50 : 150))) ev.ttl -= dt;
           if (ev.ttl <= 0) {
             if (ev.state !== 'done') api.toast('האירוע בשכונה הסתיים — יהיו עוד הזדמנויות');
             clear();
@@ -740,7 +741,7 @@
         for (const s of order)
           if (s()) {
             A.chime();
-            api.toast('✦ מישהו בשכונה צריך עזרה — מסומן במפה', 'gold');
+            api.toast('🙋 מישהו בשכונה צריך עזרה — ' + (api.isTouch ? 'לחצו על 🙋 ליד המפה' : 'לחצו G') + ' כדי לנווט אליו', 'gold');
             break;
           }
       },
@@ -777,6 +778,10 @@
             });
           });
         return out;
+      },
+      // מחכה (או באמצע) בקשת עזרה: סמל 🙋 במפה וכפתור לידה. הניידת של ברסלב כמשימה מסומנת בנפרד
+      get help() {
+        return !!ev && ev.state !== 'done' && !ev.quest;
       },
       navTarget() {
         if (!ev || ev.state === 'done') return null;

@@ -1360,6 +1360,7 @@
     else if (c === 'KeyN') nextSong();
     else if (c === 'KeyB') setGps('home');
     else if (c === 'KeyT') setGps('tank');
+    else if (c === 'KeyG') setHelp();
     else if (c === 'KeyM') openBigMap();
     else if (c === 'KeyH' || c === 'KeyQ') horn();
   }
@@ -3132,7 +3133,7 @@
   // משימת פסח (רק בפתח תקווה, אחרי הסיבוב עם ברסלב) — מתחברת למנהל המשימות של העיר
   const PS = G.makePesach ? G.makePesach({ scene, W, A, player, van, vehicles, npcById, isTouch, get S() { return S; }, toast, addJoy, addCommunity, save, results: queueResults, say: (n) => talkTo(n), shot: (s) => { camShot = s; } }) : null;
   if (PS) M = G.combineMissions(M, PS);
-  EV = G.makeEvents ? G.makeEvents({ scene, W, A, player, van, addNPC, toast, addJoy, addCommunity, save, isTouch, addVehicle, removeVehicle, enterVehicle, exitVehicle, get drv() { return drv; }, get S() { return S; }, radioLabel: (t) => showRadioLabel(t), isTouch, say: (n) => talkTo(n), trafficObstacles: () => { const o = []; if (TR) TR.obstacles(o); return o; } }) : null;
+  EV = G.makeEvents ? G.makeEvents({ get navigating() { return !!gps.dest; }, scene, W, A, player, van, addNPC, toast, addJoy, addCommunity, save, isTouch, addVehicle, removeVehicle, enterVehicle, exitVehicle, get drv() { return drv; }, get S() { return S; }, radioLabel: (t) => showRadioLabel(t), isTouch, say: (n) => talkTo(n), trafficObstacles: () => { const o = []; if (TR) TR.obstacles(o); return o; } }) : null;
   // מאפיית המצות (משחק מיומנות ליד המטבח של בית חב״ד)
   BUS = TR && G.makeBusRide ? G.makeBusRide({
     scene, W, A, TR, CROWD, player, isTouch, toast, addJoy, save, S, pay,
@@ -3163,7 +3164,7 @@
   SHOP = G.makeShopIn ? G.makeShopIn({
     W, A, isTouch, ver: ASSET_V, get S() { return S; }, toast, addJoy, addCommunity, save, city: CITY, relook, pay, earn, scene, tuneUp,
     mark(x, z) { gps.dest = 'point'; gps.point = { x, z }; gps.t = 0; refreshGpsBtns(); },
-    unmark(x, z) { if (gps.dest === 'point' && gps.point && gps.point.x === x && gps.point.z === z) { gps.dest = null; refreshGpsBtns(); } },
+    unmark(x, z) { if (gps.back && gps.back.dest === 'point' && gps.back.point.x === x && gps.back.point.z === z) gps.back = null; if (gps.dest === 'point' && gps.point && gps.point.x === x && gps.point.z === z) { gps.dest = null; refreshGpsBtns(); } },
     get gps() { return gps.dest; },
     get drv() { return drv; },
     onOpen: () => { mode = 'shop'; player.moving = false; },
@@ -3333,16 +3334,16 @@
       }
       draw(C + sx, C + sy, d > lim);
     };
-    const badge = (x, y, bg, fg, ch, ring) => {
+    const badge = (x, y, bg, fg, ch, ring, r) => {
       mmx.beginPath();
-      mmx.arc(x, y, 10, 0, Math.PI * 2);
+      mmx.arc(x, y, r || 10, 0, Math.PI * 2);
       mmx.fillStyle = bg;
       mmx.fill();
       mmx.lineWidth = 2;
       mmx.strokeStyle = ring;
       mmx.stroke();
       mmx.fillStyle = fg;
-      mmx.font = 'bold 12px Arial, "Segoe UI Emoji", sans-serif';
+      mmx.font = 'bold ' + Math.round((r || 10) * 1.2) + 'px Arial, "Segoe UI Emoji", sans-serif';
       mmx.textAlign = 'center';
       mmx.textBaseline = 'middle';
       mmx.fillText(ch, x, y + 1);
@@ -3350,8 +3351,9 @@
     const home = W.places.chabadDoor || { x: -12, z: -7 };
     rim(home.x, home.z, (x, y) => badge(x, y, '#1b3a8a', '#ffd23f', 'ח', '#ffd23f'));
     if (drv !== van) rim(van.x, van.z, (x, y, edge) => badge(x, y, '#ffffff', '#1b3a8a', '🚐', edge ? '#ffd23f' : '#13213f'));
-    const dest = gpsTarget();
-    if (dest) rim(dest.x, dest.z, (x, y, edge) => {
+    const help = helpAt(), dest = gpsTarget();
+    if (help) rim(help.x, help.z, (x, y) => badge(x, y, '#c084ff', '#13213f', '🙋', '#ffffff', 14));
+    if (dest && !(help && help.x === dest.x && help.z === dest.z)) rim(dest.x, dest.z, (x, y, edge) => {
       if (!edge) return;
       badge(x, y, gps.color, '#13213f', '◆', '#ffffff');
     });
@@ -3647,17 +3649,20 @@
   }
   // ================= GPS =================
   // יעד ידני (בית חב״ד / הטנק) גובר על יעד המשימה; המסלול מחושב מחדש כל ~0.7 שנ׳
-  const gps = { dest: null, route: null, color: '#b07cff', t: 0, hintT: 40 };
+  // back: היעד שממנו עברנו לעזור למישהו, וחוזרים אליו בסוף
+  const gps = { dest: null, back: null, route: null, color: '#b07cff', t: 0, hintT: 40 };
   function gpsTarget() {
     if (gps.dest === 'home') return W.places.chabadDoor;
     if (gps.dest === 'point') return gps.point;
     if (gps.dest === 'tank') return van;
     if (gps.dest === 'exit') return gps.exit;
+    if (gps.dest === 'help') return EV && EV.navTarget();
     return nearestPending();
   }
   function refreshGpsBtns() {
     $('gps-home').classList.toggle('on', gps.dest === 'home');
     $('gps-tank').classList.toggle('on', gps.dest === 'tank');
+    $('gps-help').classList.toggle('on', gps.dest === 'help');
   }
   function setGps(kind) {
     if (gps.dest === kind) {
@@ -3671,7 +3676,42 @@
     gps.t = 0;
     refreshGpsBtns();
   }
+  // מי שצריך עזרה: לחיצה מעבירה אליו את הקו, לחיצה נוספת (או סוף העזרה) מחזירה ליעד הקודם
+  const helpAt = () => (EV && EV.help && EV.navTarget()) || null;
+  function setHelp() {
+    if (gps.dest === 'help') endHelp('📍 הניווט בוטל');
+    else {
+      if (!helpAt()) return;
+      gps.back = gps.dest ? { dest: gps.dest, point: gps.point, exit: gps.exit } : null;
+      gps.dest = 'help';
+      toast('🙋 המסלול למי שצריך עזרה מסומן במפה' + (gps.back ? '. אחר כך נחזור ליעד שלכם' : ''), 'gold');
+    }
+    A.click();
+    gps.t = 0;
+    refreshGpsBtns();
+  }
+  function endHelp(msg) {
+    const b = gps.back;
+    gps.back = null;
+    gps.dest = null;
+    if (b) Object.assign(gps, b);
+    if (b) toast('📍 חוזרים למסלול: ' + navName(), 'gold');
+    else if (msg) toast(msg);
+    gps.t = 0;
+    refreshGpsBtns();
+  }
+  let helpT = 0;
+  function helpTick(dt) {
+    if (gps.dest === 'help') { if (!EV || !EV.help) endHelp(); }
+    else gps.back = null; // נבחר יעד אחר באמצע
+    if ((helpT -= dt) > 0) return;
+    helpT = 0.4;
+    const t = helpAt(), p = drv || player;
+    show($('gps-help'), !!(EV && EV.help));
+    if (t && G.NAV) $('gps-help').lastElementChild.textContent = G.NAV.dist(Math.hypot(t.x - p.x, t.z - p.z));
+  }
   function updateGps(dt) {
+    helpTick(dt);
     const px = drv ? drv.x : player.x, pz = drv ? drv.z : player.z;
     if (gps.dest === 'tank' && drv === van) {
       gps.dest = null;
@@ -3680,12 +3720,12 @@
     const t = gpsTarget();
     // נקודה שנבחרה במפה יכולה להיות בתוך בניין או שדה: מגיעים כשעומדים בכביש הכי קרוב אליה
     const rt = gps.route, atRoad = gps.dest === 'point' && gps.point.map && rt && rt.length > 1 && rt[rt.length - 1][0] === t.x && Math.hypot(rt[rt.length - 2][0] - px, rt[rt.length - 2][1] - pz) < 10;
-    if (gps.dest && gps.dest !== 'exit' && t && (atRoad || Math.hypot(t.x - px, t.z - pz) < 9)) {
+    if (gps.dest && gps.dest !== 'exit' && gps.dest !== 'help' && t && (atRoad || Math.hypot(t.x - px, t.z - pz) < 9)) {
       toast(gps.dest === 'home' ? 'הגעתם לבית חב״ד 🏠' : gps.dest === 'point' ? 'הגעתם ליעד: ' + (gps.point.name || 'הנקודה שבחרתם') + ' 📍' : 'הנה טנק המבצעים! 🚐', 'gold');
       gps.dest = null;
       refreshGpsBtns();
     }
-    gps.color = gps.dest ? '#ffd23f' : '#c084ff';
+    gps.color = gps.dest && gps.dest !== 'help' ? '#ffd23f' : '#c084ff';
     // תזכורת: הטנק רחוק
     if (!drv && !gps.dest && Math.hypot(van.x - px, van.z - pz) > 90) {
       gps.hintT -= dt;
@@ -3705,7 +3745,7 @@
       gps.route = W.route(px, pz, t.x, t.z, !drv) || [[px, pz], [t.x, t.z]];
     } else if (gps.route) gps.route[0] = [px, pz];
   }
-  const navName = () => (gps.dest === 'home' ? 'בית חב״ד' : gps.dest === 'tank' ? 'טנק המבצעים' : gps.dest === 'exit' ? 'יציאה ל' + CITY_NAMES[gps.exit.to] : (gps.point && gps.point.name) || 'היעד');
+  const navName = () => (gps.dest === 'home' ? 'בית חב״ד' : gps.dest === 'tank' ? 'טנק המבצעים' : gps.dest === 'help' ? 'מי שצריך עזרה' : gps.dest === 'exit' ? 'יציאה ל' + CITY_NAMES[gps.exit.to] : (gps.point && gps.point.name) || 'היעד');
   // ================= מפה גדולה (M): כל העיר, יעדים, ונקודת ציון בלחיצה =================
   const bm = $('bigmap'), bmc = $('bigmap-c'), bmx = bmc.getContext('2d');
   let bmImg = null, bmImgS = 1, bmv = null;
@@ -3826,12 +3866,13 @@
       if (k > 7) { bmx.font = '11px Arial, "Segoe UI Emoji", sans-serif'; bmx.textAlign = 'center'; bmx.textBaseline = 'middle'; bmx.fillText('🚌', sx, sz + 1); }
     }
     // סמנים: יעד המשימה, בית חב״ד, הטנק, נקודת ציון, ואתם
-    const tgt = nearestPending();
-    if (tgt) bmMarker(tgt.x, tgt.z, '★', '#b07cff', 15);
+    const tgt = nearestPending(), hlp = helpAt();
+    if (tgt && !(hlp && hlp.x === tgt.x && hlp.z === tgt.z)) bmMarker(tgt.x, tgt.z, '★', '#b07cff', 15);
     const ch = W.places.chabadDoor;
     if (ch) bmMarker(ch.x, ch.z, '🏠', '#3b6fd8', 16);
     if (drv !== van) bmMarker(van.x, van.z, '🚐', '#ffd23f', 15);
     if (gps.dest === 'point' && gps.point) bmMarker(gps.point.x, gps.point.z, '📍', '#ffffff', 16);
+    if (hlp) bmMarker(hlp.x, hlp.z, '🙋', '#c084ff', 18);
     for (const e of openExits()) {
       bmMarker(e.x, e.z, '🚐', '#0d7a3e', 17);
       const [ex, ez] = w2s(e.x, e.z);
@@ -3910,7 +3951,10 @@
     if (gps.dest === 'point' && gps.point && Math.hypot(gps.point.x - wx, gps.point.z - wz) * bmv.s < 30) {
       gps.dest = null;
       bmRefresh();
-    } else bmPick(wx, wz);
+    } else {
+      const h = helpAt();
+      if (h && Math.hypot(h.x - wx, h.z - wz) * bmv.s < 26) { setHelp(); bmRefresh(); } else bmPick(wx, wz);
+    }
   };
   // שם לנקודה שנבחרה: מקום מוכר, חנות, או הרחוב הכי קרוב
   function placeName(x, z) {
@@ -3951,8 +3995,9 @@
   $('bm-places').addEventListener('click', () => {
     const box = $('bm-list'), p = bmPos(), seen = new Set(), L = [], add = (n, x, z, g) => { if (seen.has(n)) return; seen.add(n); L.push([n, x, z, Math.hypot(x - p.x, z - p.z), g || 0]); };
     if (!box.classList.contains('hidden')) return show(box, false);
-    const t = nearestPending();
-    if (t) add('★ יעד המשימה', t.x, t.z);
+    const t = nearestPending(), hp = helpAt();
+    if (hp) add('🙋 מישהו צריך עזרה', hp.x, hp.z, -1);
+    if (t && !(hp && hp.x === t.x && hp.z === t.z)) add('★ יעד המשימה', t.x, t.z);
     for (const q of W.places) if (q.he) add(q.he, q.x, q.z);
     // החנות הקרובה מכל סוג
     const near = {};
@@ -3960,14 +4005,14 @@
     for (const k in near) add(near[k][1].name, near[k][1].x, near[k][1].z, 1);
     L.sort((a, b) => a[4] - b[4] || a[3] - b[3]);
     box.innerHTML = '';
-    let grp = -1;
+    let grp = -9;
     for (const [n, x, z, d, g] of L) {
-      if (g !== grp) { grp = g; const t2 = document.createElement('b'); t2.textContent = g ? 'חנויות קרובות' : 'מקומות בעיר'; box.appendChild(t2); }
+      if (g !== grp) { grp = g; const t2 = document.createElement('b'); t2.textContent = g < 0 ? 'בקשת עזרה' : g ? 'חנויות קרובות' : 'מקומות בעיר'; box.appendChild(t2); }
       const b = document.createElement('button'), s = document.createElement('small');
       b.textContent = n;
       s.textContent = G.NAV ? G.NAV.dist(d) : '';
       b.appendChild(s);
-      b.addEventListener('click', () => { bmPick(x, z, n.replace('★ ', '')); bmv.cx = (x + p.x) / 2; bmv.cz = (z + p.z) / 2; bmv.s = G.clamp(Math.min(bmc.width, bmc.height) / (d * 2.1 + 140), fitScale(), 1.6); drawBigMap(); });
+      b.addEventListener('click', () => { if (g < 0) { if (gps.dest !== 'help') setHelp(); bmRefresh(); } else bmPick(x, z, n.replace('★ ', '')); bmv.cx = (x + p.x) / 2; bmv.cz = (z + p.z) / 2; bmv.s = G.clamp(Math.min(bmc.width, bmc.height) / (d * 2.1 + 140), fitScale(), 1.6); drawBigMap(); });
       box.appendChild(b);
     }
     show(box, true);
@@ -3999,6 +4044,7 @@
 
   $('gps-home').addEventListener('click', () => setGps('home'));
   $('gps-tank').addEventListener('click', () => setGps('tank'));
+  $('gps-help').addEventListener('click', setHelp);
 
   function nearestPending() {
     const m = S.mission;

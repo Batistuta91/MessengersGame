@@ -354,6 +354,9 @@ body.touch.in-van #tracker { min-height: 0; overflow-y: auto; }
 .gpsb { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #f4f1e8; background: rgba(10, 14, 30, 0.75); font-size: 18px; box-shadow: 0 3px 6px rgba(0,0,0,.45); padding: 0; }
 .gpsb.on { background: #ffd23f; border-color: #fff; }
 body.touch #gps-btns { right: -44px; }
+#gps-help { position: relative; border-color: #c084ff; }
+#gps-help.on { background: #c084ff; }
+#gps-help small { position: absolute; top: 100%; left: 50%; transform: translate(-50%, -4px); white-space: nowrap; font-size: 11px; font-weight: 800; line-height: 1.3; padding: 0 6px; border-radius: 8px; background: #13213f; color: #fff; direction: rtl; }
 body.touch .gpsb { width: 34px; height: 34px; font-size: 16px; }
 
 /* אזהרה ביציאה מתחומי העיר */
