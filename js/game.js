@@ -327,7 +327,7 @@
     };
     const sunP = new T.Vector3();
     return {
-      mat,
+      mat, fmt: { type: rt.texture.type, format: rt.texture.format },
       // מכינים ברקע, אחד לכל קריאה, את מה שהמשחק עוד יצטרך. all=false: רק מה שנחוץ לרגע שבו לוחצים ״שחקו״
       // (נקרא לפני הציור עצמו, שמצייר מעל הכול)
       get waiting() { return !prep || (prep.length > 0 && prep[0][1]); },
@@ -493,6 +493,16 @@
     if (LIFE) LIFE.setScale(q.crowd);
     resize();
   }, G.gpuStartLevel(document.createElement('canvas').getContext('webgl'), isTouch));
+  // הרחוב שמשתקף ברכבים (js/env.js)
+  const ENV = post && G.makeEnv ? G.makeEnv(Object.assign({ renderer, scene, touch: isTouch }, post.fmt)) : null;
+  const envP = { x: 0, z: 0 };
+  function renderEnv() {
+    if (!ENV || !camera.isPerspectiveCamera || mode === 'title' || frameNo < 20) return;
+    const l = G.PERF_LEVELS.indexOf(Q), o = drv || player;
+    envP.x = o.x;
+    envP.z = o.z;
+    ENV.update(envP, S.time, (isTouch ? [28, 36, 50, 90, 140] : [7, 10, 18, 40, 80])[l] || 40, [sun.shadow, sunRig.far.shadow]);
+  }
   function renderFrame() {
     if (!renderer.ready) return;
     // תמונה חדשה: המנוע מעדכן אורות וצללים פעם אחת בכל תמונה
@@ -520,7 +530,10 @@
       return;
     }
     G.updateScene(scene);
-    if (S.settings.shadows) renderMirrors();
+    if (S.settings.shadows) {
+      renderMirrors();
+      renderEnv();
+    }
     if (post && S.settings.shadows) post.render();
     else renderer.render(scene, camera);
   }

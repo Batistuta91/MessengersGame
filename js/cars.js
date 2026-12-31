@@ -18,23 +18,23 @@
   // wb/wt בסיס וראש השמשה הקדמית, rb/rt אחורית, bp עמוד אמצעי, cb/ct סוף חלון צד, tum נטיית הדפנות
   const SPEC = {
     // משפחתית נמוכה (המכונית של משה)
-    q_car1: { L: 4.45, W: 1.84, H: 1.43, wr: 0.325, wz: [1.3, -1.32], sill: 0.2, crown: 0.05, rim: 0, nose: 0.17, tail: 0.13,
+    q_car1: { chr: 1, L: 4.45, W: 1.84, H: 1.43, wr: 0.325, wz: [1.3, -1.32], sill: 0.2, crown: 0.05, rim: 0, nose: 0.17, tail: 0.13,
       belt: [[-2.2, 0.95], [-1.4, 0.97], [0.6, 0.93], [1.2, 0.88], [1.75, 0.8], [2.2, 0.72]], cab: { wb: 1.13, wt: 0.3, rb: -1.72, rt: -0.95, bp: -0.12, cb: -1.18, ct: -0.86, tum: 0.17 } },
     // האצ'בק קטנה
     q_car2: { L: 4.0, W: 1.79, H: 1.5, wr: 0.31, wz: [1.24, -1.2], sill: 0.2, crown: 0.06, rim: 1, nose: 0.18, tail: 0.11,
       belt: [[-2, 0.99], [-1.2, 1.0], [0.6, 0.95], [1.2, 0.9], [1.7, 0.82], [2, 0.75]], cab: { wb: 1.18, wt: 0.42, rb: -1.93, rt: -1.6, bp: -0.06, cb: -1.12, ct: -0.98, tum: 0.15 } },
     // ג'יפון
-    q_suv: { L: 4.6, W: 1.92, H: 1.68, wr: 0.36, wz: [1.38, -1.36], sill: 0.27, crown: 0.06, rim: 2, nose: 0.15, tail: 0.1, clad: 1, rails: 1,
+    q_suv: { chr: 1, L: 4.6, W: 1.92, H: 1.68, wr: 0.36, wz: [1.38, -1.36], sill: 0.27, crown: 0.06, rim: 2, nose: 0.15, tail: 0.1, clad: 1, rails: 1,
       belt: [[-2.3, 1.08], [-1.2, 1.08], [0.6, 1.02], [1.2, 0.99], [1.8, 0.92], [2.3, 0.84]], cab: { wb: 1.2, wt: 0.5, rb: -2.2, rt: -1.86, bp: -0.1, cb: -1.32, ct: -1.12, tum: 0.17 } },
     // קופה ספורטיבית
     q_sport: { L: 4.45, W: 1.88, H: 1.33, wr: 0.33, wz: [1.38, -1.36], sill: 0.16, crown: 0.07, rim: 2, nose: 0.2, tail: 0.15,
       belt: [[-2.2, 0.88], [-1.3, 0.9], [0.4, 0.83], [1.2, 0.78], [1.8, 0.68], [2.2, 0.58]], cab: { wb: 0.98, wt: 0.12, rb: -1.86, rt: -0.72, bp: -0.42, cb: -1.22, ct: -0.8, tum: 0.2 } },
     // מונית
-    q_taxi: { L: 4.6, W: 1.84, H: 1.46, wr: 0.315, wz: [1.36, -1.36], sill: 0.2, crown: 0.05, rim: 3, nose: 0.16, tail: 0.13, taxi: 1,
+    q_taxi: { chr: 1, L: 4.6, W: 1.84, H: 1.46, wr: 0.315, wz: [1.36, -1.36], sill: 0.2, crown: 0.05, rim: 3, nose: 0.16, tail: 0.13, taxi: 1,
       belt: [[-2.3, 0.98], [-1.4, 0.98], [0.6, 0.94], [1.2, 0.89], [1.8, 0.81], [2.3, 0.73]], cab: { wb: 1.16, wt: 0.36, rb: -1.68, rt: -1.02, bp: -0.12, cb: -1.18, ct: -0.92, tum: 0.16 } },
     r_hatch: { L: 3.85, W: 1.72, H: 1.52, wr: 0.295, wz: [1.21, -1.2], sill: 0.2, crown: 0.07, rim: 3, nose: 0.19, tail: 0.12,
       belt: [[-1.9, 0.98], [-1, 0.97], [0.6, 0.91], [1.1, 0.87], [1.6, 0.79], [1.9, 0.71]], cab: { wb: 1.2, wt: 0.46, rb: -1.85, rt: -1.58, bp: -0.05, cb: -1.08, ct: -1.0, tum: 0.14 } },
-    r_sedan: { L: 4.6, W: 1.83, H: 1.45, wr: 0.315, wz: [1.38, -1.4], sill: 0.2, crown: 0.05, rim: 1, nose: 0.17, tail: 0.13,
+    r_sedan: { chr: 1, L: 4.6, W: 1.83, H: 1.45, wr: 0.315, wz: [1.38, -1.4], sill: 0.2, crown: 0.05, rim: 1, nose: 0.17, tail: 0.13,
       belt: [[-2.3, 0.97], [-1.5, 0.98], [0.6, 0.94], [1.2, 0.89], [1.8, 0.81], [2.3, 0.73]], cab: { wb: 1.15, wt: 0.32, rb: -1.78, rt: -0.98, bp: -0.12, cb: -1.22, ct: -0.9, tum: 0.17 } },
     r_suv: { L: 4.7, W: 1.93, H: 1.75, wr: 0.37, wz: [1.42, -1.42], sill: 0.29, crown: 0.05, rim: 0, nose: 0.12, tail: 0.08, clad: 1, rails: 1,
       belt: [[-2.35, 1.12], [-1.2, 1.12], [0.6, 1.08], [1.2, 1.06], [1.9, 1.0], [2.35, 0.92]], cab: { wb: 1.18, wt: 0.58, rb: -2.28, rt: -2.0, bp: -0.08, cb: -1.32, ct: -1.22, tum: 0.15 } },
@@ -51,7 +51,7 @@
       belt: [[-1, 1.38], [1, 1.34]], cab: { wb: 0.94, wt: 0.68, rb: -0.95, rt: -0.93, bp: -0.35, cb: -0.35, ct: -0.35, tum: 0.1 } },
     r_mini: { L: 3.6, W: 1.64, H: 1.5, wr: 0.28, wz: [1.16, -1.12], sill: 0.19, crown: 0.07, rim: 3, nose: 0.2, tail: 0.13,
       belt: [[-1.8, 1.0], [-1, 0.98], [0.5, 0.92], [1.0, 0.88], [1.45, 0.8], [1.8, 0.71]], cab: { wb: 1.16, wt: 0.5, rb: -1.76, rt: -1.56, bp: -0.02, cb: -1.02, ct: -0.96, tum: 0.13 } },
-    r_wagon: { L: 4.65, W: 1.82, H: 1.5, wr: 0.32, wz: [1.38, -1.36], sill: 0.2, crown: 0.05, rim: 1, nose: 0.17, tail: 0.1, rails: 1,
+    r_wagon: { chr: 1, L: 4.65, W: 1.82, H: 1.5, wr: 0.32, wz: [1.38, -1.36], sill: 0.2, crown: 0.05, rim: 1, nose: 0.17, tail: 0.1, rails: 1,
       belt: [[-2.32, 1.0], [-1.4, 0.99], [0.6, 0.95], [1.2, 0.9], [1.8, 0.82], [2.32, 0.74]], cab: { wb: 1.16, wt: 0.36, rb: -2.24, rt: -1.92, bp: -0.12, cb: -1.3, ct: -1.12, tum: 0.16 } },
     r_mpv: { L: 4.75, W: 1.87, H: 1.74, wr: 0.33, wz: [1.44, -1.42], sill: 0.21, crown: 0.06, rim: 2, nose: 0.18, tail: 0.09,
       belt: [[-2.37, 1.06], [-1.3, 1.05], [0.6, 1.0], [1.3, 0.97], [1.9, 0.88], [2.37, 0.78]], cab: { wb: 1.52, wt: 0.56, rb: -2.3, rt: -2.02, bp: 0.04, cb: -1.3, ct: -1.18, tum: 0.15 } },
@@ -112,11 +112,45 @@
     return picked;
   }
   const WHITE = [2030, 2030];
+  const HLR = [4, 1974, 420, 68], TLR = [440, 1974, 420, 68], TLV = [876, 1974, 68, 68];
+  // פנס קדמי: בית כהה, שתי עדשות ופס אור יום. פנס אחורי: זכוכית אדומה, פס לד ואור רוורס (u: מהמרכז אל הפינה)
+  function drawLamps(g) {
+    const box = ([x, y, w, h], f) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(w, h); g.restore(); };
+    box(HLR, (w, h) => {
+      const q = g.createLinearGradient(0, 0, 0, h);
+      q.addColorStop(0, '#15181c'); q.addColorStop(0.55, '#3b4249'); q.addColorStop(1, '#1c2024');
+      g.fillStyle = q; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(190,200,210,.22)'; g.lineWidth = 1.2;
+      for (let i = 0; i < 26; i++) { g.beginPath(); g.moveTo(i * 17, 0); g.lineTo(i * 17 + 10, h); g.stroke(); }
+      for (const [cx, r] of [[0.2, 25], [0.47, 23]]) {
+        const X = cx * w, Y = h * 0.44, ring = (k, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(X, Y, r * k * 1.15, r * k, 0, 0, 7); g.fill(); };
+        ring(1, '#0c0e10'); ring(0.92, '#aab3bb'); ring(0.8, '#1a1d21');
+        const e = g.createRadialGradient(X - 5, Y - 6, 1, X, Y, r * 0.75);
+        e.addColorStop(0, '#ffffff'); e.addColorStop(0.35, '#c9d6e0'); e.addColorStop(1, '#4e5b67');
+        g.fillStyle = e; g.beginPath(); g.ellipse(X, Y, r * 0.8, r * 0.7, 0, 0, 7); g.fill();
+      }
+      g.strokeStyle = '#f6fafc'; g.lineWidth = 6.5; g.beginPath(); g.moveTo(w * 0.03, h - 7); g.lineTo(w * 0.62, h - 7); g.lineTo(w * 0.72, h * 0.22); g.stroke();
+      g.fillStyle = '#6b3d12'; g.fillRect(w * 0.77, h * 0.2, w * 0.23, h * 0.6);
+    });
+    box(TLR, (w, h) => {
+      g.fillStyle = '#5d0a10'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#85111a'; for (let i = 0; i < 24; i++) g.fillRect(i * 18, 0, 9, h);
+      g.fillStyle = '#e8ebee'; g.fillRect(w * 0.1, h * 0.68, w * 0.24, h * 0.22);
+      g.strokeStyle = '#ff5148'; g.lineWidth = 9; g.beginPath(); g.moveTo(0, h * 0.36); g.lineTo(w * 0.86, h * 0.36); g.lineTo(w * 0.92, h * 0.86); g.stroke();
+      g.fillStyle = 'rgba(20,4,6,.7)'; g.fillRect(0, 0, w, 4); g.fillRect(0, h - 4, w, 4);
+    });
+    // אנכי (מסחרית וטנדר)
+    box(TLV, (w, h) => {
+      g.fillStyle = '#6d0c13'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#ff5148'; g.lineWidth = 9; g.strokeRect(12, 24, w - 24, h * 0.32);
+      g.fillStyle = '#e8ebee'; g.fillRect(10, h - 16, w - 20, 11);
+    });
+  }
 
   let atlas = null;
   function makeAtlas() {
     if (atlas) return atlas;
-    const c = document.createElement('canvas'), S = low ? 0.5 : 1;
+    const c = document.createElement('canvas'), S = low ? 0.5 : 1.5;
     c.width = AW * S;
     c.height = AH * S;
     const g = c.getContext('2d'), rnd = G.rng(70707);
@@ -127,6 +161,7 @@
     G2 = g;
     for (const k of KEYS) drawModel(g, k, rnd);
     for (let i = 0; i < 5; i++) drawWheel(g, WHEEL(i), i);
+    drawLamps(g);
     KEYS.forEach((k, i) => drawPlate(g, PLATE(i), rnd));
     // שלטי יעד לאוטובוס ושלט מונית
     const sign = ([x, y, w, h], txt, size, bg, fg, font) => {
@@ -276,6 +311,7 @@
       const [x, y, rw, rh] = R;
       const X = (v) => x + ((v + w / 2) / w) * rw, Y = (v) => y + rh - (v / H) * rh;
       return { X, Y, sx: rw / w, sy: rh / H, line(pts, lw, col) {
+        if (!col && lw < 2.5) this.line(pts, lw * 3.4, 'rgba(8,9,11,.13)');
         g.strokeStyle = col || 'rgba(8,9,11,.82)';
         g.lineWidth = lw;
         g.beginPath();
@@ -374,6 +410,9 @@
       // גריל עליון עם פסים
       v.rect(-gw, gy, gw, gy + gh, 7, '#101113');
       for (let i = 1; i < (suv ? 5 : 3); i++) v.line([[-gw + 0.03, gy + (gh * i) / (suv ? 5 : 3)], [gw - 0.03, gy + (gh * i) / (suv ? 5 : 3)]], 1.3, '#4c5056');
+      // חריץ מכסה המנוע ושפה תחתונה שחורה
+      v.line([[-0.6, hb - 0.012], [0.6, hb - 0.012]], 1.6);
+      v.rect(-W, -0.1, W, lo + 0.035, 0, '#141517');
       // פגוש: פתח אוויר תחתון, חריצי ערפל וקו מכסה מנוע
       const by = lo + 0.05, bh = suv ? 0.19 : 0.16;
       v.poly([[-0.58, by], [0.58, by], [0.5, by + bh], [-0.5, by + bh]], '#121315');
@@ -689,8 +728,10 @@
     return C;
   }
 
-  const ROW = [0, 0.16, 0.45, 0.77, 0.93, 1];
-  const INS = [[0, 0.05], [0.16, 0.014], [0.45, 0.006], [0.77, 0], [0.93, 0.03], [1, 0.085]];
+  // שורות הגוף: סף, דלת שקועה מעט, קו כתף חד שתופס אור, וכתף שנסגרת אל החלונות
+  const ROW = low ? [0, 0.16, 0.45, 0.68, 0.755, 0.8, 0.93, 1] : [0, 0.05, 0.16, 0.3, 0.48, 0.64, 0.745, 0.79, 0.87, 0.94, 1], TOP = ROW.length - 1;
+  const ROWF = [0, 0.16, 0.45, 0.77, 0.93, 1];
+  const INS = [[0, 0.05], [0.05, 0.022], [0.16, 0.01], [0.3, 0.017], [0.48, 0.024], [0.64, 0.016], [0.745, 0], [0.79, 0.004], [0.87, 0.02], [0.94, 0.044], [1, 0.088]];
   function inset(t) {
     for (let i = 1; i < INS.length; i++) if (t <= INS[i][0]) return lerp(INS[i - 1][1], INS[i][1], (t - INS[i - 1][0]) / (INS[i][0] - INS[i - 1][0]));
     return 0.085;
@@ -712,7 +753,7 @@
     for (const d of cn) st.push(zF - d, zR + (d === 0.1 ? 0.07 : d * 0.85));
     const keep = new Set();
     for (const w of wz) {
-      for (const a of [0, 27, 56, 90, 124, 153, 180]) {
+      for (const a of low ? [0, 27, 56, 90, 124, 153, 180] : [0, 14, 31, 50, 70, 90, 110, 130, 149, 166, 180]) {
         const z = w - Math.cos((a * Math.PI) / 180) * R;
         if (z > zR + 0.08 && z < zF - 0.12) {
           st.push(z);
@@ -723,7 +764,7 @@
     if (!s.bus && !s.truck) st.push(0.35, -0.35);
     if (s.bed) st.push(s.bed);
     st.sort((a, b) => a - b);
-    st = st.filter((z, i) => keep.has(z) || z === st[0] || i === st.length - 1 || !st.some((q) => (keep.has(q) || q < z) && q !== z && Math.abs(q - z) < 0.05 && q !== st[0]));
+    st = st.filter((z, i) => keep.has(z) || z === st[0] || i === st.length - 1 || !st.some((q) => (keep.has(q) || q < z) && q !== z && Math.abs(q - z) < (low ? 0.05 : 0.04) && q !== st[0]));
     const arch = (z) => {
       let y = sill;
       for (const w of wz) {
@@ -739,13 +780,13 @@
     const FO = big ? [-0.05, 0, 0, 0, -0.01, -0.015] : s.clad || s.van ? [-0.07, 0, 0, -0.015, -0.06, -0.13] : [-0.06, 0, 0, -0.035, -0.1, -0.19];
     const RO = big ? [0.04, 0, 0, 0, 0.0, 0.0] : [0.09, 0, 0.0, 0.03, 0.045, 0.07];
     const scale = (o, t) => {
-      for (let i = 1; i < ROW.length; i++) if (t <= ROW[i]) return lerp(o[i - 1], o[i], (t - ROW[i - 1]) / (ROW[i] - ROW[i - 1]));
+      for (let i = 1; i < 6; i++) if (t <= ROWF[i]) return lerp(o[i - 1], o[i], (t - ROWF[i - 1]) / (ROWF[i] - ROWF[i - 1]));
       return o[5];
     };
     const flat = big ? 0.25 : 1; // דפנות ישרות באוטובוס ובמשאית
     const sect = st.map((z) => {
       const hs = belt(z), ab = arch(z), w = half(z), col5 = [];
-      for (let r = 0; r < 6; r++) {
+      for (let r = 0; r <= TOP; r++) {
         const y = Math.max(lerp(sill, hs, ROW[r]), ab), t = (y - sill) / (hs - sill);
         // בליטה עדינה מעל הגלגלים
         let fl = 0;
@@ -761,14 +802,14 @@
     const body = { p: 1, k: GLOSS, uv: uvS, g: 'body', cr: 0.45 }, trim = { c: C_TRIM, uv: uvS, g: 'body', cr: 0.45 };
     // ----- דפנות -----
     for (let i = 0; i < st.length - 1; i++)
-      for (let r = 0; r < 5; r++) {
-        const o = s.clad && r < 1 ? trim : body;
+      for (let r = 0; r < TOP; r++) {
+        const o = s.clad && ROW[r + 1] < 0.17 ? trim : body;
         B.quad(sect[i][r], sect[i + 1][r], sect[i + 1][r + 1], sect[i][r + 1], o);
       }
     // ----- מכסה מנוע ותא מטען -----
-    const c = s.cab, topRow = (i) => F3.map((f) => [sect[i][5][0] * f, sect[i][5][1] + crown(f), sect[i][5][2]]);
-    const noseTop = F3.map((f, j) => [sect[st.length - 1][5][0] * f, sect[st.length - 1][5][1] + crown(f), sect[st.length - 1][5][2] + CZ[j]]);
-    const tailTop = F3.map((f, j) => [sect[0][5][0] * f, sect[0][5][1] + crown(f), sect[0][5][2] - CR[j]]);
+    const c = s.cab, topRow = (i) => F3.map((f) => [sect[i][TOP][0] * f, sect[i][TOP][1] + crown(f), sect[i][TOP][2]]);
+    const noseTop = F3.map((f, j) => [sect[st.length - 1][TOP][0] * f, sect[st.length - 1][TOP][1] + crown(f), sect[st.length - 1][TOP][2] + CZ[j]]);
+    const tailTop = F3.map((f, j) => [sect[0][TOP][0] * f, sect[0][TOP][1] + crown(f), sect[0][TOP][2] - CR[j]]);
     const TR = st.map((z, i) => (i === st.length - 1 ? noseTop : i === 0 ? tailTop : topRow(i)));
     const topO = { p: 1, k: GLOSS, g: 'body', cr: 0.45 };
     if (!s.bus && !s.truck)
@@ -782,11 +823,11 @@
       const fy = 0.66, ix = hw - 0.17;
       for (let i = 0; i < st.length - 1; i++) {
         if (st[i + 1] > s.bed + 0.001) break;
-        const a = sect[i][5], b = sect[i + 1][5], za = i ? a[2] : zR + 0.16, q = { p: 1, k: GLOSS, g: 'rail' };
+        const a = sect[i][TOP], b = sect[i + 1][TOP], za = i ? a[2] : zR + 0.16, q = { p: 1, k: GLOSS, g: 'rail' };
         B.quad(a, b, [ix, b[1], b[2]], [ix, a[1], za], q);
         B.quad([ix, a[1], za], [ix, b[1], b[2]], [ix, fy, b[2]], [ix, fy, za], { c: '#25272a', g: 'bed', in: 1 });
       }
-      const y5 = sect[0][5][1], yB = belt(s.bed);
+      const y5 = sect[0][TOP][1], yB = belt(s.bed);
       B.quad([0, fy, s.bed], [ix, fy, s.bed], [ix, yB, s.bed], [0, yB + 0.03, s.bed], { c: '#25272a', g: 'bedw', ref: [0, 1, 1] });
       B.quad([0, yB + 0.02, s.bed], [ix + 0.05, yB, s.bed], [ix + 0.05, yB, s.bed + 0.2], [0, yB + 0.02, s.bed + 0.2], { p: 1, k: GLOSS, g: 'bedl' });
       B.quad([0, fy, zR + 0.16], [ix, fy, zR + 0.16], [ix, fy, s.bed], [0, fy, s.bed], { c: '#2e3033', g: 'bedf', ref: [0, 0, -1.5] });
@@ -796,9 +837,9 @@
     // ----- חזית ואחור -----
     const cap = (sec, dir, off, uv) => {
       const rows = [];
-      for (let r = 0; r < 6; r++) rows.push(F3.map((f, j) => [sec[r][0] * f, sec[r][1] + (r === 5 ? crown(f) : 0), sec[r][2] + dir * off[j]]));
+      for (let r = 0; r <= TOP; r++) rows.push(F3.map((f, j) => [sec[r][0] * f, sec[r][1] + (r === TOP ? crown(f) : 0), sec[r][2] + dir * off[j]]));
       const o = { p: 1, k: GLOSS, uv, g: 'body', cr: 0.45 }, t = { c: C_TRIM, uv, g: 'body', cr: 0.45 };
-      B.grid(rows, (r) => (s.clad && r < 1 ? t : o));
+      B.grid(rows, (r) => (s.clad && ROW[r + 1] < 0.17 ? t : o));
       return rows;
     };
     const capF = cap(sect[st.length - 1], 1, CZ, uvF), capR = cap(sect[0], -1, CR, (x, y) => uvR(x, big ? y : Math.min(y, belt(zR) - 0.055)));
@@ -813,13 +854,13 @@
         B.quad(a, b, [xi, b[1], b[2]], [xi, a[1], a[2]], { c: C_IN, g: 'arch' + w, ref: [0, s.wr, w], in: 1 });
         B.tri([xi, a[1], a[2]], [xi, b[1], b[2]], [xi, sill, w], { c: C_IN, g: 'archw' + w, ref: [0, s.wr, w] });
         // מסגרת הקשת: פלסטיק שחור בג'יפים, שפה כהה דקה בשאר
-        const m = s.clad ? 0.048 : 0;
+        const m = s.clad ? 0.048 : big ? 0 : 0.02;
         if (m) {
           const e = (p) => {
             const d = Math.hypot(p[1] - s.wr, p[2] - w) || 1, y = p[1] + ((p[1] - s.wr) / d) * m, z = p[2] + ((p[2] - w) / d) * m;
-            return [p[0] + 0.028, Math.max(y, sill), z];
+            return [p[0] + (s.clad ? 0.028 : 0.009), Math.max(y, sill), z];
           };
-          const o1 = { c: C_TRIM, g: 'lip' + w };
+          const o1 = s.clad ? { c: C_TRIM, g: 'lip' + w } : { p: 1, k: GLOSS, g: 'lip' + w };
           const a1 = [a[0] + 0.006, a[1], a[2]], b1 = [b[0] + 0.006, b[1], b[2]];
           B.quad(a1, b1, e(b), e(a), { ...o1, ref: [0, s.wr, w] });
         }
@@ -849,7 +890,7 @@
           if (kd === 'gr' && (r === 0 || r === 3)) o = { p: 1, k: GLOSS, uv: uvR, g: 'cabr' };
         } else if (kd === 'b' && r < 3) o = { c: '#0e0f11', k: GLASS, g: 'cab' };
         else if (kd[0] === 'g' && glassRow) o = { c: C_GLASS, k: GLASS, uv, g: 'glass' + kd };
-        else if (kd[0] === 'g' && r === 0) o = { c: '#0e0f11', k: MATTE, g: 'cab' };
+        else if (kd[0] === 'g' && r === 0) o = s.chr && kd === 'gs' ? { c: C_CH, k: CHROME, g: 'cabc' } : { c: '#0e0f11', k: MATTE, g: 'cab' };
         else o = { p: 1, k: GLOSS, g: 'cab' };
         B.quad(rows[r][j], rows[r][j + 1], rows[r + 1][j + 1], rows[r + 1][j], o);
       }
@@ -867,7 +908,7 @@
       const m = st.length;
       for (let i = 1; i < 6; i++) cols.push(sect[front ? m - 1 - i : i]);
       const at = (cl, y) => {
-        for (let r = 1; r < 6; r++) if (y <= cl[r][1] || r === 5) {
+        for (let r = 1; r <= TOP; r++) if (y <= cl[r][1] || r === TOP) {
           const a = cl[r - 1], b = cl[r], t = clamp((y - a[1]) / (b[1] - a[1] || 1), 0, 1);
           return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
         }
@@ -878,7 +919,7 @@
         return { P, S };
       };
     };
-    const capY = (front) => (front ? capF : capR).slice(1, 5).map((r) => r[0][1]);
+    const capY = (front) => (front ? capF : capR).slice(1, TOP).map((r) => r[0][1]);
     const patch = (front, s0, s1, yLo, yHi, o, off) => {
       const sk = wrap(front), ym = (yLo((s0 + s1) / 2) + yHi((s0 + s1) / 2)) / 2, mid = sk(ym), brk = [s0, s1];
       for (const q of mid.S) if (q > s0 + 0.03 && q < s1 - 0.03) brk.push(q);
@@ -913,11 +954,9 @@
       const suv = s.clad || s.van;
       const s0 = 0.47, s1 = hw + (suv ? 0.12 : 0.26), y0 = hF - (suv ? 0.27 : 0.17), y1h = hF - (suv ? 0.075 : 0.045);
       // בית הפנס כהה, ובתוכו עדשות בהירות ופס אור יום
-      patch(true, s0, s1, lin(s0, s1, y0, y0 + 0.05), lin(s0, s1, y1h - 0.015, y1h + 0.045), { c: '#15171b', k: GLASS, g: 'hl', cr: 0.3 }, 0.011);
-      const m = s0 + 0.03, q = lerp(s0, s1, 0.42);
-      patch(true, m, q, () => y0 + 0.03, () => y1h - 0.035, { c: '#dfe6ec', k: HEAD, g: 'hl1' }, 0.018);
-      patch(true, q + 0.03, lerp(s0, s1, 0.74), () => y0 + 0.045, () => y1h - 0.025, { c: '#cfd8df', k: HEAD, g: 'hl2' }, 0.018);
-      patch(true, lerp(s0, s1, 0.78), s1 - 0.03, () => y0 + 0.07, () => y1h + 0.0, { c: '#e8983a', k: BLINK, g: 'hl3' }, 0.018);
+      const hx1 = hw - s.nose * 0.12, luv = (rc, x0, a, b) => (x, y) => mapRect(rc, clamp((Math.abs(x) - x0) / (hx1 - x0), 0.01, 0.99), clamp((y - a) / (b - a), 0.02, 0.98));
+      patch(true, s0, s1, lin(s0, s1, y0, y0 + 0.05), lin(s0, s1, y1h - 0.015, y1h + 0.045), { c: '#fff', k: HEAD, g: 'hl', cr: 0.3, uv: luv(HLR, s0, y0 + 0.01, y1h + 0.01) }, 0.011);
+      patch(true, lerp(s0, s1, 0.78), s1 - 0.03, () => y0 + 0.07, () => y1h + 0.0, { c: '#b06a24', k: BLINK, g: 'hl3' }, 0.018);
       info.hl = [hw - 0.32, (y0 + y1h) / 2, zF - 0.02];
       // סמל, לוחיות
       const gy = suv ? hF - 0.175 : hF - 0.12;
@@ -925,14 +964,12 @@
       // פנסים אחוריים
       if (s.van || s.bed) {
         const t0 = hw - 0.17, t1 = hw + 0.03;
-        patch(false, t0, t1, () => hR - 0.42, () => hR - 0.07, { c: '#a3101a', k: TAIL, g: 'tl' }, 0.012);
+        patch(false, t0, t1, () => hR - 0.42, () => hR - 0.07, { c: '#fff', k: TAIL, g: 'tl', uv: luv(TLV, t0, hR - 0.42, hR - 0.07) }, 0.012);
         patch(false, t0 + 0.015, t1 - 0.015, () => hR - 0.17, () => hR - 0.09, { c: '#e8983a', k: BLINK, g: 'tl2' }, 0.02);
         info.tl = [hw - 0.12, hR - 0.25, zR];
       } else {
         const t0 = hw - 0.42, t1 = hw + 0.2, a = hR - 0.25, b = hR - 0.07;
-        patch(false, t0, t1, lin(t0, t1, a + 0.05, a), lin(t0, t1, b - 0.01, b + 0.02), { c: '#8c0d16', k: TAIL, g: 'tl', cr: 0.3 }, 0.011);
-        patch(false, t0 + 0.03, t1 - 0.14, () => (a + b) / 2 - 0.012, () => (a + b) / 2 + 0.03, { c: '#ff4a4a', k: TAIL, g: 'tl1' }, 0.018);
-        patch(false, t0 + 0.05, t0 + 0.19, () => b - 0.055, () => b - 0.02, { c: '#dfe3e6', k: CHROME, g: 'tl3' }, 0.018);
+        patch(false, t0, t1, lin(t0, t1, a + 0.05, a), lin(t0, t1, b - 0.01, b + 0.02), { c: '#fff', k: TAIL, g: 'tl', cr: 0.3, uv: luv(TLR, t0, a + 0.01, b) }, 0.011);
         patch(false, t1 - 0.12, t1 - 0.03, () => a + 0.05, () => b - 0.01, { c: '#e8983a', k: BLINK, g: 'tl2' }, 0.018);
         // פס אור מחבר בג'יפונים
         if (s.clad) patch(false, 0, t0, () => (a + b) / 2 - 0.008, () => (a + b) / 2 + 0.026, { c: '#7c0c14', k: TAIL, g: 'tl4' }, 0.008);
@@ -987,9 +1024,7 @@
     if (s.bus) {
       // פנסים קדמיים, אחוריים, שלט יעד, דלתות, מראות ומזגן על הגג
       const x0 = 0.74, x1 = 1.2;
-      patch(true, x0, x1, () => 0.8, () => 1.06, { c: '#15171b', k: GLASS, g: 'hl' }, 0.012);
-      patch(true, x0 + 0.03, x0 + 0.21, () => 0.83, () => 1.03, { c: '#dfe6ec', k: HEAD, g: 'hl1' }, 0.02);
-      patch(true, x0 + 0.24, x0 + 0.36, () => 0.85, () => 1.02, { c: '#cfd8df', k: HEAD, g: 'hl2' }, 0.02);
+      patch(true, x0, x1, () => 0.8, () => 1.06, { c: '#fff', k: HEAD, g: 'hl', uv: (x, y) => mapRect(HLR, clamp((Math.abs(x) - x0) / (x1 - x0), 0.01, 0.99), clamp((y - 0.8) / 0.26, 0.02, 0.98)) }, 0.012);
       patch(true, x0 + 0.38, x1 - 0.02, () => 0.85, () => 1.02, { c: '#e8983a', k: BLINK, g: 'hl3' }, 0.02);
       info.hl = [0.92, 0.93, zF];
       patch(false, 0.98, 1.2, () => 0.55, () => 1.05, { c: '#8c0d16', k: TAIL, g: 'tl' }, 0.012);
@@ -1012,8 +1047,7 @@
       B.box(hw - 0.2, hw + 0.13, 2.42, 2.47, zF - 0.14, zF + 0.17, { c: C_TRIM });
     }
     if (s.truck) {
-      patch(true, 0.72, 1.08, () => 0.76, () => 0.98, { c: '#15171b', k: GLASS, g: 'hl' }, 0.012);
-      patch(true, 0.75, 0.93, () => 0.785, () => 0.955, { c: '#dfe6ec', k: HEAD, g: 'hl1' }, 0.02);
+      patch(true, 0.72, 1.08, () => 0.76, () => 0.98, { c: '#fff', k: HEAD, g: 'hl', uv: (x, y) => mapRect(HLR, clamp((Math.abs(x) - 0.72) / 0.36, 0.01, 0.99), clamp((y - 0.76) / 0.22, 0.02, 0.98)) }, 0.012);
       patch(true, 0.95, 1.06, () => 0.785, () => 0.955, { c: '#e8983a', k: BLINK, g: 'hl3' }, 0.02);
       info.hl = [0.85, 0.87, s.L / 2];
       const oz = B.oz, z = (v) => v - oz;
@@ -1060,20 +1094,21 @@
   }
   function wheelParts(B, s, tw, [x, y, z], seg, single) {
     const r = s.wr, h = tw / 2, rc = WHEEL(s.rim), ref = [x, y, z], w = single ? undefined : [x, y, z];
-    const prof = [[-h, r * 0.93], [-h * 0.8, r], [h * 0.72, r], [h, r * 0.94]];
+    const prof = low ? [[-h, r * 0.93], [-h * 0.8, r], [h * 0.72, r], [h, r * 0.94]] : [[-h, r * 0.93], [-h * 0.8, r], [h * 0.66, r], [h * 0.9, r * 0.975], [h, r * 0.94]], deep = single || !low;
     const ring = (px, pr) => Array.from({ length: seg + 1 }, (_, i) => {
       const a = (i / seg) * Math.PI * 2, u = Math.cos(a) * pr, v = Math.sin(a) * pr;
       return [x + px, y + v, z + u];
     });
     const R = prof.slice(single ? 0 : 1).map(([px, pr]) => ring(px, pr));
-    B.grid(R, { c: '#1a1b1d', g: 'tire' + z, ref, w, one: single, cr: 0.5 });
+    B.grid(R, { c: '#131314', g: 'tire' + z, ref, w, one: single, cr: 0.5 });
     // פנים: דופן שטוחה, ואז חישוק שקוע מעט
     const uv = (px, py, pz) => mapRect(rc, 0.5 + (pz - z) / (2 * r * 0.95), 0.5 + (py - y) / (2 * r * 0.95));
-    const outer = ring(h, r * 0.94), c0 = [x + h - 0.045, y, z];
-    if (single) {
-      const mid = ring(h - 0.004, r * 0.72), inn = ring(h - 0.03, r * 0.62);
-      const o = { c: '#fff', k: GLOSS, uv, g: 'face', ref: [x - 1, y, z], w, one: 1 };
-      B.grid([outer, mid, inn], o);
+    const outer = ring(h, r * 0.94), c0 = [x + h - (low ? 0.045 : 0.03), y, z];
+    if (low ? single : deep) {
+      const o = { c: '#fff', k: GLOSS, uv, g: 'face' + z, ref: [x - 1, y, z], w, one: single, cr: 0.86 };
+      // דופן צמיג תפוחה, שפת חישוק בולטת ופנים שקועות
+      const inn = ring(h - (low ? 0.03 : 0.052), r * 0.61);
+      B.grid(low ? [outer, ring(h - 0.004, r * 0.72), inn] : [outer, ring(h + 0.012, r * 0.85), ring(h + 0.004, r * 0.725), ring(h + 0.006, r * 0.68), inn], o);
       for (let i = 0; i < seg; i++) B.tri(inn[i], inn[i + 1], c0, o);
     } else for (let i = 0; i < seg; i++) B.tri(outer[i], outer[i + 1], c0, { c: '#fff', k: GLOSS, uv, g: 'face' + z, ref: [x - 1, y, z], w });
   }
@@ -1098,7 +1133,7 @@
   function carMat(mode, sig) {
     const m = new T.MeshLambertMaterial({ vertexColors: true, map: makeAtlas() });
     const st = !!G.STREET;
-    if (st) G.STREET.paint(m, 'car', 1);
+    if (st) G.STREET.hook(m, 'car', '', '');
     const base = st ? m.onBeforeCompile : null;
     // הקוד שלנו נכנס אחרי ההשתקפות של S.paint (ומשתמש ב־skyAt שלה)
     m.onBeforeCompile = (sh, r) => {
@@ -1111,32 +1146,37 @@
         'varying float vKind; varying float vPnt; varying vec3 vSig; varying vec3 vDst;\n' + sh.vertexShader
         .replace('#include <color_vertex>', '#if defined( USE_COLOR )\nvColor = color;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvColor.xyz = mix( vColor.xyz, instanceColor.xyz, aPaint );\n#endif\n' +
           // vDst: גובה ומיקום על הרכב, וכמה הוא מאובק (קבוע לכל רכב חונה)
-          'vKind = aKind; vPnt = aPaint; vDst = vec3(position.y, position.z + position.x * 0.7, ' + (mode === 'static' ? '\n#ifdef USE_INSTANCING\n0.12 + 0.88 * pow(fract(sin(dot(instanceMatrix[3].xz, vec2(12.99, 78.23))) * 437.58), 1.6)\n#else\n0.3\n#endif\n' : mode === 'drive' ? '0.12' : '0.3') + '); { vec4 sg = ' + src + '; vSig = vec3(sg.x, max(0.0, sg.y * sign(position.x)), ' + (mode === 'static' ? '0.0' : mode === 'drive' ? 'sg.z' : '1.0') + '); }')
+          'vKind = aKind; vPnt = aPaint; vDst = vec3(position.y, position.z + position.x * 0.7, ' + (mode === 'static' ? '\n#ifdef USE_INSTANCING\n0.12 + 0.88 * pow(fract(sin(dot(instanceMatrix[3].xz, vec2(12.99, 78.23))) * 437.58), 1.6)\n#else\n0.12\n#endif\n' : mode === 'drive' ? '0.08' : '0.16') + '); { vec4 sg = ' + src + '; vSig = vec3(sg.x, max(0.0, sg.y * sign(position.x)), ' + (mode === 'static' ? '0.0' : mode === 'drive' ? 'sg.z' : '1.0') + '); }')
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + (mode === 'traffic' ?
           'mat2 rl = mat2(1.0), se = mat2(1.0);\nif (aWh.y > 0.0) { float c1 = cos(aSig.z), s1 = sin(aSig.z); rl = mat2(c1, s1, -s1, c1); objectNormal.yz = rl * objectNormal.yz;\n' +
           'if (aWh.z > 0.5) { float c2 = cos(aSig.w), s2 = sin(aSig.w); se = mat2(c2, -s2, s2, c2); objectNormal.xz = se * objectNormal.xz; } }' : ''))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (mode === 'traffic' ? 'if (aWh.y > 0.0) { vec3 q = transformed - aWh; q.yz = rl * q.yz; q.xz = se * q.xz; transformed = q + aWh; }' : ''));
-      sh.fragmentShader = 'uniform float uNight, uBlink; varying float vKind; varying float vPnt; varying vec3 vSig; varying vec3 vDst;\n' + (st ? G.STREET.NOISE : '') + sh.fragmentShader.replace('#include <fog_fragment>',
+      sh.fragmentShader = 'uniform float uNight, uBlink; varying float vKind; varying float vPnt; varying vec3 vSig; varying vec3 vDst;\n' + (st ? G.STREET.NOISE + G.STREET.ENV : '') + sh.fragmentShader.replace('#include <fog_fragment>',
         '{ float tx = texture2D(map, vUv).r, k = floor(vKind + 0.5);\n' +
         (st ? 'vec3 cV = normalize(cameraPosition - vWPos); if (isOrthographic) cV = vec3(0.577);\n' +
         'vec3 cN = inverseTransformDirection(normal, viewMatrix), cQ = reflect(-cV, cN), cR = skyAt(cQ); float cF = 1.0 - max(dot(cV, cN), 0.0);\n' +
-        // הרחוב שמשתקף בפח: בתים בגוונים שונים, עצים, חלונות מוארים בלילה, ולמטה האספלט
+        // הרחוב האמיתי שצולם סביב השחקן (js/env.js); עד שיש צילום — קו בתים ועצים מדומה
         '{ float az = atan(cQ.x, cQ.z) * 5.0 + dot(vWPos.xz, vec2(0.05, 0.037)), bi = floor(az), bf = fract(az), bh = fract(sin(bi * 78.23) * 437.5), dyl = clamp(dot(uHor, vec3(0.33)), 0.04, 1.0), rf = 0.13 + 0.24 * bh;\n' +
         'vec3 bc = bh < 0.3 ? vec3(0.20, 0.30, 0.12) : mix(vec3(0.62, 0.55, 0.45), vec3(0.42, 0.44, 0.48), fract(bh * 7.3)); if (bh < 0.3) rf *= 0.6 + 0.5 * sin(bf * 3.14159);\n' +
-        'bc *= dyl * 0.8; float wn = step(0.3, bh) * step(0.35, fract(bf * 4.0)) * step(0.45, fract(cQ.y * 26.0)); bc = mix(bc, bc * 0.4 + uNight * vec3(0.55, 0.40, 0.18) * step(0.5, fract(sin(dot(vec2(floor(az * 4.0), floor(cQ.y * 26.0)), vec2(12.9, 78.2))) * 4375.5)), wn);\n' +
-        'cR = mix(bc, cR, smoothstep(rf - 0.02, rf + 0.02, cQ.y)); cR = mix(vec3(0.17, 0.17, 0.18) * dyl, cR, smoothstep(-0.10, 0.015, cQ.y)); }\n' +
+        'bc *= dyl * 0.8; cR = mix(bc, cR, smoothstep(rf - 0.02, rf + 0.02, cQ.y)); cR = mix(vec3(0.17, 0.17, 0.18) * dyl, cR, smoothstep(-0.10, 0.015, cQ.y));\n' +
+        'float eb = max(length(fwidth(cQ)) * 0.12, 0.0015); vec3 er = envAt(cQ, vWPos, eb); er = mix(vec3(0.15, 0.15, 0.16) * dyl, er, smoothstep(-0.36, -0.22, cQ.y)); cR = mix(cR, er, uEnvC.w); }\n' +
         // אבק וכתמי בוץ: בתחתית הדלתות, על הגג ומכסה המנוע, פחות אחרי גשם
         'float dn = vn(vDst.yx * 2.3 + vDst.z * 9.0) * 0.6 + vn(vDst.yx * 9.0) * 0.4, dst = vDst.z * (0.85 * (1.0 - smoothstep(0.22, 0.62 + 0.3 * dn, vDst.x)) + 0.55 * smoothstep(0.55, 0.95, cN.y) * dn + 0.10 * dn) * (1.0 - 0.75 * uWet);\n' +
         'if (k > 2.5 && k < 9.0) dst *= 0.35; if (vKind < -0.5) dst = 0.0;\n' +
-        'float dl = dot(gl_FragColor.rgb, vec3(0.33)) / max(dot(diffuseColor.rgb, vec3(0.33)), 0.05); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.50, 0.44, 0.35) * min(dl, 1.6), clamp(dst, 0.0, 0.7)); cR *= 1.0;\n' +
-        // זכוכית: כהה במבט ישר, מראה בזווית; כרום; לכה שקופה עם ברק שמש על הצבע
-        'if (k == 2.0 || k == 7.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, cR, (0.13 + 0.62 * pow(cF, 3.0)) * smoothstep(0.1, 0.5, tx));\n' +
-        'else if (k == 3.0 || k == 4.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, cR, k == 3.0 ? 0.6 : 0.3);\n' +
-        'else if (k == 1.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, cR, (0.13 + 0.42 * cF * cF) * (1.0 - 0.85 * clamp(dst * 1.4, 0.0, 1.0)) * smoothstep(0.2, 0.6, tx) * vPnt * (0.55 + 0.45 * smoothstep(-0.05, 0.25, cQ.y)));\n' : '') +
+        'float dl = dot(gl_FragColor.rgb, vec3(0.33)) / max(dot(diffuseColor.rgb, vec3(0.33)), 0.05); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.50, 0.44, 0.35) * min(dl, 1.6), clamp(dst, 0.0, 0.7)); \n' +
+        // ברק השמש על הלכה: נקודה חדה והילה רחבה, רק היכן שהשמש באמת מגיעה
+        'float cS = max(dot(cQ, uSunV), 0.0), lt = smoothstep(0.55, 1.05, dl) * smoothstep(-0.05, 0.12, dot(cN, uSunV)), cln = 1.0 - 0.85 * clamp(dst * 1.4, 0.0, 1.0); vec3 sp = uSunC * lt * (pow(cS, 900.0) * 5.0 + pow(cS, 90.0) * 0.35);\n' +
+        // זכוכית: כהה במבט ישר, מראה בזווית; כרום; לכה שקופה מעל הצבע, ופתיתי מתכת שמחשיכים אותו בזווית
+        'if (k == 2.0 || k == 7.0) { float f = (0.10 + 0.80 * pow(cF, 3.0)) * smoothstep(0.1, 0.5, tx); gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - f) + cR * f + sp * 0.9; }\n' +
+        'else if (k == 3.0) gl_FragColor.rgb = gl_FragColor.rgb * 0.3 + cR * 0.75 + sp;\n' +
+        'else if (k > 3.5 && k < 6.5) { float f = 0.12 + 0.6 * pow(cF, 3.0); gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - f) + cR * f + sp * 0.8; }\n' +
+        'else if (k == 1.0) { float pt = smoothstep(0.2, 0.6, tx) * cln, wh = smoothstep(0.55, 0.85, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));\n' +
+        'if (vPnt > 0.5) { float f = (0.105 + 0.68 * pow(cF, 3.2)) * pt; gl_FragColor.rgb *= mix(mix(1.10, 0.74, cF), 1.0, wh); gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - f) + cR * f * 1.15 + sp * pt * 0.8; }\n' +
+        'else { float f = smoothstep(0.45, 0.85, tx) * 0.28; gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - f) + cR * f + sp * f; } }\n' : '') +
         // אורות: נהיגה בלילה, בלם, איתות, חלונות מוארים ושלטים
         'float on = vSig.z, nt = uNight;\n' +
-        'if (k == 4.0) gl_FragColor.rgb += on * nt * vec3(1.5, 1.4, 1.2);\n' +
-        'else if (k == 5.0) gl_FragColor.rgb += on * (nt * vec3(0.55, 0.02, 0.03) + vSig.x * vec3(0.95, 0.10, 0.08));\n' +
+        'if (k == 4.0) gl_FragColor.rgb += on * nt * tx * tx * vec3(2.7, 2.55, 2.2);\n' +
+        'else if (k == 5.0) gl_FragColor.rgb += on * (0.35 + 0.85 * tx) * (nt * vec3(0.55, 0.02, 0.03) + vSig.x * vec3(0.95, 0.10, 0.08));\n' +
         'else if (k == 6.0) gl_FragColor.rgb += on * uBlink * vSig.y * vec3(1.3, 0.62, 0.05);\n' +
         'else if (k == 7.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.90, 0.66) * tx * tx * (0.75 + 0.25 * tx), on * nt * 0.5);\n' +
         'else if (k == 8.0) gl_FragColor.rgb += on * (0.25 + 0.6 * nt) * texture2D(map, vUv).rgb;\n}\n#include <fog_fragment>');

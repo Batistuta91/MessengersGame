@@ -9,6 +9,8 @@
   const U = {
     uTop: { value: new T.Color(0x5fa8e0) }, uHor: { value: new T.Color(0xd8ecf8) },
     uSunV: { value: new T.Vector3(0, 1, 0) }, uSunC: { value: new T.Color(0xffffff) }, uWet: { value: 0 },
+    // פנורמה של הרחוב סביב השחקן (js/env.js), והמקום שבו צולמה; w=0: עוד אין
+    uEnv: { value: new T.DataTexture(new Uint8Array(4), 1, 1) }, uEnvC: { value: new T.Vector4(0, 0, 0, 0) },
   };
   // three r149 לא שולח את cameraPosition לחומרי Lambert (נשאר 0) — מחשבים אותו ממטריצת המבט
   const CAM = 'vec3 stCam() { return -(vec4(viewMatrix[3].xyz, 0.0) * viewMatrix).xyz; }\n#define cameraPosition stCam()\n';
@@ -34,7 +36,13 @@
   }
   const VIEW = 'vec3 wV = normalize(cameraPosition - vWPos);\nif (isOrthographic) wV = vec3(0.577);\n';
 
-  const S = (G.STREET = { U, low, hook, VIEW });
+  // הרחוב המצולם בכיוון d מנקודה wp: תיקון מקבילות על גליל ברדיוס 15 מטר, כך שההשתקפות זורמת בנסיעה. b: טשטוש
+  const ENV = 'uniform sampler2D uEnv; uniform vec4 uEnvC;\n' +
+    'vec3 envAt(vec3 d, vec3 wp, float b) { vec3 p = wp - uEnvC.xyz; p.xz *= min(1.0, 10.0 / max(length(p.xz), 0.01)); float h = max(length(d.xz), 0.02), a = dot(p.xz, d.xz) / h;\n' +
+    'vec3 q = normalize(p + d * ((sqrt(a * a + 225.0 - dot(p.xz, p.xz)) - a) / h)); float v = clamp((asin(clamp(q.y, -1.0, 1.0)) + 0.35) / 1.9208, 0.01, 0.99);\n' +
+    'return texture2DGradEXT(uEnv, vec2(atan(q.x, q.z) / 6.2831853 + 0.5, 1.0 - v), vec2(b, 0.0), vec2(0.0, b * 3.0)).rgb; }\n';
+
+  const S = (G.STREET = { U, low, hook, VIEW, ENV });
   // צבע רכב מבריק: השתקפות שמיים לפי זווית המבט (לא על צמיגים ופלסטיק שחור)
   S.paint = (mat, key, k) => {
     const prev = mat.onBeforeCompile;
