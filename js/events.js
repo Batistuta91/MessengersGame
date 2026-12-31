@@ -692,7 +692,7 @@
       trempBeam.visible = ev.state === 'ride';
       if (ev.state === 'ride') trempBeam.position.set(ev.dest.x, 0, ev.dest.z);
       const n = NP.zaken, d = api.drv;
-      if (ev.state === 'pickup' && d === van && Math.abs(van.v) < 2 && Math.hypot(van.x - n.x, van.z - n.z) < 8) {
+      if (ev.state === 'pickup' && d === van && Math.abs(van.v) < 2 && Math.hypot(van.x - n.x, van.z - n.z) < 11) {
         ev.state = 'ride';
         n.hidden = true;
         n.evIcon = undefined;

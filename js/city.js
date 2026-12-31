@@ -339,12 +339,35 @@
 
     // ================= GPS: המסלול הקצר ביותר ברשת הכבישים (A*) =================
     const gCost = new Float64Array(GN.length), gPrev = new Int32Array(GN.length), gSeen = new Uint32Array(GN.length);
-    let gStamp = 0;
+    let gStamp = 0, gMain = null;
+    // רק כבישים שאפשר באמת לנסוע בהם: כביש שיוצא מגבול המפה חסום שם, וקטע שמגיעים אליו רק מבחוץ מנותק מהעיר.
+    // gMain: 1 = שייך לרשת הראשית שבתוך הגבולות
+    const gOut = (a, b) => {
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 6) || 1;
+      for (let i = 0; i <= n; i++) if (W.out(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n) > -2) return true;
+      return false;
+    };
+    function gNet() {
+      const comp = new Int32Array(GN.length), size = [0];
+      for (const n of GN) { const keep = []; for (let k = 0; k < n.adj.length; k += 3) if (!gOut(n, GN[n.adj[k]])) keep.push(n.adj[k], n.adj[k + 1], n.adj[k + 2]); n.adj = keep; }
+      for (const n of GN) {
+        if (comp[n.id]) continue;
+        const c = size.length, st = [n.id];
+        comp[n.id] = c;
+        let k = 0;
+        while (st.length) { const a = GN[st.pop()].adj; k++; for (let i = 0; i < a.length; i += 3) if (!comp[a[i]]) { comp[a[i]] = c; st.push(a[i]); } }
+        size.push(k);
+      }
+      const big = size.indexOf(Math.max(...size));
+      gMain = Uint8Array.from(comp, (c) => (c === big ? 1 : 0));
+    }
+    const gOk = (o) => !!o.na && !!gMain[o.na.id] && !!gMain[o.nb.id] && !gOut(o.na, o.nb);
     W.route = function (sx, sz, tx, tz, foot) {
+      if (!gMain) gNet();
       // מעדיפים רחוב אמיתי (לא דרך שירות/חניון) אם יש כזה בקרבת מקום
       const snap = (x, z) => {
-        const real = nearestRoad(x, z, 64, (o) => o.rd.t !== 'service');
-        const any = nearestRoad(x, z, 400);
+        const real = nearestRoad(x, z, 64, (o) => o.rd.t !== 'service' && gOk(o));
+        const any = nearestRoad(x, z, 1100, gOk);
         return real && (!any || real.d < any.d + 25) ? real : any;
       };
       const s = snap(sx, sz), t = snap(tx, tz);

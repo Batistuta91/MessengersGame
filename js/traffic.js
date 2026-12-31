@@ -142,7 +142,9 @@
       const offset = rnd() * 16;
       // רחוב צדדי שנכנס לכביש ראשי: רמזור רק אחד ל־120 מטר, אחרת עומדים באדום בכל בלוק
       if (new Set(inc.filter((e) => e.speed > 9).map(axisOf)).size < 2 && signals.some((s) => Math.hypot(s.n.x - n.x, s.n.z - n.z) < 120)) continue;
-      const sig = { n, offset, heads: [], grp: new T.Group(), need: [0, 0], came: [0, 0] };
+      // הציר הראשי בצומת (דרך רמתיים, או הכביש המהיר והרחב יותר): מקבל ירוק ארוך יותר. ‎-1‎ = שני הכבישים שווים
+      const wt = [0, 1].map((a) => Math.max(0, ...inc.filter((e) => axisOf(e) === a).map((e) => (e.sp ? 100 : 0) + e.speed * 2 + e.w))), main = Math.abs(wt[0] - wt[1]) < 2 ? -1 : wt[0] > wt[1] ? 0 : 1;
+      const sig = { n, offset, main, heads: [], grp: new T.Group(), need: [0, 0], came: [0, 0] };
       scene.add(sig.grp);
       n.signal = sig;
       signals.push(sig);
@@ -218,6 +220,10 @@
       for (const ax of [0, 1]) {
         const t = (sigClock + s.offset + (ax ? PERIOD / 2 : 0)) % PERIOD;
         if (t > 3 && t < 9 && !s.came[ax] && s.need[1 - ax]) s.offset += 9 - t;
+        // רחוב צדדי: מספיקות 5 שניות אם בכביש הראשי מחכים. בראשי: הירוק נמשך עוד 8 שניות כל עוד מגיעים אליו רכבים
+        else if (ax === 1 - s.main && s.main >= 0 && t > 5 && t < 9 && s.need[s.main]) s.offset += 9 - t;
+        else if (ax === s.main && t > 8.5 && t < 9 && s.came[ax]) { if (s.ext > 0) { s.offset -= dt; s.ext -= dt; } }
+        else if (ax === s.main && t < 2) s.ext = 8;
       }
     }
     function updateSignals(dt) {
