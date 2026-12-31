@@ -3647,7 +3647,6 @@
   }
   // ================= GPS =================
   // יעד ידני (בית חב״ד / הטנק) גובר על יעד המשימה; המסלול מחושב מחדש כל ~0.7 שנ׳
-  const NAV = G.makeNav ? G.makeNav({ scene, W, onCancel: () => { gps.dest = null; gps.t = 0; refreshGpsBtns(); toast('📍 הניווט בוטל'); } }) : null;
   const gps = { dest: null, route: null, color: '#b07cff', t: 0, hintT: 40 };
   function gpsTarget() {
     if (gps.dest === 'home') return W.places.chabadDoor;
@@ -3659,7 +3658,6 @@
   function refreshGpsBtns() {
     $('gps-home').classList.toggle('on', gps.dest === 'home');
     $('gps-tank').classList.toggle('on', gps.dest === 'tank');
-    if (NAV) NAV.reset();
   }
   function setGps(kind) {
     if (gps.dest === kind) {
@@ -3667,7 +3665,7 @@
       toast('📍 הניווט בוטל');
     } else {
       gps.dest = kind;
-      toast(kind === 'home' ? '📍 מסלול לבית חב״ד — עקבו אחרי החצים הצהובים' : '📍 מסלול לטנק המבצעים — עקבו אחרי החצים הצהובים', 'gold');
+      toast(kind === 'home' ? '📍 המסלול לבית חב״ד מסומן במפה' : '📍 המסלול לטנק המבצעים מסומן במפה', 'gold');
     }
     A.click();
     gps.t = 0;
@@ -3708,10 +3706,6 @@
     } else if (gps.route) gps.route[0] = [px, pz];
   }
   const navName = () => (gps.dest === 'home' ? 'בית חב״ד' : gps.dest === 'tank' ? 'טנק המבצעים' : gps.dest === 'exit' ? 'יציאה ל' + CITY_NAMES[gps.exit.to] : (gps.point && gps.point.name) || 'היעד');
-  function navTick(dt) {
-    const t = gps.dest && gpsTarget(), p = drv || player;
-    NAV.update(dt, { on: !!t && !inMall && !(drv && (drv.bus || drv.auto)), route: gps.route, x: p.x, z: p.z, h: drv ? drv.h : player.rot, drive: !!drv, end: t || p, name: navName() });
-  }
   // ================= מפה גדולה (M): כל העיר, יעדים, ונקודת ציון בלחיצה =================
   const bm = $('bigmap'), bmc = $('bigmap-c'), bmx = bmc.getContext('2d');
   let bmImg = null, bmImgS = 1, bmv = null;
@@ -3950,7 +3944,7 @@
     $('bm-info').innerHTML = '<b></b> · ' + G.NAV.dist(R.len);
     $('bm-info').firstChild.textContent = '📍 ' + navName();
   }
-  $('bm-go').addEventListener('click', () => { closeBigMap(); A.click(); toast('🧭 יוצאים! עקבו אחרי החצים הצהובים על הכביש', 'gold'); });
+  $('bm-go').addEventListener('click', () => { closeBigMap(); A.click(); toast('🧭 יוצאים! המסלול מסומן בצהוב במפה הקטנה', 'gold'); });
   $('bm-off').addEventListener('click', () => { gps.dest = null; bmRefresh(); });
   $('minimap').addEventListener('click', openBigMap);
   // רשימת המקומות בעיר, מהקרוב לרחוק
@@ -4165,7 +4159,7 @@
     refreshGpsBtns();
     updateGps(0.01);
     A.click();
-    toast('🚐 ' + (drv === van ? 'סעו' : 'עלו על טנק המבצעים וסעו') + ' ליציאה מהעיר, ל' + CITY_NAMES[to] + ' — עקבו אחרי החצים הצהובים', 'gold');
+    toast('🚐 ' + (drv === van ? 'סעו' : 'עלו על טנק המבצעים וסעו') + ' ליציאה מהעיר, ל' + CITY_NAMES[to] + ' — המסלול מסומן במפה', 'gold');
   }
   // שלט ירוק וטבעת זוהרת בכל יציאה מהעיר (רק כשהעיר השכנה פתוחה)
   let exitArmed = false, exitTipT = 0;
@@ -4338,7 +4332,6 @@
     if (SHOP) SHOP.idle(dt, drv || player);
     for (const v of vehicles) v.hornCd -= dt;
     updateGps(dt);
-    if (NAV) navTick(dt);
     if (EV) EV.update(dt, S.mission.status === 'active' || !!M.activeQuest() || mode !== 'play');
     if (CL) CL.update(dt, t);
     updateScape(dt);
