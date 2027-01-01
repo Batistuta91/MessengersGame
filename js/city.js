@@ -1638,10 +1638,10 @@
       return best;
     }
     // חזית הבניין: הצלע הארוכה מספיק שהכי קרובה לכביש ופונה אליו
-    function frontOf(b) {
+    function frontOf(b, minL) {
       let best = null, bs = 1e9;
       for (const e of b.edges) {
-        if (e.L < 3) continue;
+        if (e.L < (minL || 3)) continue;
         const r = nearestRoad(e.mx, e.mz, 120, (o) => o.rd.t !== 'service');
         if (!r) continue;
         const toR = Math.hypot(r.x - e.mx, r.z - e.mz) || 1;
@@ -1675,6 +1675,9 @@
     const SP = W.spots;
     const placeName = (he, en, x, z, r) => W.places.push({ he, en, x, z, r });
 
+    // החזית של בית חב״ד: דלת, חלונות, לוח מודעות ועמדת תפילין (js/chabad.js)
+    const chabadFront = (id, CH, g) => G.CHABAD && G.RIDE_KIT && G.CHABAD.front({ id, CH, g, W, fuse: G.RIDE_KIT.fuse, circle: (x, z, r) => circLocal(CH, x, z, r) });
+
     // ================= פתח תקווה (פרק 2) =================
     function storyPT() {
       // בית חב״ד האמיתי של פתח תקווה (נקודה במפה) — הבניין הקרוב אליו
@@ -1683,10 +1686,9 @@
       const CH = frontOf(chB);
       W.chabadFrame = CH;
       const chG = grp(CH);
-      put(new T.Mesh(new T.PlaneGeometry(1.7, 2.5), lam(0xffd23f)), 0, 1.25, 0.04, chG);
-      put(new T.Mesh(new T.PlaneGeometry(1.3, 2.2), lam(0x6b3e1f)), 0, 1.1, 0.05, chG);
       boxMesh(2.2, 0.15, 0.6, lam(0x9a9a9a), 0, 0.075, 0.32, chG);
-      sign('בית חב״ד פתח תקווה', 4.2, 0.75, 0, 2.95, 0.06, { w: 144, h: 26, size: 15, bg: '#1b3a8a', fg: '#ffffff', border: '#ffd23f', lit: true }, chG);
+      chabadFront('pt', CH, chG);
+      sign('בית חב״ד פתח תקווה', 4.2, 0.75, 0, 2.99, 0.17, { w: 144, h: 26, size: 15, bg: '#ffd21f', fg: '#1b2c6a', border: '#1b2c6a', lit: true }, chG);
       const fw = Math.min(CH.w / 2 - 0.4, 5);
       makeLights([-fw, 3.6, 0.2], [fw, 3.6, 0.2], 12, chG);
       W.places.chabadDoor = spot(CH, 0, 0.7);
@@ -1802,16 +1804,14 @@
     }
 
     // ================= ראש העין (פרק 3) =================
-    // בית חב״ד במרכז הוותיק, ליד שכונת הרמב״ם — אפשר ללכת ממנו ברגל לבתי הכנסת ולפארק לב העיר
     function storyRH() {
-      const chB = buildingNear(-1420, -330, (b) => b.area > 90 && b.area < 600 && b.levels <= 3 && !b.name);
+      const chB = buildingNear(-318, -322); // יהודה הלוי 41, הכתובת האמיתית
       const CH = frontOf(chB);
       W.chabadFrame = CH;
       const chG = grp(CH);
-      put(new T.Mesh(new T.PlaneGeometry(1.7, 2.5), lam(0xffd23f)), 0, 1.25, 0.04, chG);
-      put(new T.Mesh(new T.PlaneGeometry(1.3, 2.2), lam(0x6b3e1f)), 0, 1.1, 0.05, chG);
       boxMesh(2.2, 0.15, 0.6, lam(0x9a9a9a), 0, 0.075, 0.32, chG);
-      sign('בית חב״ד ראש העין', 4.2, 0.75, 0, 2.95, 0.06, { w: 144, h: 26, size: 15, bg: '#1b3a8a', fg: '#ffffff', border: '#ffd23f', lit: true }, chG);
+      chabadFront('rh', CH, chG);
+      sign('בית חב״ד ראש העין', 4.2, 0.75, 0, 2.99, 0.17, { w: 144, h: 26, size: 15, bg: '#1b3a8a', fg: '#ffffff', border: '#ffd23f', lit: true }, chG);
       const fw = Math.min(CH.w / 2 - 0.4, 5);
       makeLights([-fw, 3.6, 0.2], [fw, 3.6, 0.2], 12, chG);
       W.places.chabadDoor = spot(CH, 0, 0.7);
@@ -1875,14 +1875,14 @@
         SP.zoneYahya = roadSpot(RB.road, 8);
         placeName('שכונת הרמב״ם', 'Rambam Quarter', RB.x, RB.z, 40);
       }
-      // ---------- פארק לב העיר: מדורת ל״ג בעומר ----------
+      // ---------- פארק לב העיר, ומדורת ל״ג בעומר בפארק השכונתי — הליכה קצרה מבית חב״ד ----------
       {
         const pa = areaBy(/לב העיר/);
         const [cx, cz] = pa ? centroidOf(pa.p) : [-1088, -376];
-        let bx = cx, bz = cz;
+        placeName('פארק לב העיר', 'Lev HaIr Park', cx, cz, 30);
+        let bx = -651, bz = -174;
         for (let k = 0; k < 20 && !isFree(bx, bz, 3); k++) bx += 2;
         SP.bonfire = { x: bx, z: bz };
-        placeName('פארק לב העיר', 'Lev HaIr Park', cx, cz, 30);
       }
       // ---------- מקומות נוספים בעיר ----------
       // [שם במפה, עברית, אנגלית, מיקום משוער] — כשיש כמה התאמות (למשל שני ״שוק ראש העין״) לוקחים את הקרובה למיקום המשוער
@@ -1984,14 +1984,13 @@
     // מקומות הסיפור: לכל עיר משלה (הוד השרון — פרק 1, פתח תקווה — פרק 2, ראש העין — פרק 3)
     function storyHod() {
       // ================= בית חב״ד =================
-      const chB = buildingNear(285, -175, (b) => b.area > 90 && b.area < 450 && b.levels <= 3 && !b.name && !b.gable);
-      const CH = frontOf(chB);
+      const chB = buildingNear(304, -106); // הבנים 10, הכתובת האמיתית
+      const CH = frontOf(chB, 12);
       W.chabadFrame = CH;
       const chG = grp(CH);
-      put(new T.Mesh(new T.PlaneGeometry(1.7, 2.5), lam(0xffd23f)), 0, 1.25, 0.04, chG);
-      put(new T.Mesh(new T.PlaneGeometry(1.3, 2.2), lam(0x6b3e1f)), 0, 1.1, 0.05, chG);
       boxMesh(2.2, 0.15, 0.6, lam(0x9a9a9a), 0, 0.075, 0.32, chG);
-      sign('בית חב״ד', 2.8, 0.7, 0, 2.95, 0.06, { w: 96, h: 24, size: 16, bg: '#1b3a8a', fg: '#ffffff', border: '#ffd23f', lit: true }, chG);
+      const wallF = chabadFront('hod', CH, chG);
+      sign('בית חב״ד', 2.8, 0.7, 0, 2.97, 0.17, { w: 96, h: 24, size: 16, bg: '#1b3a8a', fg: '#ffffff', border: '#ffd23f', lit: true }, chG);
       W.places.chabadDoor = spot(CH, 0, 0.7);
       SP.moshe = spot(CH, -1.3, 1.4);
       SP.playerStart = spot(CH, 0.3, 2.3);
@@ -2019,6 +2018,8 @@
       L2.visible = L2roof.visible = L3.visible = false;
       chG.add(L2, L2roof, L3);
       const chH = chB.h;
+      const eaves = G.CHABAD && G.RIDE_KIT ? G.CHABAD.eaves(chB, chH, G.RIDE_KIT.fuse) : null;
+      if (eaves) scene.add(eaves);
       sign('בית חב״ד', 6, 1.5, 0, chH + 1.0, -0.5, { w: 128, h: 32, size: 22, bg: '#1b3a8a', fg: '#ffd23f', border: '#ffd23f', lit: true }, L2roof);
       sign('מטבח שבת', 2.2, 0.55, 2.4, 2.1, 0.06, { w: 96, h: 24, size: 15, bg: '#ffd23f', fg: '#1b3a8a', border: '#1b3a8a', lit: true }, L2);
       boxMesh(2.4, 0.08, 0.9, lam(0xffffff), 2.0, 0.82, 2.4, L2);
@@ -2074,18 +2075,16 @@
       chG.add(L4);
       {
         const fw4 = Math.max(9, Math.min(CH.w + 1.5, 15)), fh = chH + 3.2 + 1.2;
-        const brick = G.canvasTex(32, 32, (g) => {
-          g.fillStyle = '#8e3b2c';
-          g.fillRect(0, 0, 32, 32);
-          for (let y = 0; y < 32; y += 4)
-            for (let x = 0; x < 32; x += 8) {
-              const ox = (y / 4) % 2 ? 4 : 0;
-              g.fillStyle = ['#9a4232', '#86372a', '#a1493a', '#8e3b2c'][((x + y) / 4) % 4];
-              g.fillRect(x + ox, y, 7, 3);
+        const brick = G.canvasTex(128, 128, (g) => {
+          g.fillStyle = '#b3a18d';
+          g.fillRect(0, 0, 128, 128);
+          for (let y = 0; y < 16; y++)
+            for (let x = -1; x < 6; x++) {
+              const u = ((x + 6) % 6) * 7 + y * 5;
+              g.fillStyle = ['#9a4636', '#8a3b2d', '#a5503f', '#933f30', '#7f3528', '#a04a3a', '#8e3d2f'][u % 7];
+              g.fillRect(x * 21.333 + (y % 2) * 10.667 + 0.6, y * 8 + 0.6, 20.1, 6.8);
             }
-          g.fillStyle = '#c9b8a6';
-          for (let y = 3; y < 32; y += 4) g.fillRect(0, y, 32, 1);
-        }, true);
+        }, true, true);
         brick.repeat.set(fw4 / 2.5, fh / 2.5);
         const brickMat = lam(0xffffff, { map: brick });
         const white = lam(0xf2ede4), dark = lam(0x1d2733);
@@ -2109,7 +2108,7 @@
         for (let r = 0; r < 3; r++)
           for (let k = 0; k < cols; k++) {
             const x = (k - (cols - 1) / 2) * (fw4 / cols), y = 1.9 + r * 3.2;
-            if (r === 0 && Math.abs(x) < 2.2) continue;
+            if (r === 0) continue;
             boxMesh(1.1, 1.6, 0.1, white, x, y, 0.56, L4);
             boxMesh(0.85, 1.35, 0.12, dark, x, y - 0.05, 0.58, L4);
             const arch = new T.Mesh(new T.CylinderGeometry(0.55, 0.55, 0.1, 12, 1, false, -Math.PI / 2, Math.PI), white);
@@ -2117,17 +2116,10 @@
             arch.position.set(x, y + 0.8, 0.56);
             L4.add(arch);
           }
-        // שלוש דלתות כניסה קשתיות ומדרגות
-        for (const x of [-1.3, 0, 1.3]) {
-          boxMesh(1.0, 2.3, 0.12, lam(0x5a3a1a), x, 1.15, 0.58, L4);
-          const da = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 0.12, 12, 1, false, -Math.PI / 2, Math.PI), lam(0x5a3a1a));
-          da.rotation.x = Math.PI / 2;
-          da.position.set(x, 2.3, 0.58);
-          L4.add(da);
-        }
+        // מדרגות רחבות לפני הדלת
         boxMesh(4.6, 0.18, 1.0, lam(0xbdb6aa), 0, 0.09, 0.9, L4);
         boxMesh(4.2, 0.18, 0.6, lam(0xc9c2b6), 0, 0.27, 0.75, L4);
-        sign('770', 2.0, 0.8, 0, 3.0, 0.62, { w: 64, h: 26, size: 20, bg: '#f2ede4', fg: '#1b3a8a', border: '#1b3a8a', lit: true }, L4);
+        sign('770', 2.0, 0.72, 0, 3.02, 0.72, { w: 64, h: 26, size: 20, bg: '#f2ede4', fg: '#1b3a8a', border: '#1b3a8a', lit: true }, L4);
         sign('מרכז השליחות', 4.4, 0.7, 0, fh + 4.2, 0.6, { w: 128, h: 24, size: 15, bg: '#1b3a8a', fg: '#ffd23f', border: '#ffd23f', lit: true }, L4);
         makeLights([-fw4 / 2, fh + 0.2, 0.7], [fw4 / 2, fh + 0.2, 0.7], 18, L4, 0.2);
       }
@@ -2136,7 +2128,9 @@
         L2.visible = l >= 2;
         L2roof.visible = l === 2;
         L3.visible = l >= 3;
+        if (eaves) eaves.visible = l < 3;
         L4.visible = l >= 4;
+        if (wallF) wallF.position.z = l >= 4 ? 0.5 : 0;
         if (l >= 2 && !l2Applied) {
           l2Applied = true;
           circLocal(CH, 2.0, 2.4, 1.2);

@@ -2058,7 +2058,8 @@
       mode = 'matzah';
       MZ.open();
     } else if (cur.kind === 'door') {
-      if (CITY !== 'hod') toast('בית חב״ד ' + CITY_NAMES[CITY] + ' — ' + npcById.moshe.def.name + ' מארח אתכם כאן 💙');
+      if (SHOP && SHOP.openHouse) SHOP.openHouse();
+      else if (CITY !== 'hod') toast('בית חב״ד ' + CITY_NAMES[CITY] + ' — ' + npcById.moshe.def.name + ' מארח אתכם כאן 💙');
       else openPanel();
     }
     else if (cur.kind === 'walker') {
@@ -2602,9 +2603,10 @@
     show($('panel'), true);
     A.click();
   }
+  const canUpgrade = (n) => (n === 2 && S.mission.status === 'complete') || (n === 3 && M.canUpgrade(3)) || (n === 4 && M.canUpgrade(4));
   function renderPanel() {
     const nextLv = S.chabadLevel + 1;
-    const canUp = (nextLv === 2 && S.mission.status === 'complete') || (nextLv === 3 && M.canUpgrade(3)) || (nextLv === 4 && M.canUpgrade(4));
+    const canUp = canUpgrade(nextLv);
     const lockText = { 2: 'נפתח אחרי השלמת משימה 1', 3: 'נפתח אחרי משימה 4, ״האור הגדול״', 4: 'נפתח אחרי פרק 2 בפתח תקווה' };
     let h = '<div class="pn-stats"><div><b>' + Math.round(S.joy) + '</b><span>שמחה ושליחות · רמה ' + joyLevel(S.joy) + '</span></div><div><b>' + S.community + '</b><span>קשרים בקהילה</span></div><div><b>' + S.volunteers + '</b><span>מתנדבים</span></div></div><ol class="levels">';
     LEVELS.forEach((L, i) => {
@@ -3170,6 +3172,8 @@
     onOpen: () => { mode = 'shop'; player.moving = false; },
     onClose: () => { mode = 'play'; },
     tefillin: startTefillin,
+    panel: () => openPanel(),
+    canUp: () => canUpgrade(S.chabadLevel + 1),
     closed: () => !!(M && M.noVehicles && M.noVehicles()),
   }) : null;
   FB = G.makeFootball ? G.makeFootball({
@@ -4803,7 +4807,7 @@
     // ההגדרה יכולה להשתנות מהתפריט או מטעינת שמירה
     if ((S.settings.quality || 'auto') !== qMode) perf.setMode((qMode = S.settings.quality || 'auto'));
     perf.frame(raw, (mode === 'play' || mode === 'ball') && !document.hidden);
-    const dt = Math.min(0.05, raw / 1000);
+    const dt = Math.max(0, Math.min(0.05, raw / 1000));
     last = now;
     tick(dt);
     if (renderer.gpuMark) renderer.gpuMark();

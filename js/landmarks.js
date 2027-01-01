@@ -72,7 +72,12 @@
       // המרכז הגריאטרי, ומגדלי הזכוכית של פארק המשרדים מול שרונים
       [477, 1896, { fam: 'slab', lv: 4, t: '#e2dccd', a: '#b9ad95', al: 'WIDE', mA: 0x555, pat: 0, bal: null, k: 0, gk: 0 }],
       ...[[656, 2391], [713, 2395], [773, 2397]].map(([x, z]) => [x, z, { fam: 'office', lv: 11, t: '#d8d2c4', a: '#5f7d92', m: 'CURTAIN', al: 'CURTAIN', mA: 0xfff, pat: 0, k: 4, gk: 4, cw: 3.6, fins: 0 }]),
+      // בית חב״ד, הבנים 10 פינת ישורון: שתי קומות בטיח בז׳ (צילום רחוב 2018)
+      [304, -106, { fam: 'slab', lv: 2, gb: 0, t: '#eadbb9', a: '#d8c69e', al: 'LOGGIA', shut: 1, mA: 0x492, pat: 0, bal: null, k: 0, gk: 0, stair: 0 }],
     ],
+    // בתי חב״ד: רוטשילד 88 פינת דוד פרנקפורטר — בניין שיכון בן שלוש קומות; יהודה הלוי 41 — בית קטן בטיח בהיר
+    pt: [[-674, -92, { fam: 'slab', lv: 3, gb: 0, t: '#c9aa83', a: '#e6dfd0', al: 'LOGGIA', shut: 1, mA: 0x5b6, pat: 0, bal: null, k: 0, gk: 0, stair: 0 }]],
+    rh: [[-318, -322, { fam: 'house', lv: 2, gb: 0, t: '#f2e6c9', k: 0, gk: 0, bal: null }]],
   };
   function looks(id, B, pip, canGable) {
     for (const [x, z, q] of LOOKS[id] || []) {

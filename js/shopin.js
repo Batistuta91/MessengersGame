@@ -39,8 +39,8 @@
   // החנויות המיוחדות של דרך רמתיים: נתונים וציוד ב־js/shopx.js
   const X = G.SHOPX || {};
   BR.gf = 'הגפן';
-  Object.assign(PRICE, X.PRICE);
-  Object.assign(NOTE, X.NOTE);
+  Object.assign(PRICE, X.PRICE, { hcake: 0 });
+  Object.assign(NOTE, X.NOTE, { hcake: 'עוגה היא מאפה מדגן שאינו לחם' });
   const foodOf = (d) => FOOD[d.k] || (d.k === 18 && X.FOOD[d.m]) || null;
 
   // ================= דגמים קטנים (מטרים, הבסיס ב־y=0) =================
@@ -66,7 +66,7 @@
     croissant: () => { const L = []; for (let i = -3; i <= 3; i++) L.push([sph(0.034 - Math.abs(i) * 0.006), i % 2 ? '#d1893a' : '#c47a2e', i * 0.026, 0.028, i * i * 0.006, 0, 0, 0, 0.85, 0.85, 1.15]); return L; },
     burekas: () => [[new T.CylinderGeometry(0.085, 0.085, 0.035, 3), '#d39a48', 0, 0.02, 0], [new T.CylinderGeometry(0.06, 0.08, 0.018, 3), '#e2b364', 0, 0.044, 0]].concat([[0, 0], [0.02, 0.02], [-0.02, 0.015], [0.005, -0.03], [0.012, 0.038]].map(([x, z]) => [sph(0.004), '#f7ecd0', x, 0.054, z])),
   };
-  Object.assign(ITEM, X.ITEM);
+  Object.assign(ITEM, X.ITEM, { hcake: ITEM.cake });
   const at = (L, x, y, z, ry, k) => {
     // הזזה של דגם שלם: מוסיפים לכל חלק מיקום; סיבוב סביב y
     const c = Math.cos(ry || 0), s = Math.sin(ry || 0); k = k || 1;
@@ -345,6 +345,7 @@
 
     // ---------- מה עושים בכל חנות ----------
     function home(t) {
+      if (room.house) return G.CHABAD.menu(house, t);
       const k = cur.k, L = [];
       if (foodOf(cur)) for (const it of foodOf(cur)) L.push([it[0] + NIS(PRICE[it[1]]), () => buy(it)]);
       if (k === 4) L.push(['📖 לקרוא משפט', read], ['🎁 ספר לבית חב״ד' + NIS(PRICE.book), () => gift('book', 'ספר חדש לספרייה', '📚')]);
@@ -397,7 +398,7 @@
     }
     // עבודה קצרה: שלוש שאלות, תשלום על כל תשובה נכונה מהפעם הראשונה. אחר כך הפסקה של כמה דקות
     function work(j) {
-      const T0 = S().workT || (S().workT = {}), id = key(), left = Math.ceil(((T0[id] || 0) + 480000 - Date.now()) / 60000);
+      const T0 = S().workT || (S().workT = {}), id = key() + (j.id || ''), left = Math.ceil(((T0[id] || 0) + 480000 - Date.now()) / 60000);
       if (left > 0 && left < 9) return say('סיימנו להיום הכול, תודה! תחזור בעוד ' + (left === 1 ? 'דקה' : left + ' דקות') + '.');
       const R = Math.random, pool = j.q ? j.q.slice().sort(() => R() - 0.5).slice(0, 3) : [0, 1, 2].map(() => j.make(R));
       let i = 0, good = 0;
@@ -406,13 +407,13 @@
           room.serve(null);
           T0[id] = Date.now();
           if (j.joy) { joy(good * j.joy); if (good) toast('🎈 +' + good + ' שמחה', 'gold'); } else if (good) { api.earn(good * j.pay, 'עבודה טובה!'); wallet(); }
-          if (once('work')) api.addCommunity(1);
+          if (once('work' + (j.id || ''))) api.addCommunity(1);
           if (A.success && good) A.success();
           api.save();
           return home(good ? j.end : 'לא נורא, גם ככה למדנו משהו.');
         }
         const [t, ok, b, c, it] = pool[i++], ops = [ok, b, c].sort(() => R() - 0.5);
-        room.serve(it || null);
+        if (!room.house) room.serve(it || null);
         say(i + '/' + pool.length + ' · ' + t);
         let first = true;
         const ask = () => menu(ops.map((o) => [o, () => {
@@ -439,7 +440,7 @@
     const back = ['↩ חזרה', () => { if (cur.k === 6) room.dressMe(look()); home('מה עוד אפשר בשבילך?'); }, { dim: true }];
     function buy([name, id, br]) {
       if ((S().money || 0) < PRICE[id]) return buyFor(PRICE[id]);
-      room.serve(id);
+      room.serve(room.house ? plate(id) : id);
       const bread = br === 'ha', opts = [br], r = Math.random, all = Object.keys(BR).filter((b) => b !== br);
       while (opts.length < 3) opts.push(all.splice((r() * all.length) | 0, 1)[0]);
       opts.sort(() => r() - 0.5);
@@ -457,6 +458,7 @@
       }]).concat([['↩ התחרטתי', () => { room.serve(null); home('אין בעיה. משהו אחר?'); }, { dim: true }]]));
       ask();
     }
+    const plate = (id) => { const L = at(ITEM[id](), 0, 0.012, 0, 0.3, 1.5); L.push([cyl(0.17, 0.13, 0.014, 30), '#fbfaf5', 0, 0.006, 0]); return L; };
     let qi = (Math.random() * QUOTES.length) | 0;
     function read() { const [a, b] = QUOTES[qi++ % QUOTES.length]; if (once('read')) joy(1); say(a + ' — ' + b); }
     function gift(id, name, ic, cost) {
@@ -514,6 +516,15 @@
     }
     const hats2 = () => { const t = q('.si-say span').textContent; hats(); say(t); };
     function glasses() { menu(GLASS.map(([n, v, c]) => [n + (owned(n, c) ? '' : NIS(c)), () => { if (!own(n, c)) return; change({ glasses: v }, v === 'sun' ? 'וואו, שליח של הוליווד!' : v ? 'עכשיו רואים אותך חכם יותר.' : 'גם בלי נראה מצוין.'); const t = q('.si-say span').textContent; glasses(); say(t); }, { on: v === (look().glasses || null) }]).concat([back])); say('איזה זוג נמדוד?'); }
+
+    // ---------- בית חב״ד (js/chabad.js) ----------
+    const house = { api, say, menu, joy, once, work, tef, tefToday, coin, buy, read, S, close: () => close(), get room() { return room; } };
+    const HD = G.CHABAD && W.places.chabadDoor ? { k: 30, v: 0, name: G.CHABAD.INFO[api.city].name, c: '#1b3a8a', x: W.places.chabadDoor.x, z: W.places.chabadDoor.z } : null;
+    function makeHouse(d) {
+      const lv = api.city === 'hod' ? S().chabadLevel : 3, m = G.CHABAD.room({ id: api.city, lv, got: (S().house || {})[api.city], day: S().day || 0, isTouch, ver: api.ver, low: isTouch && S().settings && S().settings.quality === 'low', fuse: kit().fuse });
+      m.lv = lv;
+      return m;
+    }
 
     // ---------- משלוחים: לוקחים חבילה מחנות לכתובת בעיר ----------
     const WHAT = ['פיצה', 'פלאפל', 'קניות', 'קפה ומאפה', 'ספר', 'זר פרחים', '', 'בורקס', '', 'ירקות', '', 'שווארמה'];
@@ -593,19 +604,19 @@
       cur = d;
       openAt = performance.now();
       api.onOpen();
-      if (room && room.door !== d) { room.dispose(); room = null; }
-      if (!room) { room = makeRoom({ door: d, isTouch, ver: api.ver, snip: () => A.snip && A.snip() }); room.door = d; }
+      if (room && (room.door !== d || d === HD)) { room.dispose(); room = null; }
+      if (!room) { room = d === HD ? makeHouse(d) : makeRoom({ door: d, isTouch, ver: api.ver, snip: () => A.snip && A.snip() }); room.door = d; }
       if (room.salon) room.dressMe(d.k === 6 ? look() : look());
       warm = 0; last = 0; dirty = false;
       q('.si-name').textContent = d.name;
-      q('.si-say b').textContent = room.who;
+      q('.si-say b').textContent = room.host || room.who;
       q('.si-wait span').textContent = 'נכנסים ל' + d.name + '…';
       root.classList.remove('hidden', 'off');
       root.classList.add('wait');
       document.body.classList.add('in-shop');
       waitT = 0;
       A.door && A.door('car');
-      home(d.k > 11 ? X.hi(d) : HI[d.k]);
+      home(d === HD ? '' : d.k > 11 ? X.hi(d) : HI[d.k]);
     }
     const GOT = Object.entries(X.GIFT || {}).map(([id, g]) => [id, g[1] + ' ' + g[3]]);
     let waitT = 0;
@@ -621,7 +632,7 @@
       api.onClose();
     }
     return {
-      get active() { return !!cur; }, get room() { return room; }, get door() { return cur; }, doors: D, act, close, open,
+      get active() { return !!cur; }, get room() { return room; }, get door() { return cur; }, doors: D, act, close, open, openHouse: HD && (() => open(HD)),
       get list() { return list.map((l) => l[0]); },
       get boost() { return boost > 0; },
       jobHTML() {
@@ -649,7 +660,7 @@
         if (boost > 0) boost -= dt;
         jobTick(dt, p);
         const b = S().bag, c = W.places.chabadDoor;
-        if (b && c && Math.hypot(p.x - c.x, p.z - c.z) < 5) for (const [id, t] of [['flowers', '💐 הזר לשבת עומד על השולחן בבית חב״ד'], ['book', '📚 הספר החדש נכנס לספרייה של בית חב״ד'], ['candles', '🕯️ נרות השבת הגיעו לבית חב״ד'], ...GOT]) if (b[id]) { delete b[id]; api.addJoy(5); api.addCommunity(1); toast(t + ' · +5 שמחה', 'gold'); api.save(); break; }
+        if (b && c && Math.hypot(p.x - c.x, p.z - c.z) < 5) for (const [id, t] of [['flowers', '💐 הזר לשבת עומד על השולחן בבית חב״ד'], ['book', '📚 הספר החדש נכנס לספרייה של בית חב״ד'], ['candles', '🕯️ נרות השבת הגיעו לבית חב״ד'], ...GOT]) if (b[id]) { delete b[id]; { const H = S().house || (S().house = {}), h = H[api.city] || (H[api.city] = {}); h[id] = (h[id] || 0) + 1; } api.addJoy(5); api.addCommunity(1); toast(t + ' · +5 שמחה', 'gold'); api.save(); break; }
       },
       interactable(p) {
         let best = null, bd = 1.75;
