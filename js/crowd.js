@@ -8,7 +8,7 @@
   // אביזרים ותכונות לבוש — ביט לכל אחד; השיידר מקפל לנקודה חלקים שלא נבחרו לאותו אדם
   const B = {
     HAIR: 1, KIPPAH: 2, HAT: 4, BEARD: 8, JACKET: 16, SKIRT: 32, PACK: 64, BAG: 128, SHORT: 256, SHORTS: 512, CAP: 1024,
-    GLASSES: 2048, TZITZIT: 4096, LONG: 8192, TICHEL: 16384, HANDBAG: 32768, SNEAK: 65536, BUN: 131072, PHONE: 262144, STRIPES: 524288,
+    GLASSES: 2048, TZITZIT: 4096, LONG: 8192, TICHEL: 16384, HANDBAG: 32768, SNEAK: 65536, BUN: 131072, PHONE: 262144, STRIPES: 524288, PLAID: 1048576, PRINT: 2097152,
   };
 
   // ================= גוף =================
@@ -337,6 +337,9 @@
           c = mix(c, c * 0.4, line * fr);
         } else {
           if (HB(524288.0)) c = mix(c, vec3(0.88), step(0.5, fract(q.y * 17.0)) * 0.8);
+          // משבצות ופרחים: כמו הדוגמה של הדמות מקרוב (js/realchar.js)
+          if (HB(1048576.0)) { vec2 a = step(0.5, fract(q.xy * 14.0)); c = mix(c, mix(vec3(0.85), vec3(0.16, 0.18, 0.24), step(0.5, dot(vCC, vec3(0.333)))), (a.x + a.y) * 0.25); }
+          if (HB(2097152.0)) { vec2 g = q.xy * 14.0, f = fract(g) - 0.5; c = mix(c, mix(vec3(0.85, 0.80, 0.74), vec3(0.34, 0.20, 0.26), step(0.5, dot(vCC, vec3(0.333)))), (1.0 - smoothstep(0.24, 0.32, length(f))) * 0.7); }
           bool wm = HB(32.0) || HB(8192.0) || HB(131072.0) || HB(16384.0);
           if (!wm && !HB(256.0)) {
             // חולצה מכופתרת

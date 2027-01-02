@@ -51,7 +51,35 @@
     if (s.hair) hex(d, 8, pick(s.hair));
     else if (d[12] + d[13] + d[14] < 1.55) hex(d, 8, pick([0x17120f, 0x1d1511, 0x241812])); // עור כהה: שיער כהה
     if (s.acc !== undefined) hex(d, 16, s.acc);
-    d[3] = s.m | (d[3] & B.PHONE);
+    // ---------- פנים: מרקם עור לפי גיל וגוון, וצורת פנים משלו לכל אדם ----------
+    const g = (x) => ((r() + r() + r()) / 1.5 - 1) * x, tone = d[12] + d[13] + d[14], hl = d[8] + d[9] + d[10], kid = !!s.kid, W = s.woman;
+    const old = !kid && hl > 1.5 && Math.abs(d[8] - d[10]) < 0.14;
+    p.skin = (W ? 'f' : 'm') + (tone < 1.25 ? 7 : old ? 6 : kid ? pick([1, 2, 3]) : pick([1, 2, 2, 3, 4, 4, 5]));
+    // noseW noseD hump noseV tip chinW chinP jaw cheek bone fat mouthW
+    p.face = kid ? [g(0.5), -0.3 + g(0.4), g(0.2), g(0.4), 0.3, g(0.5), g(0.3), g(0.4), 0.4 + g(0.5), g(0.4), 0.3 + g(0.5), g(0.5)]
+      : [g(1.3) + (tone < 1.25 ? 0.7 : 0), g(1.1) + (W ? -0.15 : 0.15), g(1.2) + (W ? 0 : 0.25), g(1), g(0.9), g(1), g(0.9), g(0.9), g(1), g(1), g(1.1) + (old ? 0.3 : 0), g(1)];
+    // ---------- בד: דוגמה, סריגה, כפתורים ----------
+    const v = r(), lum = (d[0] + d[1] + d[2]) / 3, mix = (h, t) => { const c = [d[0], d[1], d[2]].map((x, i) => Math.round(G.clamp(G.lerp(x, [(h >> 16) & 255, (h >> 8) & 255, h & 255][i] / 255, t), 0, 1) * 255)); return (c[0] << 16) | (c[1] << 8) | c[2]; };
+    const pt = (p.pat = { o: r() * 3, n: 1, f: 0.85 + r() * 0.4 }), con = lum > 0.5 ? mix(pick([0x22304c, 0x5a2a30, 0x2c4a3c, 0x3a3a40]), 0.75) : mix(0xe9e6dc, 0.72);
+    let m2 = 0;
+    if (!s.orig && !kid) {
+      if (W) {
+        if (v < 0.3) Object.assign(pt, { t: 4, s: 11 + r() * 10, c: con, a: 0.85 }), (m2 = B.PRINT);
+        else if (v < 0.42) Object.assign(pt, { t: 1, s: 22, c: con, a: 0.8 });
+        else if (v < 0.68) pt.k = 1;
+        else if (v < 0.82) Object.assign(pt, { b: 1, n: 0 });
+      } else if (s.m & S) {
+        if (v < 0.16) Object.assign(pt, { t: 1, s: 17, c: 0xe0e0e0, a: 0.8 }), (m2 = B.STRIPES);
+        else if (v < 0.3) Object.assign(pt, { t: 5, s: 0.715, c: con, a: 0.9 });
+        else if (v < 0.5) Object.assign(pt, { b: 1, n: 0 });
+      } else {
+        if (v < 0.3) Object.assign(pt, { t: 2, s: 14, c: con, a: 0.6, b: 1, n: 0 }), (m2 = B.PLAID);
+        else if (v < 0.48) Object.assign(pt, { t: 3, s: 48, c: con, a: 0.6, b: 1, n: 0 });
+        else if (v < 0.72) Object.assign(pt, { b: 1, n: 0 });
+        else pt.k = 1;
+      }
+    } else if (kid && v < 0.4) Object.assign(pt, { t: 1, s: 20, c: con, a: 0.85 });
+    d[3] = s.m | m2 | (d[3] & B.PHONE);
   };
 
   // api: scene, CROWD, isTouch, busy(v?) — נעילה משותפת לטעינת דמויות, ready() — אפשר לטעון, ver
@@ -66,6 +94,8 @@
     function wear(a, p) {
       const d = p.d, s = p.sh;
       a.rc.tint({ top: s.orig ? undefined : num(d, 0), bottom: s.orig ? undefined : num(d, 4), jeans: p.jeans, skin: num(d, 12), hair: num(d, 8) });
+      a.rc.person(p.skin, p.face);
+      a.rc.pattern(p.pat || {});
       a.p = p;
       p.act = a;
       a.fresh = true;

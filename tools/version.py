@@ -16,7 +16,7 @@ if len(sys.argv) > 1:
     s = re.sub(r'((?:js|css|music)/[\w.-]+\?v=)[\w]+', lambda m: m[1] + sys.argv[1], s)
 s = re.sub(r'((?:lib|data)/[\w.-]+)\?v=\w+', lambda m: m[1] + '?v=' + ver(m[1]), s)
 s = re.sub(r"(?<!js/)(city[\w-]*\.js)\?v=\w+", lambda m: m[1] + '?v=' + ver('data/' + m[1]), s)
-late = {p.stem: ver('data/' + p.name) for p in sorted((root / 'data').glob('*.js')) if p.stem.startswith('npc_') or p.stem == 'shaliach'}
+late = {p.stem: ver('data/' + p.name) for p in sorted((root / 'data').glob('*.js')) if p.stem.startswith('npc_') or p.stem in ('shaliach', 'peopletex')}
 s = re.sub(r'window\.DATA_V = \{.*?\};', lambda m: 'window.DATA_V = ' + json.dumps(late, separators=(',', ':')) + ';', s)
 page.write_bytes(s.encode('utf8'))
 print(len(re.findall(r'\?v=', s)), 'versions,', len(late), 'late files')
